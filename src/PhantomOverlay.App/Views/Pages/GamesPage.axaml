@@ -1,0 +1,112 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                x:Class="PhantomOverlay.Views.Pages.GamesPage">
+
+    <pages:PageBase.Styles>
+        <!-- Barra fina de FPS do cartão (escala até 240 FPS) -->
+        <Style Selector="ProgressBar.fpsbar">
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Height" Value="3"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="1"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <Grid Margin="36,30,36,30" RowDefinitions="Auto,Auto,Auto,*">
+
+        <Grid Margin="0,0,0,20">
+            <StackPanel Margin="0,0,280,0">
+                <TextBlock Text="Jogos" Classes="h1"/>
+                <TextBlock x:Name="GamesSub" Text="FPS esperado no seu PC" Classes="sub"/>
+            </StackPanel>
+            <TextBox x:Name="GameSearch" Width="260" HorizontalAlignment="Right" VerticalAlignment="Center"
+                     PlaceholderText="Buscar jogo…" TextChanged="GameSearch_Changed"/>
+        </Grid>
+
+        <!-- Configuração -->
+        <Border Grid.Row="1" Classes="card" Margin="0,0,0,14">
+            <WrapPanel>
+                <StackPanel Margin="0,0,32,0">
+                    <TextBlock Text="RESOLUÇÃO" Classes="label"/>
+                    <StackPanel x:Name="GameResPanel" Orientation="Horizontal">
+                        <RadioButton Classes="chip" GroupName="GameRes" Content="1080p" Tag="1920x1080" Margin="0,0,6,0" IsChecked="True" IsCheckedChanged="GameOption_Changed"/>
+                        <RadioButton Classes="chip" GroupName="GameRes" Content="1440p" Tag="2560x1440" Margin="0,0,6,0" IsCheckedChanged="GameOption_Changed"/>
+                        <RadioButton Classes="chip" GroupName="GameRes" Content="4K" Tag="3840x2160" Margin="0" IsCheckedChanged="GameOption_Changed"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="GamePresetBox" Margin="0,0,32,0">
+                    <TextBlock Text="GRÁFICOS" Classes="label"/>
+                    <StackPanel x:Name="GamePresetPanel" Orientation="Horizontal">
+                        <RadioButton Classes="chip" GroupName="GamePreset" Content="Baixo" Tag="Baixo" Margin="0,0,6,0" IsCheckedChanged="GameOption_Changed"/>
+                        <RadioButton Classes="chip" GroupName="GamePreset" Content="Médio" Tag="Médio" Margin="0,0,6,0" IsCheckedChanged="GameOption_Changed"/>
+                        <RadioButton Classes="chip" GroupName="GamePreset" Content="Alto" Tag="Alto" Margin="0,0,6,0" IsChecked="True" IsCheckedChanged="GameOption_Changed"/>
+                        <RadioButton Classes="chip" GroupName="GamePreset" Content="Ultra" Tag="Ultra" Margin="0" IsCheckedChanged="GameOption_Changed"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Margin="0,0,32,0">
+                    <TextBlock Text="UPSCALING (DLSS / FSR)" Classes="label"/>
+                    <StackPanel x:Name="GameUpscalePanel" Orientation="Horizontal">
+                        <RadioButton Classes="chip" GroupName="GameUp" Content="Nativo" Tag="Native" Margin="0,0,6,0" IsChecked="True" IsCheckedChanged="GameOption_Changed"/>
+                        <RadioButton Classes="chip" GroupName="GameUp" Content="Qualidade" Tag="Quality" Margin="0,0,6,0" IsCheckedChanged="GameOption_Changed"/>
+                        <RadioButton Classes="chip" GroupName="GameUp" Content="Desempenho" Tag="Performance" Margin="0" IsCheckedChanged="GameOption_Changed"/>
+                    </StackPanel>
+                </StackPanel>
+            </WrapPanel>
+        </Border>
+
+        <!-- Fonte dos dados -->
+        <Border Grid.Row="2" Classes="card" Margin="0,0,0,14" Padding="18,14">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="GameSourceTitle" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="GameSourceText" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <TextBox x:Name="ApiKeyBox" Width="240" Margin="0,0,8,0" PasswordChar="●"
+                             PlaceholderText="Chave da API HowManyFPS" ToolTip.Tip="Chave da API HowManyFPS"/>
+                    <Button x:Name="BtnApiKey" Classes="outline" Content="SALVAR CHAVE" Padding="16,8" Click="BtnApiKey_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Cartões dos jogos -->
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+            <ItemsControl x:Name="GameList">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="4"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Classes="card" Margin="0,0,10,10" Padding="16,14">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Genre}" Foreground="{DynamicResource Faint}" FontSize="11" Margin="0,2,0,10"/>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding FpsText}" Classes="mono" FontSize="30"/>
+                                        <TextBlock Text=" FPS" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Rating}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Muted}"/>
+                                </Grid>
+                                <!-- Barra: escala até 240 FPS -->
+                                <ProgressBar Classes="fpsbar" Value="{Binding Bar}" Margin="0,8,0,8"/>
+                                <Grid>
+                                    <TextBlock Text="{Binding LowText}" Foreground="{DynamicResource Muted}" FontSize="11"/>
+                                    <TextBlock Text="{Binding Source}" Foreground="{DynamicResource Faint}" FontSize="11" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Faint}" FontSize="11" Margin="0,3,0,0"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</pages:PageBase>

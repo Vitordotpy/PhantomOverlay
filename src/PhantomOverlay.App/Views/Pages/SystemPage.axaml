@@ -1,0 +1,91 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                xmlns:c="clr-namespace:PhantomOverlay.Controls"
+                xmlns:core="clr-namespace:PhantomOverlay;assembly=PhantomOverlay.Core"
+                x:Class="PhantomOverlay.Views.Pages.SystemPage">
+
+    <pages:PageBase.DataTemplates>
+        <!-- Linha da tela "Sistema": folha = chave/valor; grupo = título + filhos (recursivo) -->
+        <DataTemplate DataType="core:InfoNode">
+            <StackPanel>
+                <Border IsVisible="{Binding !IsGroup}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,10">
+                    <Grid ColumnDefinitions="260,*">
+                        <SelectableTextBlock Text="{Binding Header}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,16,0"/>
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap"/>
+                    </Grid>
+                </Border>
+                <StackPanel IsVisible="{Binding IsGroup}" Margin="0,26,0,0">
+                    <TextBlock Text="{Binding Header}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding Children}"/>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+    </pages:PageBase.DataTemplates>
+
+    <Grid Margin="36,30,36,30" RowDefinitions="Auto,*">
+        <Grid Margin="0,0,0,24">
+            <StackPanel Margin="0,0,200,0">
+                <TextBlock Text="Sistema" Classes="h1"/>
+                <TextBlock x:Name="SystemSub" Text="Lendo informações do sistema…" Classes="sub"/>
+            </StackPanel>
+            <Button x:Name="BtnReport" Classes="outline" Content="EXPORTAR RELATÓRIO" Padding="16,9"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnReport_Click"
+                    ToolTip.Tip="Salva um relatório (HTML ou JSON) com sistema, RAM, discos, GPU, sensores e benchmarks. Números de série são omitidos."/>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="220,24,*">
+            <ListBox x:Name="InfoCategories" Classes="navlist" SelectionChanged="InfoCategories_Changed">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Header}"/>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <Border Grid.Column="2" Classes="card" Padding="26,8,26,22">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock x:Name="InfoTitle" FontSize="20" FontWeight="SemiBold" Margin="0,16,0,8"/>
+
+                        <!-- Unidades (só em Armazenamento): anel de cheio/vazio por letra -->
+                        <StackPanel x:Name="DrivesPanel" IsVisible="False" Margin="0,4,0,8">
+                            <Grid Margin="0,0,0,10">
+                                <TextBlock Text="UNIDADES" Classes="label" Margin="0"/>
+                                <TextBlock x:Name="DrivesSummary" Foreground="{DynamicResource Muted}" FontSize="12" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <ItemsControl x:Name="DriveCards">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,10,10"
+                                                Background="{DynamicResource Bg}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <!-- Anel: trilha = vazio, arco = usado -->
+                                                <Grid Width="84" Height="84" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                    <c:RingArc Width="80" Height="80" Thickness="8" Fraction="{Binding UsedFraction}"/>
+                                                    <TextBlock Text="{Binding UsedPercent}" Classes="mono" FontSize="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Sizes}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Meta}" Foreground="{DynamicResource Faint}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="DISCOS FÍSICOS" Classes="label" Margin="0,14,0,0"/>
+                        </StackPanel>
+
+                        <ItemsControl x:Name="InfoDetails"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</pages:PageBase>

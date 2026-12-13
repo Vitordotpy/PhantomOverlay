@@ -1,0 +1,58 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                x:Class="PhantomOverlay.Views.Pages.AppsPage">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="36,30,36,30">
+            <Grid Margin="0,0,0,20">
+                <StackPanel Margin="0,0,250,0">
+                    <TextBlock Text="INSTALAR APPS" Classes="h1"/>
+                    <TextBlock Text="Os essenciais depois de formatar o PC · versão oficial mais recente, instalação silenciosa" Classes="sub"/>
+                </StackPanel>
+                <Button x:Name="BtnAppsInstall" Classes="primary" Content="INSTALAR SELECIONADOS" Padding="20,9"
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnAppsInstall_Click"/>
+            </Grid>
+            <Grid Height="3" Margin="0,0,0,8" Background="{DynamicResource Line}" ClipToBounds="True">
+                <Border x:Name="AppsProgress" Background="{DynamicResource Fg}" RenderTransformOrigin="0%,50%">
+                    <Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform>
+                </Border>
+            </Grid>
+            <TextBlock x:Name="AppsStatus" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+
+            <Border Classes="card">
+                <StackPanel>
+                    <Grid Margin="0,0,0,6">
+                        <TextBlock Text="APPS" Classes="label"/>
+                        <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Top">
+                            <Button Classes="outline" Content="MARCAR TODOS" Padding="10,4" FontSize="11" Margin="0,0,8,0" Click="BtnAppsAll_Click"/>
+                            <Button Classes="outline" Content="DESMARCAR" Padding="10,4" FontSize="11" Click="BtnAppsNone_Click"/>
+                        </WrapPanel>
+                    </Grid>
+                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"
+                               Text="Usa o winget, o instalador de pacotes da Microsoft que já vem no Windows 10/11: baixa do site oficial de cada fabricante e confere o arquivo antes de instalar. Os apps são instalados um de cada vez, sem janelas. O que já está instalado aparece marcado como INSTALADO."/>
+                    <ItemsControl x:Name="AppsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,10">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <CheckBox IsChecked="{Binding Selected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Top" Margin="0,1,12,0"/>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                            <TextBlock Text="{Binding Status}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="INSTALADO" IsVisible="{Binding Installed}" FontSize="9.5" FontWeight="Bold"
+                                                   Foreground="{DynamicResource Muted}" VerticalAlignment="Top" Margin="14,3,0,0"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button x:Name="BtnAppsStore" Classes="outline" Content="ATUALIZAR O INSTALADOR DE APLICATIVO (MICROSOFT STORE)"
+                            Padding="14,7" Margin="0,12,0,0" HorizontalAlignment="Left" IsVisible="False" Click="BtnAppsStore_Click"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</pages:PageBase>

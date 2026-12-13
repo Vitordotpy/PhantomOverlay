@@ -1,0 +1,250 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                xmlns:c="clr-namespace:PhantomOverlay.Controls"
+                xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+                x:Class="PhantomOverlay.Views.Pages.DiskInfoPage">
+
+    <pages:PageBase.Styles>
+        <!-- Seletor de disco (uma "pílula" por disco). Marcado = invertido, como os chips. -->
+        <Style Selector="RadioButton.dipill">
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="b" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12"
+                            Padding="14,10" Background="{DynamicResource Card}" MinWidth="190">
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="RadioButton.dipill:pointerover /template/ Border#b">
+            <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}"/>
+        </Style>
+        <Style Selector="RadioButton.dipill:checked /template/ Border#b">
+            <Setter Property="Background" Value="{DynamicResource Fg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="RadioButton.dipill:checked">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        </Style>
+        <Style Selector="RadioButton.dipill /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.dipill:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.dipill:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.dipill:checked /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.dipill:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{Binding $parent[RadioButton].Foreground}"/>
+        </Style>
+        <Style Selector="RadioButton.dipill TextBlock.pillsub">
+            <Setter Property="Opacity" Value="0.6"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+
+        <!-- Selo de estado: Bom = discreto, Atenção = contorno forte, Ruim = preenchido (monocromático) -->
+        <Style Selector="Border.badge">
+            <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="Padding" Value="8,1"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.badge TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        </Style>
+        <Style Selector="Border.badge.caution">
+            <Setter Property="BorderBrush" Value="{DynamicResource Fg}"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+        </Style>
+        <Style Selector="Border.badge.caution TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="Border.badge.bad">
+            <Setter Property="Background" Value="{DynamicResource Fg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="Border.badge.bad TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        </Style>
+        <Style Selector="Border.badge.unknown TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Faint}"/>
+        </Style>
+
+        <!-- Recursos: ativo = texto forte com contorno; sem suporte = apagado -->
+        <Style Selector="Border.feat">
+            <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+        </Style>
+        <Style Selector="Border.feat TextBlock">
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+        <Style Selector="Border.feat.off">
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+        </Style>
+        <Style Selector="Border.feat.off TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Faint}"/>
+            <Setter Property="TextDecorations" Value="Strikethrough"/>
+        </Style>
+        <Style Selector="Border.feat.disabled TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        </Style>
+
+        <Style Selector="DataGrid#AttrGrid TextBlock.mono">
+            <Setter Property="FontSize" Value="12.5"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <Grid Margin="36,30,36,24" RowDefinitions="Auto,Auto,Auto,*">
+        <!-- Cabeçalho -->
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,18">
+            <StackPanel>
+                <TextBlock Text="Disk Info" Classes="h1"/>
+                <TextBlock x:Name="SubText" Text="Lendo os discos…" Classes="sub"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,6,0">
+                    <TextBlock Text="Atualizar" Classes="muted" FontSize="12" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="AutoRefresh" SelectedIndex="0" MinWidth="118" SelectionChanged="AutoRefresh_Changed"
+                              ToolTip.Tip="Relê os discos sozinho de tempos em tempos (também verifica os alertas de temperatura).">
+                        <ComboBoxItem Content="Manual"/>
+                        <ComboBoxItem Content="A cada 1 min"/>
+                        <ComboBoxItem Content="A cada 5 min"/>
+                        <ComboBoxItem Content="A cada 10 min"/>
+                    </ComboBox>
+                </StackPanel>
+                <Button x:Name="BtnRefresh" Classes="outline" Padding="14,9" Click="BtnRefresh_Click" ToolTip.Tip="Ler os discos de novo">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <mi:MaterialIcon Kind="Refresh" Width="15" Height="15"/>
+                        <TextBlock Text="ATUALIZAR"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="BtnCopy" Classes="outline" Padding="14,9" Click="BtnCopy_Click"
+                        ToolTip.Tip="Copia um relatório em texto de todos os discos (número de série mascarado, a menos que esteja à mostra).">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <mi:MaterialIcon Kind="ContentCopy" Width="15" Height="15"/>
+                        <TextBlock x:Name="BtnCopyText" Text="COPIAR RELATÓRIO"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Um disco por pílula -->
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,14">
+            <StackPanel x:Name="DrivePills" Orientation="Horizontal" Margin="0,0,0,4"/>
+        </ScrollViewer>
+
+        <!-- Aviso sem administrador / sem smartctl -->
+        <Border Grid.Row="2" x:Name="NoteBox" IsVisible="False" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1"
+                CornerRadius="12" Padding="14,10" Margin="0,0,0,14">
+            <Grid ColumnDefinitions="Auto,*">
+                <mi:MaterialIcon Kind="ShieldAlertOutline" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Top"
+                                 Foreground="{DynamicResource Muted}"/>
+                <TextBlock Grid.Column="1" x:Name="NoteText" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="3" x:Name="Scroller" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Body" Spacing="14" IsVisible="False">
+                <Grid ColumnDefinitions="300,14,*">
+                    <!-- Saúde e temperatura -->
+                    <Border Classes="card" Padding="20,18">
+                        <StackPanel>
+                            <TextBlock Text="SAÚDE" Classes="label"/>
+                            <Grid ColumnDefinitions="Auto,*" Margin="0,4,0,0">
+                                <Grid Width="108" Height="108">
+                                    <c:RingArc x:Name="HealthRing" Width="106" Height="106" Thickness="8"/>
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock x:Name="HealthPct" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="HealthPctLabel" Text="vida útil" Classes="muted" FontSize="10.5" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Center">
+                                    <Border x:Name="HealthBadge" Classes="badge" Padding="12,3" CornerRadius="11">
+                                        <TextBlock x:Name="HealthWord" FontSize="13"/>
+                                    </Border>
+                                    <TextBlock x:Name="HealthReasons" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Height="1" Background="{DynamicResource Line}" Margin="0,18,0,14"/>
+                            <TextBlock Text="TEMPERATURA" Classes="label"/>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock x:Name="TempValue" Classes="hero"/>
+                                <mi:MaterialIcon x:Name="TempHotIcon" Kind="ThermometerAlert" Width="22" Height="22" IsVisible="False"
+                                                 VerticalAlignment="Center" ToolTip.Tip="Acima do limite de alerta"/>
+                            </StackPanel>
+                            <TextBlock x:Name="TempLimits" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,14,0,0">
+                                <CheckBox x:Name="ChkTempAlert" Classes="nopersist" Content="Alertar em" VerticalAlignment="Center"
+                                          IsCheckedChanged="TempAlert_Changed"
+                                          ToolTip.Tip="Mostra um aviso quando este disco passar do limite (conferido a cada minuto)."/>
+                                <NumericUpDown Grid.Column="2" x:Name="TempAlertValue" Classes="nopersist" Minimum="30" Maximum="100" Increment="1"
+                                               FormatString="0" Width="72" ShowButtonSpinner="False" HorizontalContentAlignment="Center" ValueChanged="TempAlertValue_Changed"/>
+                                <TextBlock Grid.Column="3" Text="°C" VerticalAlignment="Center" Classes="muted" Margin="6,0,0,0"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Identificação e uso -->
+                    <Border Grid.Column="2" Classes="card" Padding="22,18">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock x:Name="DriveTitle" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="DriveMeta" Classes="muted" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" x:Name="DriveCapacity" Classes="big" VerticalAlignment="Top" Margin="12,0,0,0"/>
+                            </Grid>
+                            <Grid x:Name="InfoGrid" ColumnDefinitions="*,24,*" Margin="0,12,0,0"/>
+                            <TextBlock Text="RECURSOS" Classes="label" Margin="0,16,0,8"/>
+                            <WrapPanel x:Name="FeatureChips"/>
+                            <TextBlock x:Name="DriveNotes" Classes="faint" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Tabela de atributos -->
+                <Border Classes="card" Padding="20,16,20,10">
+                    <StackPanel>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                            <TextBlock x:Name="AttrTitle" Text="ATRIBUTOS S.M.A.R.T." Classes="label" Margin="0"/>
+                            <TextBlock Grid.Column="1" x:Name="AttrSource" Classes="faint" FontSize="11"/>
+                        </Grid>
+                        <TextBlock x:Name="AttrEmpty" Classes="muted" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,8" IsVisible="False"/>
+                        <DataGrid x:Name="AttrGrid" AutoGenerateColumns="False" CanUserSortColumns="True">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="ESTADO" Width="96" SortMemberPath="Status">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Classes="badge" Margin="10,0,0,0"
+                                                    Classes.caution="{Binding IsCaution}" Classes.bad="{Binding IsBad}" Classes.unknown="{Binding IsUnknown}">
+                                                <TextBlock Text="{Binding StatusText}"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="ID" Binding="{Binding IdHex}" Width="58" FontFamily="{DynamicResource Mono}"/>
+                                <DataGridTextColumn Header="ATRIBUTO" Binding="{Binding Name}" Width="2*"/>
+                                <DataGridTextColumn Header="ATUAL" Binding="{Binding CurrentText}" Width="78" FontFamily="{DynamicResource Mono}"/>
+                                <DataGridTextColumn Header="PIOR" Binding="{Binding WorstText}" Width="70" FontFamily="{DynamicResource Mono}"/>
+                                <DataGridTextColumn Header="LIMITE" Binding="{Binding ThresholdText}" Width="80" FontFamily="{DynamicResource Mono}"/>
+                                <DataGridTextColumn Header="BRUTO (HEX)" Binding="{Binding RawHex}" Width="134" FontFamily="{DynamicResource Mono}"/>
+                                <DataGridTextColumn Header="BRUTO (DEC)" Binding="{Binding RawDec}" Width="1.1*" FontFamily="{DynamicResource Mono}"/>
+                                <DataGridTextColumn Header="LEITURA" Binding="{Binding Friendly}" Width="1*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</pages:PageBase>

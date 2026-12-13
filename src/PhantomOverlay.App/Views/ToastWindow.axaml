@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        x:Class="PhantomOverlay.Views.ToastWindow"
+        Title="PhantomOverlay aviso" WindowDecorations="None" Background="Transparent"
+        TransparencyLevelHint="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        CanResize="False" Focusable="False" SizeToContent="WidthAndHeight" Opacity="0">
+    <Window.Transitions>
+        <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.18"/>
+        </Transitions>
+    </Window.Transitions>
+    <!-- Sempre escuro: aparece sobre jogos e a área de trabalho, qualquer que seja o tema do app. -->
+    <Border Background="#F2080808" BorderBrush="#40FFFFFF" BorderThickness="1" CornerRadius="6" Padding="16,12" Width="340">
+        <Grid ColumnDefinitions="Auto,*">
+            <Border Width="34" Height="34" Background="#F5F5F5" CornerRadius="4" VerticalAlignment="Top" Margin="0,2,14,0">
+                <mi:MaterialIcon x:Name="TIcon" Kind="Usb" Width="18" Height="18" Foreground="#000000"/>
+            </Border>
+            <StackPanel Grid.Column="1">
+                <TextBlock x:Name="TTitle" Foreground="#F5F5F5" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="TText" Foreground="#9A9A9A" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                <TextBlock Text="PhantomOverlay" Foreground="#4A4A4A" FontSize="9.5" FontWeight="Bold" Margin="0,6,0,0"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

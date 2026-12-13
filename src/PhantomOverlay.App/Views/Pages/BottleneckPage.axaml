@@ -1,0 +1,137 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                x:Class="PhantomOverlay.Views.Pages.BottleneckPage">
+
+    <pages:PageBase.Resources>
+        <!-- Rótulo + valor + barra fina (o antigo DataTemplate "Meter"); item = BottleneckPage.MeterItem -->
+        <DataTemplate x:Key="Meter">
+            <Grid Margin="0,0,0,12" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*">
+                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Muted}" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono" HorizontalAlignment="Right"
+                           TextTrimming="CharacterEllipsis"/>
+                <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="meter" Value="{Binding Fraction}" Margin="0,6,0,0"/>
+            </Grid>
+        </DataTemplate>
+    </pages:PageBase.Resources>
+
+    <pages:PageBase.Styles>
+        <Style Selector="ProgressBar.meter">
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Height" Value="4"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="1"/>
+        </Style>
+        <!-- Cartão "AGORA": invertido (fundo claro no escuro) quando o limite não é a GPU -->
+        <Style Selector="Border.bnlive TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        </Style>
+        <Style Selector="Border.bnlive TextBlock.title">
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="Border.bnlive.alert">
+            <Setter Property="Background" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="Border.bnlive.alert TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="36,30,36,30">
+            <StackPanel Margin="0,0,0,20">
+                <TextBlock Text="Detector de gargalo" Classes="h1"/>
+                <TextBlock Text="Descobre o que está limitando o seu FPS: GPU, CPU, memória ou temperatura" Classes="sub"/>
+            </StackPanel>
+
+            <Grid Margin="0,0,0,14" ColumnDefinitions="*,14,*">
+
+                <!-- Equilíbrio teórico -->
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Text="EQUILÍBRIO DO HARDWARE" Classes="label"/>
+                        <Grid Margin="0,4,0,0">
+                            <TextBlock x:Name="BnCpuName" Foreground="{DynamicResource Muted}"/>
+                            <TextBlock x:Name="BnGpuName" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right"/>
+                        </Grid>
+                        <!-- Escala: esquerda = GPU fraca para a CPU; centro = equilibrado; direita = CPU fraca para a GPU -->
+                        <Grid Height="22" Margin="0,8,0,4">
+                            <Border Height="4" Background="{DynamicResource Line}" VerticalAlignment="Center"/>
+                            <Border Width="2" Height="10" Background="{DynamicResource Faint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Canvas x:Name="BnBalanceCanvas" SizeChanged="BnBalanceCanvas_SizeChanged">
+                                <Ellipse x:Name="BnBalanceDot" Width="14" Height="14" Fill="{DynamicResource Fg}" Canvas.Top="4"/>
+                            </Canvas>
+                        </Grid>
+                        <Grid>
+                            <TextBlock Text="limita a GPU" Foreground="{DynamicResource Faint}" FontSize="11"/>
+                            <TextBlock Text="equilibrado" Foreground="{DynamicResource Faint}" FontSize="11" HorizontalAlignment="Center"/>
+                            <TextBlock Text="limita a CPU" Foreground="{DynamicResource Faint}" FontSize="11" HorizontalAlignment="Right"/>
+                        </Grid>
+                        <TextBlock x:Name="BnBalanceText" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                        <TextBlock Text="Estimativa pelo desempenho relativo típico; o detector ao vivo mostra a realidade de cada jogo."
+                                   Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Veredito ao vivo -->
+                <Border x:Name="BnLiveCard" Grid.Column="2" Classes="card bnlive">
+                    <StackPanel>
+                        <TextBlock x:Name="BnLiveLabel" Text="AGORA" Classes="label"/>
+                        <TextBlock x:Name="BnLiveTitle" Text="—" Classes="title" FontSize="24" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="BnLiveGame" Margin="0,4,0,10" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="BnLiveAdvice" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Leituras ao vivo -->
+            <Border Classes="card" Margin="0,0,0,14" Padding="18,16,18,6">
+                <StackPanel>
+                    <TextBlock Text="LEITURAS AO VIVO" Classes="label"/>
+                    <ItemsControl x:Name="BnMeters" ItemTemplate="{StaticResource Meter}" Margin="0,4,0,0">
+                        <ItemsControl.Styles>
+                            <Style Selector="ContentPresenter">
+                                <Setter Property="Margin" Value="0,0,24,0"/>
+                            </Style>
+                        </ItemsControl.Styles>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="3"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Sessão -->
+            <Border Classes="card">
+                <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="ANÁLISE DE SESSÃO" Classes="label"/>
+                            <TextBlock Text="Clique em iniciar, abra o jogo e jogue normalmente. Ao final você recebe o diagnóstico."
+                                       Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel x:Name="BnDurationPanel" Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center">
+                                <RadioButton Classes="chip" GroupName="BnDur" Content="1 min" Tag="1" Margin="0,0,6,0" IsChecked="True"/>
+                                <RadioButton Classes="chip" GroupName="BnDur" Content="3 min" Tag="3" Margin="0,0,6,0"/>
+                                <RadioButton Classes="chip" GroupName="BnDur" Content="5 min" Tag="5" Margin="0"/>
+                            </StackPanel>
+                            <Button x:Name="BtnBnSession" Classes="primary" Content="INICIAR ANÁLISE" Click="BtnBnSession_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="BnSessionStatus" Foreground="{DynamicResource Muted}" Margin="0,14,0,0"/>
+                    <StackPanel x:Name="BnResult" IsVisible="False" Margin="0,16,0,0">
+                        <TextBlock x:Name="BnResultTitle" FontSize="22" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="BnResultSummary" Foreground="{DynamicResource Muted}" Margin="0,4,0,14" TextWrapping="Wrap"/>
+                        <ItemsControl x:Name="BnDistribution" ItemTemplate="{StaticResource Meter}"/>
+                        <TextBlock x:Name="BnResultAdvice" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</pages:PageBase>

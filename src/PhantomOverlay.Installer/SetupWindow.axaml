@@ -1,0 +1,120 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PhantomOverlay.Installer.SetupWindow"
+        Title="Instalar o PhantomOverlay" Icon="/Assets/app.ico"
+        Width="700" Height="580" CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
+        WindowDecorations="BorderOnly">
+
+    <Border x:Name="Root" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+        <Grid RowDefinitions="40,Auto,Auto,*,Auto">
+
+            <!-- ===== Barra de título ===== -->
+            <Border x:Name="TitleBar" Background="Transparent">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Margin="20,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <Image Source="/Assets/logo.png" Width="18" Height="18" Margin="0,0,10,0"
+                               RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                        <TextBlock Text="PHANTOM" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
+                        <TextBlock Text="OVERLAY" FontWeight="Light" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TitleMode" Text="Instalador" Foreground="{DynamicResource Faint}" FontSize="12"
+                                   Margin="14,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button x:Name="BtnClose" Grid.Column="1" Classes="close" ToolTip.Tip="Fechar">
+                        <Path Data="M 0 0 L 10 10 M 10 0 L 0 10" StrokeThickness="1.3"
+                              Stroke="{Binding $parent[Button].Foreground}"/>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- ===== Cabeçalho ===== -->
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="36,14,36,0">
+                <Image Source="/Assets/logo.png" Width="52" Height="52" Margin="0,0,18,0" VerticalAlignment="Center"
+                       RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Classes="h1" Text="PhantomOverlay"/>
+                    <TextBlock x:Name="HeaderSub" Classes="sub" Margin="0,2,0,0" Text="Instalador · versão 0.0.0"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== Etapas ===== -->
+            <Grid x:Name="Stepper" Grid.Row="2" Margin="36,22,36,14"/>
+
+            <!-- ===== Conteúdo ===== -->
+            <Border Grid.Row="3" Classes="card" Margin="36,0,36,0">
+                <Panel>
+                    <!-- Bem-vindo -->
+                    <StackPanel x:Name="PageWelcome" Spacing="0">
+                        <TextBlock Classes="h2" Text="Monitor de hardware, overlay de FPS e benchmarks"/>
+                        <TextBlock Classes="sub" Text="Em poucos segundos o PhantomOverlay fica pronto para usar."/>
+                        <StackPanel x:Name="Bullets" Margin="0,18,0,0" Spacing="8"/>
+                        <Border x:Name="ExistingNote" Classes="note" Margin="0,18,0,0" IsVisible="False">
+                            <TextBlock x:Name="ExistingText" TextWrapping="Wrap"/>
+                        </Border>
+                        <Border x:Name="PayloadNote" Classes="note" Margin="0,18,0,0" IsVisible="False" BorderBrush="{DynamicResource Fg}">
+                            <TextBlock x:Name="PayloadText" TextWrapping="Wrap"/>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Opções -->
+                    <StackPanel x:Name="PageOptions" IsVisible="False">
+                        <TextBlock Classes="label" Text="PASTA DE INSTALAÇÃO"/>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox x:Name="DirBox"/>
+                            <Button x:Name="BtnBrowse" Grid.Column="1" Classes="outline" Content="Alterar..."
+                                    Padding="16,9" Margin="8,0,0,0"/>
+                        </Grid>
+                        <TextBlock x:Name="SpaceText" Classes="muted" FontSize="12" Margin="2,8,0,0"/>
+                        <TextBlock Classes="label" Text="OPÇÕES" Margin="0,24,0,12"/>
+                        <CheckBox x:Name="ChkDesktop" Content="Criar atalho na área de trabalho" IsChecked="True"/>
+                        <CheckBox x:Name="ChkLaunch" Content="Abrir o PhantomOverlay ao terminar" IsChecked="True" Margin="0,12,0,0"/>
+                        <TextBlock x:Name="KeepDataText" Classes="faint" FontSize="12" Margin="0,22,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <!-- Progresso -->
+                    <StackPanel x:Name="PageProgress" IsVisible="False">
+                        <TextBlock x:Name="ProgressTitle" Classes="h2" Text="Instalando..."/>
+                        <TextBlock Classes="sub" Text="Isso leva poucos segundos."/>
+                        <ProgressBar x:Name="Bar" Minimum="0" Maximum="100" Margin="0,30,0,0"/>
+                        <TextBlock x:Name="ProgressText" Classes="muted" FontSize="12" Margin="0,10,0,0"/>
+                    </StackPanel>
+
+                    <!-- Pronto -->
+                    <StackPanel x:Name="PageDone" IsVisible="False">
+                        <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource Fg}" HorizontalAlignment="Left">
+                            <Path Data="M 0 7 L 7 14 L 20 0" StrokeThickness="3" Stroke="{DynamicResource Ink}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" StrokeLineCap="Round" StrokeJoin="Round"/>
+                        </Border>
+                        <TextBlock x:Name="DoneTitle" Classes="h2" Text="Tudo pronto!" Margin="0,18,0,0"/>
+                        <TextBlock x:Name="DoneText" Classes="sub"/>
+                    </StackPanel>
+
+                    <!-- Erro -->
+                    <StackPanel x:Name="PageError" IsVisible="False">
+                        <TextBlock x:Name="ErrorTitle" Classes="h2" Text="Não foi possível instalar"/>
+                        <ScrollViewer MaxHeight="150" Margin="0,12,0,0">
+                            <SelectableTextBlock x:Name="ErrorText" TextWrapping="Wrap"/>
+                        </ScrollViewer>
+                        <TextBlock x:Name="ErrorLog" Classes="faint" FontSize="12" Margin="0,14,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <!-- Desinstalar -->
+                    <StackPanel x:Name="PageUninstall" IsVisible="False">
+                        <TextBlock Classes="h2" Text="Desinstalar o PhantomOverlay"/>
+                        <TextBlock x:Name="UninstallText" Classes="sub"/>
+                        <CheckBox x:Name="ChkPurge" Content="Apagar também minhas configurações e histórico" IsChecked="False" Margin="0,24,0,0"/>
+                        <TextBlock x:Name="PurgeHint" Classes="faint" FontSize="12" Margin="46,6,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Panel>
+            </Border>
+
+            <!-- ===== Rodapé ===== -->
+            <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto,Auto" Margin="36,18,36,26">
+                <Button x:Name="BtnCancel" Classes="outline" Content="Cancelar"/>
+                <Button x:Name="BtnBack" Grid.Column="2" Classes="outline" Content="Voltar" Margin="0,0,10,0"/>
+                <Button x:Name="BtnNext" Grid.Column="3" Classes="primary" Content="Próximo" MinWidth="130"/>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

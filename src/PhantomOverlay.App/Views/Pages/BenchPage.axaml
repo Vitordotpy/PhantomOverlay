@@ -1,0 +1,425 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                x:Class="PhantomOverlay.Views.Pages.BenchPage">
+
+    <pages:PageBase.Styles>
+        <!-- Barra fina de progresso (0..1) -->
+        <Style Selector="ProgressBar.line">
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="1"/>
+            <Setter Property="Height" Value="3"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Background" Value="{DynamicResource Line}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="ProgressBar.meter">
+            <Setter Property="Height" Value="4"/>
+        </Style>
+        <!-- Coluna lateral de cada teste -->
+        <Style Selector="Border.card.side">
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <pages:PageBase.Resources>
+        <!-- Linha "rótulo ........ valor" (KeyValuePair) -->
+        <DataTemplate x:Key="KeyValueRow">
+            <Grid Margin="0,3">
+                <TextBlock Text="{Binding Key}" Foreground="{DynamicResource Muted}"/>
+                <TextBlock Text="{Binding Value}" Classes="mono" HorizontalAlignment="Right"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- Medidor horizontal: rótulo, valor e barra (Fraction 0..1) -->
+        <DataTemplate x:Key="Meter">
+            <Grid Margin="0,0,0,12" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*">
+                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Muted}" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono" HorizontalAlignment="Right"
+                           TextTrimming="CharacterEllipsis"/>
+                <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="line meter" Margin="0,6,0,0" Value="{Binding Fraction}"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- Resultado grande com dica (Memória / Disco) -->
+        <DataTemplate x:Key="ResultRow">
+            <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,12">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="{Binding Label}" FontSize="14"/>
+                        <TextBlock Text="{Binding Hint}" Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono" FontSize="20" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </pages:PageBase.Resources>
+
+    <Grid Margin="36,30,36,30" RowDefinitions="Auto,Auto,*">
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="PHANTOM BENCH" Classes="h1"/>
+            <TextBlock x:Name="BenchSub" Text="Benchmark de CPU por renderização 3D (path tracing), no mesmo princípio do Cinebench" Classes="sub"/>
+        </StackPanel>
+
+        <!-- Seletor de teste -->
+        <StackPanel Grid.Row="1" Margin="0,0,0,16">
+            <WrapPanel x:Name="BenchTestPanel">
+                <RadioButton Classes="chip" GroupName="Bench.Test" Content="Render (CPU)" Tag="render" IsChecked="True" IsCheckedChanged="BenchTest_Checked"/>
+                <RadioButton x:Name="ChipGpu" Classes="chip" GroupName="Bench.Test" Content="Cena de jogo (GPU)" Tag="gpu" IsCheckedChanged="BenchTest_Checked"/>
+                <RadioButton x:Name="ChipRt" Classes="chip" GroupName="Bench.Test" Content="Ray tracing (GPU)" Tag="rt" IsCheckedChanged="BenchTest_Checked"/>
+                <RadioButton Classes="chip" GroupName="Bench.Test" Content="Simulação de jogo (CPU)" Tag="sim" IsCheckedChanged="BenchTest_Checked"/>
+                <RadioButton Classes="chip" GroupName="Bench.Test" Content="Memória e carregamento" Tag="mem" IsCheckedChanged="BenchTest_Checked"/>
+                <RadioButton Classes="chip" GroupName="Bench.Test" Content="Disco" Tag="disk" IsCheckedChanged="BenchTest_Checked"/>
+            </WrapPanel>
+            <TextBlock x:Name="BenchWinOnlyNote" IsVisible="False" Foreground="{DynamicResource Faint}" FontSize="12" TextWrapping="Wrap"
+                       Text="Cena de jogo e Ray tracing (GPU) usam Direct3D e só estão disponíveis no Windows."/>
+        </StackPanel>
+
+        <!-- ===== Render (CPU) ===== -->
+        <Grid x:Name="BenchPanelRender" Grid.Row="2" ColumnDefinitions="*,16,310">
+            <Border Classes="card" Padding="14" VerticalAlignment="Top">
+                <StackPanel>
+                    <Border Background="#050505">
+                        <Viewbox Stretch="Uniform">
+                            <Grid Width="960" Height="540">
+                                <Image x:Name="BenchImage" Width="960" Height="540" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                                <Canvas x:Name="BenchBuckets" Width="960" Height="540"/>
+                                <TextBlock x:Name="BenchIdle" Text="Pressione INICIAR para renderizar a cena"
+                                           Foreground="{DynamicResource Faint}" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Viewbox>
+                    </Border>
+                    <ProgressBar x:Name="BenchProgress" Classes="line" Margin="0,12,0,8"/>
+                    <Grid>
+                        <TextBlock x:Name="BenchStatus" Text="Pronto" Foreground="{DynamicResource Muted}"/>
+                        <TextBlock x:Name="BenchElapsed" Classes="mono" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Painel lateral -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="TESTE" Classes="label"/>
+                            <WrapPanel x:Name="BenchModePanel">
+                                <RadioButton Classes="chip" GroupName="Bench.Mode" Content="Multi-core" Tag="mt"/>
+                                <RadioButton Classes="chip" GroupName="Bench.Mode" Content="Single-core" Tag="st"/>
+                                <RadioButton Classes="chip" GroupName="Bench.Mode" Content="Ambos" Tag="both" IsChecked="True"/>
+                            </WrapPanel>
+                            <TextBlock Text="DURAÇÃO" Classes="label" Margin="0,10,0,8"/>
+                            <WrapPanel x:Name="BenchDurationPanel">
+                                <RadioButton Classes="chip" GroupName="Bench.Dur" Content="1 passada" Tag="0" IsChecked="True"/>
+                                <RadioButton Classes="chip" GroupName="Bench.Dur" Content="Mínimo 10 min" Tag="10"/>
+                            </WrapPanel>
+                            <Button x:Name="BtnBench" Classes="primary" Content="INICIAR" Margin="0,12,0,0" Click="BtnBench_Click"/>
+                            <TextBlock x:Name="BenchHint" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="RESULTADO" Classes="label"/>
+                            <Grid>
+                                <TextBlock Text="Multi-core" Foreground="{DynamicResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBlock x:Name="BenchMt" Text="—" Classes="mono" FontSize="30"/>
+                                    <TextBlock Text=" pts" Foreground="{DynamicResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,6,0,0">
+                                <TextBlock Text="Single-core" Foreground="{DynamicResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBlock x:Name="BenchSt" Text="—" Classes="mono" FontSize="30"/>
+                                    <TextBlock Text=" pts" Foreground="{DynamicResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="BenchRatio" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="DURANTE O TESTE" Classes="label"/>
+                            <ItemsControl x:Name="BenchLive" ItemTemplate="{StaticResource KeyValueRow}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="HISTÓRICO" Classes="label"/>
+                            <TextBlock x:Name="BenchHistoryEmpty" Text="Nenhum resultado ainda." Foreground="{DynamicResource Faint}"/>
+                            <ItemsControl x:Name="BenchHistory" ItemTemplate="{StaticResource Meter}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ===== Cena de jogo (GPU) ===== -->
+        <Grid x:Name="BenchPanelGpu" Grid.Row="2" IsVisible="False" ColumnDefinitions="*,16,310">
+            <Border Classes="card" VerticalAlignment="Top" Padding="24,20">
+                <StackPanel>
+                    <TextBlock Text="VALE · CENA DE JOGO" Classes="label"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Muted}"
+                               Text="Sobrevoo de um vale com terreno gerado por ruído fractal (~500 mil triângulos), 40 mil árvores por instancing, sombras em tempo real (mapa 4096² com bordas suaves), água com ondas, neblina, céu e pós-processamento HDR. A câmera segue um trajeto fixo pelo tempo e a resolução é fixa: o trabalho é o mesmo em qualquer PC. A cena abre numa janela própria; ESC cancela."/>
+                    <Grid Margin="0,22,0,0">
+                        <StackPanel>
+                            <TextBlock Text="FPS AGORA" Classes="label"/>
+                            <TextBlock x:Name="GbFpsNow" Text="—" Classes="mono" FontSize="44"/>
+                        </StackPanel>
+                        <StackPanel HorizontalAlignment="Right">
+                            <TextBlock Text="GPU" Classes="label" HorizontalAlignment="Right"/>
+                            <TextBlock x:Name="GbGpuNow" Text="—" Classes="mono" FontSize="20" HorizontalAlignment="Right"/>
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar x:Name="GbProgress" Classes="line" Margin="0,14,0,8"/>
+                    <TextBlock x:Name="GbStatus" Text="Pronto" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="RESOLUÇÃO" Classes="label"/>
+                            <WrapPanel x:Name="GbResPanel">
+                                <RadioButton Classes="chip" GroupName="Bench.GbRes" Content="1080p" Tag="1920x1080" IsChecked="True"/>
+                                <RadioButton Classes="chip" GroupName="Bench.GbRes" Content="1440p" Tag="2560x1440"/>
+                                <RadioButton Classes="chip" GroupName="Bench.GbRes" Content="4K" Tag="3840x2160"/>
+                            </WrapPanel>
+                            <TextBlock Text="DURAÇÃO" Classes="label" Margin="0,10,0,8"/>
+                            <WrapPanel x:Name="GbDurPanel">
+                                <RadioButton Classes="chip" GroupName="Bench.GbDur" Content="30 s" Tag="30"/>
+                                <RadioButton Classes="chip" GroupName="Bench.GbDur" Content="60 s" Tag="60" IsChecked="True"/>
+                            </WrapPanel>
+                            <Button x:Name="BtnGpuBench" Classes="primary" Content="INICIAR" Margin="0,12,0,0" Click="BtnGpuBench_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="RESULTADO" Classes="label"/>
+                            <ItemsControl x:Name="GbResult" ItemTemplate="{StaticResource KeyValueRow}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="HISTÓRICO" Classes="label"/>
+                            <ItemsControl x:Name="GbHistory" ItemTemplate="{StaticResource Meter}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ===== Ray tracing (GPU, DXR 1.1) ===== -->
+        <Grid x:Name="BenchPanelRt" Grid.Row="2" IsVisible="False" ColumnDefinitions="*,16,310">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Classes="card" VerticalAlignment="Top" Padding="24,20" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="CIDADE DE OBJETOS · RAY TRACING POR HARDWARE" Classes="label"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Muted}"
+                                       Text="Direct3D 12 com DXR 1.1: usa os núcleos de ray tracing da placa (RTX 20 ou mais nova, Radeon RX 6000 ou mais nova, Intel Arc). 4 mil objetos em materiais fosco, metal e espelho; por pixel, path tracing com sombras suaves, oclusão de ambiente, reflexos de reflexos e iluminação indireta. A estrutura de aceleração é refeita a cada frame, com objetos girando, como nos jogos. Abre numa janela própria; ESC cancela."/>
+                            <Grid Margin="0,22,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="FPS AGORA" Classes="label"/>
+                                    <TextBlock x:Name="RtFpsNow" Text="—" Classes="mono" FontSize="44"/>
+                                </StackPanel>
+                                <StackPanel HorizontalAlignment="Right">
+                                    <TextBlock Text="ETAPA" Classes="label" HorizontalAlignment="Right"/>
+                                    <TextBlock x:Name="RtPhase" Text="—" Classes="mono" FontSize="20" HorizontalAlignment="Right"/>
+                                </StackPanel>
+                            </Grid>
+                            <ProgressBar x:Name="RtProgress" Classes="line" Margin="0,14,0,8"/>
+                            <TextBlock x:Name="RtStatus" Text="Pronto" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" Padding="24,20">
+                        <StackPanel>
+                            <TextBlock Text="COMO COMPARAR COM CONFIANÇA" Classes="label"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"
+                                       Text="O teste aquece a placa sem medir (o clock e a temperatura se estabilizam) e depois roda 3 passadas iguais. A nota usa a MEDIANA das passadas, e a variação entre elas mostra se o resultado é confiável (abaixo de 3%). O tempo de cada frame vem do relógio da própria GPU. Compare só resultados com a mesma resolução e o mesmo preset, com o PC na tomada, sem outros programas pesados abertos e com o mesmo driver. A cena é sempre a mesma (sementes fixas), em qualquer PC."/>
+                            <TextBlock Text="REFERÊNCIA MEDIDA" Classes="label" Margin="0,14,0,4"/>
+                            <TextBlock TextWrapping="Wrap" FontSize="12"
+                                       Text="AMD Radeon RX 9070 · Alta 1440p · modo Padrão: 878 pts (87,8 FPS, 1% low 77), variação 0,5%."/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="RESOLUÇÃO" Classes="label"/>
+                            <WrapPanel x:Name="RtResPanel">
+                                <RadioButton Classes="chip" GroupName="Bench.RtRes" Content="1080p" Tag="1920x1080"/>
+                                <RadioButton Classes="chip" GroupName="Bench.RtRes" Content="1440p" Tag="2560x1440" IsChecked="True"/>
+                                <RadioButton Classes="chip" GroupName="Bench.RtRes" Content="4K" Tag="3840x2160"/>
+                            </WrapPanel>
+                            <TextBlock Text="PRESET" Classes="label" Margin="0,10,0,8"/>
+                            <WrapPanel x:Name="RtPresetPanel">
+                                <RadioButton Classes="chip" GroupName="Bench.RtPreset" Content="Normal" Tag="normal"/>
+                                <RadioButton Classes="chip" GroupName="Bench.RtPreset" Content="Alta" Tag="alta" IsChecked="True"/>
+                                <RadioButton Classes="chip" GroupName="Bench.RtPreset" Content="Extrema" Tag="extrema"/>
+                            </WrapPanel>
+                            <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Text="Normal: 2 amostras e 2 rebatidas por pixel · Alta: 4 e 3 · Extrema: 8 e 4."/>
+                            <TextBlock Text="MODO" Classes="label" Margin="0,10,0,8"/>
+                            <WrapPanel x:Name="RtModePanel">
+                                <RadioButton Classes="chip" GroupName="Bench.RtMode" Content="Padrão" Tag="std" IsChecked="True"
+                                             ToolTip.Tip="Aquece 20 s e mede 3 passadas de 30 s (~2 min). Use para comparar."/>
+                                <RadioButton Classes="chip" GroupName="Bench.RtMode" Content="Rápido" Tag="quick"
+                                             ToolTip.Tip="Aquece 5 s e mede 3 passadas de 10 s (~35 s). Só para uma ideia rápida."/>
+                            </WrapPanel>
+                            <Button x:Name="BtnRtBench" Classes="primary" Content="INICIAR" Margin="0,12,0,0" Click="BtnRtBench_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="RESULTADO" Classes="label"/>
+                            <TextBlock x:Name="RtVerdict" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            <ItemsControl x:Name="RtResult" ItemTemplate="{StaticResource KeyValueRow}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="HISTÓRICO" Classes="label"/>
+                            <ItemsControl x:Name="RtHistory" ItemTemplate="{StaticResource Meter}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ===== Simulação de jogo (CPU) ===== -->
+        <Grid x:Name="BenchPanelSim" Grid.Row="2" IsVisible="False" ColumnDefinitions="*,16,310">
+            <Border Classes="card" Padding="14" VerticalAlignment="Top">
+                <StackPanel>
+                    <Grid>
+                        <Border Background="#050505" HorizontalAlignment="Center">
+                            <Image x:Name="SimImage" Width="440" Height="440" RenderOptions.BitmapInterpolationMode="None"/>
+                        </Border>
+                        <TextBlock x:Name="SimIdle" Text="30 mil unidades em batalha" Foreground="{DynamicResource Faint}" FontSize="18"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                    <ProgressBar x:Name="SimProgress" Classes="line" Margin="0,12,0,8"/>
+                    <Grid>
+                        <TextBlock x:Name="SimStatus" Text="Pronto" Foreground="{DynamicResource Muted}"/>
+                        <TextBlock x:Name="SimFpsNow" Classes="mono" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
+                                       Text="Simula o trabalho de CPU de um jogo: a thread principal monta a grade espacial, roda a lógica e prepara o desenho; as outras threads calculam física, colisão e IA de 30 mil unidades. A nota é quantos frames por segundo a CPU aguenta."/>
+                            <TextBlock Text="DURAÇÃO" Classes="label"/>
+                            <WrapPanel x:Name="SimDurPanel">
+                                <RadioButton Classes="chip" GroupName="Bench.SimDur" Content="20 s" Tag="20" IsChecked="True"/>
+                                <RadioButton Classes="chip" GroupName="Bench.SimDur" Content="60 s" Tag="60"/>
+                            </WrapPanel>
+                            <Button x:Name="BtnSimBench" Classes="primary" Content="INICIAR" Margin="0,12,0,0" Click="BtnSimBench_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="RESULTADO" Classes="label"/>
+                            <ItemsControl x:Name="SimResult" ItemTemplate="{StaticResource KeyValueRow}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="HISTÓRICO" Classes="label"/>
+                            <ItemsControl x:Name="SimHistory" ItemTemplate="{StaticResource Meter}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ===== Memória e carregamento ===== -->
+        <Grid x:Name="BenchPanelMem" Grid.Row="2" IsVisible="False" ColumnDefinitions="*,16,310">
+            <Border Classes="card" VerticalAlignment="Top" Padding="24,20">
+                <StackPanel>
+                    <TextBlock Text="RESULTADOS" Classes="label"/>
+                    <ItemsControl x:Name="MemResult" Margin="0,4,0,0" ItemTemplate="{StaticResource ResultRow}"/>
+                    <ProgressBar x:Name="MemProgress" Classes="line" Margin="0,16,0,8"/>
+                    <TextBlock x:Name="MemStatus" Text="Pronto" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"
+                                       Text="Mede a latência e a banda da RAM e simula o carregamento de um mapa: um pacote de 512 MB e mil arquivos de 64 KB, lidos do disco sem o cache do Windows. Os arquivos de teste ficam na pasta temporária e são apagados no final."/>
+                            <Button x:Name="BtnMemBench" Classes="primary" Content="INICIAR" Click="BtnMemBench_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="HISTÓRICO" Classes="label"/>
+                            <ItemsControl x:Name="MemHistory" ItemTemplate="{StaticResource Meter}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ===== Disco ===== -->
+        <Grid x:Name="BenchPanelDisk" Grid.Row="2" IsVisible="False" ColumnDefinitions="*,16,310">
+            <Border Classes="card" VerticalAlignment="Top" Padding="24,20">
+                <StackPanel>
+                    <TextBlock Text="RESULTADOS" Classes="label"/>
+                    <ItemsControl x:Name="DiskResult" Margin="0,4,0,0" ItemTemplate="{StaticResource ResultRow}"/>
+                    <ProgressBar x:Name="DiskProgress" Classes="line" Margin="0,16,0,8"/>
+                    <TextBlock x:Name="DiskStatus" Text="Pronto" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="UNIDADE" Classes="label"/>
+                            <WrapPanel x:Name="DiskDrivePanel"/>
+                            <TextBlock Text="TAMANHO DO TESTE" Classes="label" Margin="0,10,0,8"/>
+                            <WrapPanel x:Name="DiskSizePanel">
+                                <RadioButton Classes="chip" GroupName="Bench.DiskSize" Content="512 MB" Tag="512"/>
+                                <RadioButton Classes="chip" GroupName="Bench.DiskSize" Content="1 GB" Tag="1024" IsChecked="True"/>
+                                <RadioButton Classes="chip" GroupName="Bench.DiskSize" Content="4 GB" Tag="4096"/>
+                            </WrapPanel>
+                            <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,12"
+                                       Text="Mede leitura e escrita sequenciais e acessos aleatórios de 4 KB, direto no disco (sem o cache do Windows). Grava um arquivo temporário na unidade escolhida e o apaga no final. Feche outros programas pesados antes."/>
+                            <Button x:Name="BtnDiskBench" Classes="primary" Content="INICIAR" Click="BtnDiskBench_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card side">
+                        <StackPanel>
+                            <TextBlock Text="SETORES DEFEITUOSOS" Classes="label"/>
+                            <WrapPanel x:Name="DiskScanPanel">
+                                <RadioButton Classes="chip" GroupName="Bench.DiskScan" Content="Rápido (10%)" Tag="quick" IsChecked="True"/>
+                                <RadioButton Classes="chip" GroupName="Bench.DiskScan" Content="Completo" Tag="full"/>
+                            </WrapPanel>
+                            <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,12"
+                                       Text="Só lê a unidade escolhida acima (não grava nada) e anota setores ilegíveis e leituras muito lentas. O modo completo de um disco grande pode levar horas; dá para cancelar."/>
+                            <TextBlock x:Name="DiskScanWinOnly" IsVisible="False" Foreground="{DynamicResource Faint}" FontSize="12" TextWrapping="Wrap"
+                                       Margin="0,0,0,12" Text="Disponível só no Windows."/>
+                            <Button x:Name="BtnDiskScan" Classes="primary" Content="VERIFICAR" Click="BtnDiskScan_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="HISTÓRICO" Classes="label"/>
+                            <ItemsControl x:Name="DiskHistory" ItemTemplate="{StaticResource Meter}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</pages:PageBase>

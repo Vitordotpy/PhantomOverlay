@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PhantomOverlay.Views.OverlayWindow"
+        Title="PhantomOverlay overlay" WindowDecorations="None" Background="Transparent"
+        TransparencyLevelHint="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        CanResize="False" Focusable="False" SizeToContent="WidthAndHeight" UseLayoutRounding="True"
+        WindowStartupLocation="Manual"
+        FontFamily="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" FontSize="12" Foreground="#F5F5F5">
+    <!-- Sempre escuro: fica sobre o jogo, qualquer que seja o tema do app. Cores e tamanho vêm de ApplyStyle/SetScale. -->
+    <LayoutTransformControl x:Name="ScaleHost">
+        <Border x:Name="Box" Background="#C8000000" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="4" Padding="12,9">
+            <StackPanel>
+                <!-- FPS em destaque (cada parte aparece só se escolhida na aba Overlay) -->
+                <StackPanel x:Name="OFpsRow" Orientation="Horizontal">
+                    <TextBlock x:Name="OFps" Text="—" FontSize="24" FontWeight="Bold"/>
+                    <TextBlock x:Name="OFpsUnit" Text=" FPS" Foreground="#8C8C8C" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
+                    <TextBlock x:Name="OFrameTime" Text="" Foreground="#8C8C8C" VerticalAlignment="Bottom" Margin="12,0,0,4"/>
+                </StackPanel>
+                <TextBlock x:Name="OLow" Text="1% low —" Foreground="#8C8C8C"/>
+                <!-- Gráfico de frametime -->
+                <Canvas x:Name="OGraph" Width="190" Height="30" Margin="0,6,0,4" ClipToBounds="True" HorizontalAlignment="Left"/>
+                <!-- Linhas de sensores: GPU, VRAM, CPU, RAM... montadas pelo que foi escolhido -->
+                <ItemsControl x:Name="ORows" Margin="0,2,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid ColumnDefinitions="44,*">
+                                <TextBlock Text="{Binding Label}" Foreground="#8C8C8C"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Value}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="OGame" Text="" Foreground="#5A5A5A" FontSize="10" Margin="0,5,0,0"/>
+            </StackPanel>
+        </Border>
+    </LayoutTransformControl>
+</Window>

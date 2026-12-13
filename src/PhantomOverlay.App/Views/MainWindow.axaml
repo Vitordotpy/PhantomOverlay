@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        x:Class="PhantomOverlay.Views.MainWindow"
+        Title="PhantomOverlay" Icon="/Assets/app.ico"
+        Width="1320" Height="840" MinWidth="1120" MinHeight="660"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="44"
+        WindowDecorations="BorderOnly">
+
+    <Border x:Name="Root" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+        <Grid RowDefinitions="44,*" ColumnDefinitions="256,*">
+
+            <!-- ===== Barra de título (marca + página atual + botões da janela) ===== -->
+            <Border x:Name="TitleBar" Grid.ColumnSpan="2" Background="Transparent">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Margin="30,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <Image x:Name="TitleLogo" Source="/Assets/logo.png" Width="22" Height="22" Margin="0,0,12,0"
+                               RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                        <TextBlock Text="PHANTOM" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock Text="OVERLAY" FontWeight="Light" FontSize="13" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TitlePage" Foreground="{DynamicResource Faint}" FontSize="13" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button x:Name="BtnTheme" Classes="caption" Click="Theme_Click" ToolTip.Tip="Modo claro">
+                            <mi:MaterialIcon x:Name="ThemeIcon" Kind="WeatherSunny" Width="15" Height="15"/>
+                        </Button>
+                        <Button Classes="caption" Click="Min_Click" ToolTip.Tip="Minimizar">
+                            <mi:MaterialIcon Kind="WindowMinimize" Width="15" Height="15"/>
+                        </Button>
+                        <Button Classes="caption" Click="Max_Click" ToolTip.Tip="Maximizar">
+                            <mi:MaterialIcon x:Name="MaxIcon" Kind="WindowMaximize" Width="15" Height="15"/>
+                        </Button>
+                        <Button Classes="close" Click="Close_Click" ToolTip.Tip="Fechar">
+                            <mi:MaterialIcon Kind="WindowClose" Width="16" Height="16"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ===== Menu lateral por categorias ===== -->
+            <Border x:Name="Sidebar" Grid.Row="1" Margin="14,0,0,14" Background="{DynamicResource Panel}"
+                    BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="20">
+                <DockPanel>
+                    <!-- Rodapé: aviso de sensores + leitura ao vivo compacta -->
+                    <StackPanel DockPanel.Dock="Bottom" Margin="16,6,16,16">
+                        <Border x:Name="CpuSensorWarn" IsVisible="False" BorderBrush="{DynamicResource Fg}" BorderThickness="1"
+                                CornerRadius="12" Padding="12,10" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Sem temperatura e consumo da CPU" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="CpuSensorWarnText" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,8"/>
+                                <Button Classes="primary" Content="CORRIGIR" Padding="10,5" FontSize="11" Click="FixCpuSensors_Click"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14" Padding="14,10">
+                            <Grid ColumnDefinitions="46,*,Auto" RowDefinitions="Auto,Auto,Auto">
+                                <TextBlock Text="CPU" Foreground="{DynamicResource Faint}" FontSize="10.5" FontWeight="Bold" Margin="0,3" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SideTemp" Grid.Column="1" Text="—" Classes="mono" FontSize="12" Margin="0,3"/>
+                                <TextBlock x:Name="SideLoad" Grid.Column="2" Text="—" Classes="mono muted" FontSize="12" Margin="0,3"/>
+                                <TextBlock Grid.Row="1" Text="GPU" Foreground="{DynamicResource Faint}" FontSize="10.5" FontWeight="Bold" Margin="0,3" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SideGpuTemp" Grid.Row="1" Grid.Column="1" Text="—" Classes="mono" FontSize="12" Margin="0,3"/>
+                                <TextBlock x:Name="SideGpuLoad" Grid.Row="1" Grid.Column="2" Text="—" Classes="mono muted" FontSize="12" Margin="0,3"/>
+                                <TextBlock Grid.Row="2" Text="TESTE" Foreground="{DynamicResource Faint}" FontSize="10.5" FontWeight="Bold" Margin="0,3" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SideStress" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="parado" Classes="mono" FontSize="12" Margin="0,3"/>
+                            </Grid>
+                        </Border>
+                        <TextBlock x:Name="SideVersion" Foreground="{DynamicResource Faint}" FontSize="11" Margin="4,10,0,0"/>
+                    </StackPanel>
+
+                    <!-- Navegação por categorias (montada em código a partir de Nav.cs) -->
+                    <ScrollViewer x:Name="NavScroll" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                        <StackPanel x:Name="NavPanel" Margin="0,0,0,10"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- ===== Conteúdo: uma tela visível por vez ===== -->
+            <Panel x:Name="PageHost" Grid.Row="1" Grid.Column="1"/>
+        </Grid>
+    </Border>
+</Window>

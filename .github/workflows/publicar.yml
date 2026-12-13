@@ -1,23 +1,72 @@
-name: Publicar
+name: Publicar release
 
-# A cada push na main, gera o PhantomOverlay.exe e atualiza a release "latest" (sempre a versão mais nova).
-# Ao criar uma tag (ex.: v0.12), gera também uma release fixa dessa versão.
+# Gera os instaladores e cria a release do GitHub de uma versão.
+#   - Ao enviar uma tag vX.Y.Z (git tag v0.18.0 && git push origin v0.18.0), ou
+#   - Manualmente (Actions > Publicar release > Run workflow) informando a versão: cria a tag vX.Y.Z no commit escolhido.
+# A versão da tag vai para o app e para o instalador (-p:Version=X.Y.Z); o app compara com ela para se atualizar.
+# Anexos: PhantomOverlay-Setup-win-x64.exe, PhantomOverlay-Setup-linux-x64, PhantomOverlay-portable-win-x64.zip,
+#         PhantomOverlay-portable-linux-x64.tar.gz e SHA256SUMS.txt ("<sha256>  <arquivo>"); notas = NOVIDADES.md.
 on:
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versão a publicar (X.Y.Z). Cria a tag vX.Y.Z neste commit.'
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: publicar
+  group: publicar-${{ github.ref }}-${{ inputs.version || github.ref_name }}
   cancel-in-progress: false
 
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
 jobs:
+  versao:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - id: v
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then raw="$INPUT_VERSION"; else raw="$GITHUB_REF_NAME"; fi
+          v="${raw#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Versão inválida: '$raw'. Use vX.Y.Z (ex.: v0.18.0)."
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          echo "Versão: $v"
+
   build:
-    runs-on: windows-latest
+    needs: versao
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            setup: PhantomOverlay-Setup-win-x64.exe
+            portable: PhantomOverlay-portable-win-x64.zip
+          - os: ubuntu-latest
+            rid: linux-x64
+            setup: PhantomOverlay-Setup-linux-x64
+            portable: PhantomOverlay-portable-linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.versao.outputs.version }}
+      RID: ${{ matrix.rid }}
     steps:
       - uses: actions/checkout@v4
 
@@ -25,37 +74,95 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Publicar (arquivo único, com o .NET embutido)
-        run: dotnet publish PhantomOverlay.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o dist -nologo
-
-      - name: Publicar versão de 32 bits (Windows x86)
-        run: dotnet publish PhantomOverlay.csproj -c Release -r win-x86 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o dist32 -nologo
-
-      - name: Montar pacotes e hashes
+      - name: Publicar o app (pasta self-contained)
         shell: pwsh
         run: |
-          Copy-Item LEIA-ME.txt dist/LEIA-ME.txt
-          Compress-Archive -Path dist/PhantomOverlay.exe, dist/LEIA-ME.txt -DestinationPath PhantomOverlay.zip
-          Copy-Item dist32/PhantomOverlay.exe dist32/PhantomOverlay-x86.exe
-          Compress-Archive -Path dist32/PhantomOverlay-x86.exe, dist/LEIA-ME.txt -DestinationPath PhantomOverlay-x86.zip
-          # SHA-256 de cada exe, para quem quiser conferir o arquivo baixado (veja SECURITY.md)
-          (Get-FileHash dist/PhantomOverlay.exe -Algorithm SHA256).Hash.ToLower() + "  PhantomOverlay.exe" | Out-File SHA256SUMS.txt -Encoding ascii
-          (Get-FileHash dist32/PhantomOverlay-x86.exe -Algorithm SHA256).Hash.ToLower() + "  PhantomOverlay-x86.exe" | Out-File SHA256SUMS.txt -Encoding ascii -Append
+          dotnet publish src/PhantomOverlay.App/PhantomOverlay.App.csproj -c Release -r $env:RID --self-contained true `
+            -p:PublishSingleFile=false -p:DebugType=None -p:Version=$env:VERSION -o artifacts/app-$env:RID -nologo
+          # Símbolos nativos do SkiaSharp/HarfBuzz (~100 MB) não servem ao usuário.
+          Get-ChildItem artifacts/app-$env:RID -Recurse -Include *.pdb, *.dbg | Remove-Item -Force
 
-      - name: Atualizar release "latest"
-        if: startsWith(github.ref, 'refs/heads/')
+      - name: Compactar o payload (Windows)
+        if: runner.os == 'Windows'
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $sha = "$env:GITHUB_SHA".Substring(0, 7)
-          gh release delete latest --cleanup-tag --yes
-          gh release create latest PhantomOverlay.zip PhantomOverlay-x86.zip dist/PhantomOverlay.exe dist32/PhantomOverlay-x86.exe SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title "PhantomOverlay (versão mais recente)" --notes-file NOVIDADES.md
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory("$PWD/artifacts/app-$env:RID", "$PWD/artifacts/app-$env:RID.zip", 'Optimal', $false)
 
-      - name: Release da versão (tag)
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compactar o payload (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
         run: |
-          gh release create $env:GITHUB_REF_NAME PhantomOverlay.zip PhantomOverlay-x86.zip dist/PhantomOverlay.exe dist32/PhantomOverlay-x86.exe SHA256SUMS.txt --title "PhantomOverlay $env:GITHUB_REF_NAME" --generate-notes --latest=false
+          chmod +x "artifacts/app-$RID/PhantomOverlay"
+          (cd "artifacts/app-$RID" && zip -qr -X "../app-$RID.zip" .)
+
+      - name: Publicar o instalador (arquivo único, com o app embutido)
+        shell: pwsh
+        run: |
+          dotnet publish src/PhantomOverlay.Installer/PhantomOverlay.Installer.csproj -c Release -r $env:RID --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:Version=$env:VERSION `
+            "-p:PayloadZip=$PWD/artifacts/app-$env:RID.zip" -o artifacts/setup-$env:RID -nologo
+
+      - name: Montar os anexos (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item artifacts/setup-$env:RID/PhantomOverlay-Setup.exe dist/${{ matrix.setup }}
+          Copy-Item LEIA-ME.txt artifacts/app-$env:RID/LEIA-ME.txt
+          [IO.Compression.ZipFile]::CreateFromDirectory("$PWD/artifacts/app-$env:RID", "$PWD/dist/${{ matrix.portable }}", 'Optimal', $false)
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Montar os anexos (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "artifacts/setup-$RID/PhantomOverlay-Setup" "dist/${{ matrix.setup }}"
+          chmod +x "dist/${{ matrix.setup }}"
+          cp LEIA-ME.txt "artifacts/app-$RID/LEIA-ME.txt"
+          tar -C "artifacts/app-$RID" -czf "dist/${{ matrix.portable }}" .
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: [versao, build]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.versao.outputs.tag }}
+      VERSION: ${{ needs.versao.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd dist
+          chmod +x PhantomOverlay-Setup-linux-x64
+          sha256sum PhantomOverlay-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Criar a release
+        shell: bash
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "A release $TAG já existe: substituindo os anexos."
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file NOVIDADES.md --title "PhantomOverlay $TAG"
+          else
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "PhantomOverlay $TAG" --notes-file NOVIDADES.md --latest
+          fi

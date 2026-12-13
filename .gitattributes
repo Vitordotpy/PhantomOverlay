@@ -1,2 +1,6 @@
 # Drivers embutidos: nunca converter fins de linha (o .cat assina o conteúdo exato de .inf/.sys/.dll)
 Drivers/** -text
+
+# Scripts de publicação: o bash exige LF; o cmd é mais seguro com CRLF (rótulos de goto)
+*.sh text eol=lf
+*.bat text eol=crlf

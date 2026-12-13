@@ -70,6 +70,40 @@ public sealed class AppSettings
     // Aparência
     public bool LightTheme { get; set; }
 
+    // Janela e bandeja
+    /// <summary>Fechar a janela esconde o app na bandeja em vez de encerrar.</summary>
+    public bool CloseToTray { get; set; } = true;
+    /// <summary>Ao iniciar com o sistema, abrir só na bandeja.</summary>
+    public bool StartMinimized { get; set; } = true;
+    /// <summary>Posição e tamanho da janela (pixels de tela); null = centralizada no tamanho padrão.</summary>
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+    public double? WindowWidth { get; set; }
+    public double? WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
+    /// <summary>Última tela aberta (reabre nela).</summary>
+    public string? LastPage { get; set; }
+    /// <summary>Categorias do menu abertas.</summary>
+    public List<string> OpenNavGroups { get; set; } = new();
+    /// <summary>Estado dos controles de cada tela (interruptores, chips, sliders, caixas de texto): "Tela.Controle" → valor.</summary>
+    public Dictionary<string, string> UiState { get; set; } = new();
+
+    // Atualizações
+    public bool AutoCheckUpdates { get; set; } = true;
+    /// <summary>Baixar e instalar sozinho quando houver versão nova (senão só avisa).</summary>
+    public bool AutoInstallUpdates { get; set; }
+    public DateTime? LastUpdateCheck { get; set; }
+    /// <summary>Versão que o usuário mandou ignorar.</summary>
+    public string? SkippedVersion { get; set; }
+
+    // Leituras fixas na bandeja (um ícone com o número por item)
+    /// <summary>Chaves de TrayMetrics (ex.: "cpu.temp", "gpu.load").</summary>
+    public List<string> TrayReadouts { get; set; } = new();
+    /// <summary>Cor do texto dos ícones da bandeja (#RRGGBB).</summary>
+    public string TrayReadoutColor { get; set; } = "#FFFFFF";
+    /// <summary>Cor por item (sobrepõe TrayReadoutColor).</summary>
+    public Dictionary<string, string> TrayReadoutColors { get; set; } = new();
+
     // Overlay
     public string OverlayCorner { get; set; } = "TL";
     public double OverlayScale { get; set; } = 1.0;
@@ -128,8 +162,12 @@ public sealed class AppSettings
         return new AppSettings();
     }
 
+    /// <summary>Não grava nada em disco (modo --screenshot de desenvolvimento, para não mexer nas configurações reais).</summary>
+    public static bool ReadOnly { get; set; }
+
     public void Save()
     {
+        if (ReadOnly) return;
         Directory.CreateDirectory(Folder);
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
