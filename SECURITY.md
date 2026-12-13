@@ -1,6 +1,6 @@
 # Política de segurança
 
-Obrigado por ajudar a manter o RESET EXPLODE seguro. O programa roda como administrador e mexe em drivers, serviços e
+Obrigado por ajudar a manter o PhantomOverlay seguro. O programa roda como administrador e mexe em drivers, serviços e
 configurações do Windows, então levamos relatos de segurança a sério.
 
 ## Como reportar uma vulnerabilidade
@@ -8,7 +8,7 @@ configurações do Windows, então levamos relatos de segurança a sério.
 **Não abra uma issue pública com os detalhes.** Use um destes canais privados:
 
 1. **Relato privado do GitHub (preferido):** na aba **Security** do repositório, clique em **Report a vulnerability**.
-2. **E-mail:** gustavo@resethub.com.br, com o assunto `[SEGURANÇA] RESET EXPLODE`.
+2. **E-mail:** gustavo@resethub.com.br, com o assunto `[SEGURANÇA] PhantomOverlay`.
 
 Inclua, se possível: versão do programa, passos para reproduzir, o impacto que você enxergou e, se tiver, uma sugestão de correção.
 
@@ -26,4 +26,4 @@ Apenas a **versão mais recente** publicada em [Releases](../../releases/latest)
 
 O executável ainda **não é assinado digitalmente** e usa funções administrativas do Windows (sensores, drivers, ajustes de
 sistema), o que pode gerar falsos positivos em alguns antivírus. Para conferir o arquivo que você baixou, compare o hash
-SHA-256 (`Get-FileHash .\ResetExplode.exe`) com o arquivo `SHA256SUMS.txt` anexado à release. O código-fonte completo está neste repositório.
+SHA-256 (`Get-FileHash .\PhantomOverlay.exe`) com o arquivo `SHA256SUMS.txt` anexado à release. O código-fonte completo está neste repositório.
