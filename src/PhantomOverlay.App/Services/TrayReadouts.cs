@@ -206,9 +206,11 @@ public static class TrayReadouts
     private static (byte[] Pixels, int W, int H)? RenderBand(List<(string Label, string Value, string Color)> items,
                                                               int heightPx, double scale, bool horizontal, string auto, bool light)
     {
+        // Tudo em pixels, numa imagem a 96 DPI e sem transformação: com escala acima de 100% (ex.: 125%), desenhar
+        // com a escala dentro da imagem deixava o texto fora do lugar em alguns PCs (a escala era aplicada duas vezes).
         double hDip = heightPx / scale;
         int rows = horizontal ? (hDip >= 40 ? 2 : 1) : 1;
-        double font = rows == 2 ? 12 : 12.5;
+        double font = (rows == 2 ? 12 : 12.5) * scale;
         var face = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Normal);
         var bold = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
         IBrush Brush(string hex) { try { return new SolidColorBrush(Color.Parse(hex)); } catch { return Brushes.White; } }
@@ -217,8 +219,8 @@ public static class TrayReadouts
         FormattedText Ft(string s, Typeface tf, IBrush b) => new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, tf, font, b);
 
         var cells = items.Select(i => (L: Ft(i.Label, face, labelBrush), V: Ft(i.Value, bold, Brush(i.Color)))).ToList();
-        const double gapLV = 4, colGap = 12, padX = 6;
-        double lineH = cells.Count > 0 ? cells.Max(c => Math.Max(c.L.Height, c.V.Height)) : 16;
+        double gapLV = 4 * scale, colGap = 12 * scale, padX = 6 * scale, rowGap = 2 * scale;
+        double lineH = cells.Count > 0 ? cells.Max(c => Math.Max(c.L.Height, c.V.Height)) : 16 * scale;
 
         // Colunas: em duas linhas, itens 0/1 na primeira coluna, 2/3 na segunda...; em vertical, um por linha.
         var cols = new List<List<int>>();
@@ -226,31 +228,31 @@ public static class TrayReadouts
         else cols.Add(Enumerable.Range(0, cells.Count).ToList());
 
         var colW = cols.Select(c => (LW: c.Max(i => cells[i].L.Width), VW: c.Max(i => cells[i].V.Width))).ToList();
-        double wDip = padX * 2 + colW.Sum(c => c.LW + gapLV + c.VW) + colGap * (cols.Count - 1);
-        double contentH = (horizontal ? rows : cells.Count) * lineH + (horizontal && rows == 2 ? 2 : 0);
-        double hBand = horizontal ? hDip : contentH + 8;
+        double wBand = padX * 2 + colW.Sum(c => c.LW + gapLV + c.VW) + colGap * (cols.Count - 1);
+        double contentH = (horizontal ? rows : cells.Count) * lineH + (horizontal && rows == 2 ? rowGap : 0);
+        double hBand = horizontal ? heightPx : contentH + 8 * scale;
 
-        int wPx = (int)Math.Ceiling(wDip * scale), hPx = (int)Math.Ceiling(hBand * scale);
+        int wPx = (int)Math.Ceiling(wBand), hPx = (int)Math.Ceiling(hBand);
         if (wPx <= 0 || hPx <= 0) return null;
 
-        using var rtb = new RenderTargetBitmap(new PixelSize(wPx, hPx), new Vector(96 * scale, 96 * scale));
+        using var rtb = new RenderTargetBitmap(new PixelSize(wPx, hPx), new Vector(96, 96));
         using (var ctx = rtb.CreateDrawingContext())
         using (ctx.PushRenderOptions(new RenderOptions { TextRenderingMode = TextRenderingMode.Antialias, EdgeMode = EdgeMode.Antialias }))
         {
             if (_bandHover)
             {
                 var hover = new SolidColorBrush(light ? Color.FromArgb(28, 0, 0, 0) : Color.FromArgb(36, 255, 255, 255));
-                ctx.DrawRectangle(hover, null, new RoundedRect(new Rect(1, 4, wDip - 2, hBand - 8), 4));
+                ctx.DrawRectangle(hover, null, new RoundedRect(new Rect(scale, 4 * scale, wBand - 2 * scale, hBand - 8 * scale), 4 * scale));
             }
             double x = padX;
             for (int c = 0; c < cols.Count; c++)
             {
                 var col = cols[c];
-                double top = (hBand - (col.Count * lineH + (col.Count == 2 ? 2 : 0))) / 2;
+                double top = (hBand - (col.Count * lineH + (col.Count == 2 ? rowGap : 0))) / 2;
                 for (int r = 0; r < col.Count; r++)
                 {
                     var (lt, vt) = cells[col[r]];
-                    double y = top + r * (lineH + 2);
+                    double y = top + r * (lineH + rowGap);
                     ctx.DrawText(lt, new Point(x, y + (lineH - lt.Height) / 2));
                     ctx.DrawText(vt, new Point(x + colW[c].LW + gapLV, y + (lineH - vt.Height) / 2));
                 }

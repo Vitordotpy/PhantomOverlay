@@ -1,3 +1,9 @@
+## Novidades da v0.21.1
+
+**Correções para telas com escala acima de 100%** (ex.: monitor 2K a 125%)
+- Uso do espaço: os nomes das pastas e arquivos no mapa saíam fora do lugar e ficavam cortados nas faixas de título.
+- Leituras na barra de tarefas: o texto agora é desenhado direto no tamanho em pixels da tela, sem o mesmo risco.
+
 ## Novidades da v0.21
 
 **Perfis de overlay por jogo**

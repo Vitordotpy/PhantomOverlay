@@ -53,6 +53,10 @@ public sealed class SpaceTreemap : Control
     private SpaceNode? _root;
     private List<TreemapTile> _tiles = new();
     private RenderTargetBitmap? _bitmap;
+    // Textos do mapa: desenhados direto na tela (em Render), não na imagem. Com escala do Windows acima de 100%
+    // (ex.: monitor 2K a 125%), alguns PCs desenhavam o texto da imagem com a escala aplicada duas vezes:
+    // os nomes escorregavam para baixo e para a direita e sumiam cortados nas faixas de título.
+    private readonly List<(FormattedText Text, Point At, Rect Clip)> _labels = new();
     private bool _dirty = true;
     private int _hover = -1;
     private Point _mouse;
@@ -131,6 +135,9 @@ public sealed class SpaceTreemap : Control
         if (size.Width < 2 || size.Height < 2) return;
         if (_dirty || _bitmap == null) Rebuild(size);
         if (_bitmap != null) ctx.DrawImage(_bitmap, new Rect(size));
+        foreach (var (text, at, clip) in _labels)
+            using (ctx.PushClip(clip))
+                ctx.DrawText(text, at);
 
         if (_root == null || _tiles.Count == 0)
         {
@@ -187,6 +194,8 @@ public sealed class SpaceTreemap : Control
 
     private void DrawTiles(DrawingContext dc)
     {
+        _labels.Clear();
+        void Label(FormattedText text, Point at, Rect clip) => _labels.Add((text, at, clip));
         bool light = ThemeService.IsLight;
         var folderA = new ImmutableSolidColorBrush(light ? Color.Parse("#F4F4F4") : Color.Parse("#121212"));
         var folderB = new ImmutableSolidColorBrush(light ? Color.Parse("#E9E9E9") : Color.Parse("#1A1A1A"));
@@ -241,11 +250,8 @@ public sealed class SpaceTreemap : Control
                             nameText.MaxLineCount = 1;
                             nameText.Trimming = TextTrimming.CharacterEllipsis;
                             double ty = hr.Y + (hr.Height - nameText.Height) / 2;
-                            using (dc.PushClip(hr))
-                            {
-                                dc.DrawText(nameText, new Point(hr.X + 5, ty));
-                                if (showSize) dc.DrawText(szText, new Point(hr.X + 5 + nameText.WidthIncludingTrailingWhitespace + 8, hr.Y + (hr.Height - szText.Height) / 2));
-                            }
+                            Label(nameText, new Point(hr.X + 5, ty), hr);
+                            if (showSize) Label(szText, new Point(hr.X + 5 + nameText.WidthIncludingTrailingWhitespace + 8, hr.Y + (hr.Height - szText.Height) / 2), hr);
                         }
                     }
                     break;
@@ -268,8 +274,8 @@ public sealed class SpaceTreemap : Control
                             double bw = Math.Max(l1.Width, l2.Width) + 16, bh = l1.Height + l2.Height + 8;
                             var box = new Rect(r.X + (r.W - bw) / 2, r.Y + (r.H - bh) / 2, bw, bh);
                             dc.DrawRectangle(restBrush, null, box, 4, 4);
-                            dc.DrawText(l1, new Point(box.X + (bw - l1.Width) / 2, box.Y + 4));
-                            dc.DrawText(l2, new Point(box.X + (bw - l2.Width) / 2, box.Y + 4 + l1.Height));
+                            Label(l1, new Point(box.X + (bw - l1.Width) / 2, box.Y + 4), rr);
+                            Label(l2, new Point(box.X + (bw - l2.Width) / 2, box.Y + 4 + l1.Height), rr);
                         }
                     }
                     break;
@@ -283,7 +289,6 @@ public sealed class SpaceTreemap : Control
                     if (match && r.W >= 6 && r.H >= 6) dc.DrawRectangle(Sheen, null, lr);
                     if (r.W >= 46 && r.H >= 16 && match)
                     {
-                        using (dc.PushClip(lr))
                         {
                             var nm = Text(t.Node.Name, 11, leafFg, FontWeight.Normal);
                             nm.MaxTextWidth = Math.Max(1, r.W - 8);
@@ -291,11 +296,11 @@ public sealed class SpaceTreemap : Control
                             nm.Trimming = TextTrimming.CharacterEllipsis;
                             bool two = r.H >= 32;
                             double y0 = two ? r.Y + 4 : r.Y + (r.H - nm.Height) / 2;
-                            dc.DrawText(nm, new Point(r.X + 4, y0));
+                            Label(nm, new Point(r.X + 4, y0), lr);
                             if (two)
                             {
                                 var sz = Text(SpaceFormat.Size(t.Node.Size), 10.5, leafMuted, FontWeight.Normal);
-                                dc.DrawText(sz, new Point(r.X + 4, y0 + nm.Height));
+                                Label(sz, new Point(r.X + 4, y0 + nm.Height), lr);
                             }
                         }
                     }
