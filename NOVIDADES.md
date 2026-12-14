@@ -1,3 +1,9 @@
+## Novidades da v0.22.1
+
+**Iniciar com o sistema**
+- Com "Ao iniciar com o sistema, abrir só na bandeja" ligado, o app agora abre só na bandeja, sem mostrar a janela
+  (Windows e Linux). Antes a janela abria mesmo com a opção ligada.
+
 ## Novidades da v0.22
 
 **Linux: sensores de verdade**
