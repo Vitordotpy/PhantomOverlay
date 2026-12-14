@@ -41,4 +41,27 @@
     <ProjectReference Include="..\PhantomOverlay.Core\PhantomOverlay.Core.csproj" />
   </ItemGroup>
 
+  <!-- LibreHardwareMonitorLib só publica a DLL em runtimes/win-*/lib (não há lib/ neutro), então num build linux-* ela
+       ficava fora da pasta e do .deps.json, e o app fechava ao abrir (FileNotFoundException no SensorMonitor).
+       Os tipos dela (SensorType, HardwareType, SensorRow...) são usados em todo o app; no Linux os valores vêm de
+       LinuxSensors, mas o assembly precisa existir. A DLL é IL puro: usamos a de Windows da mesma arquitetura. -->
+  <Target Name="PhantomLinuxLhmRuntime" AfterTargets="ResolvePackageAssets"
+          Condition="'$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('linux-'))">
+    <PropertyGroup>
+      <_PhantomLhmRid>win-x64</_PhantomLhmRid>
+      <_PhantomLhmRid Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">win-arm64</_PhantomLhmRid>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PhantomLhmRef Include="@(ResolvedCompileFileDefinitions)" Condition="'%(NuGetPackageId)' == 'LibreHardwareMonitorLib'" />
+      <_PhantomLhmRuntime Include="@(_PhantomLhmRef->'%(RootDir)%(Directory)../../runtimes/$(_PhantomLhmRid)/lib/$(TargetFramework)/%(Filename)%(Extension)')"
+                          AssetType="runtime" CopyLocal="true" DestinationSubPath="%(Filename)%(Extension)"
+                          PathInPackage="lib/$(TargetFramework)/%(Filename)%(Extension)" />
+    </ItemGroup>
+    <Error Condition="'@(_PhantomLhmRef)' == ''" Text="LibreHardwareMonitorLib não apareceu entre os pacotes resolvidos." />
+    <Error Condition="!Exists('@(_PhantomLhmRuntime)')" Text="DLL do LibreHardwareMonitorLib não encontrada: @(_PhantomLhmRuntime)" />
+    <ItemGroup>
+      <RuntimeCopyLocalItems Include="@(_PhantomLhmRuntime)" />
+    </ItemGroup>
+  </Target>
+
 </Project>

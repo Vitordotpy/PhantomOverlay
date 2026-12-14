@@ -47,7 +47,7 @@
                         <Border x:Name="CpuSensorWarn" IsVisible="False" BorderBrush="{DynamicResource Fg}" BorderThickness="1"
                                 CornerRadius="12" Padding="12,10" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="Sem temperatura e consumo da CPU" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="CpuSensorWarnTitle" Text="Sem temperatura e consumo da CPU" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="CpuSensorWarnText" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,8"/>
                                 <Button Classes="primary" Content="CORRIGIR" Padding="10,5" FontSize="11" Click="FixCpuSensors_Click"/>
                             </StackPanel>

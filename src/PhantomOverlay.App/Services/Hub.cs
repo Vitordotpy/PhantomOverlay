@@ -97,7 +97,12 @@ public static class Hub
 
         async Task LoadGpu()
         {
-            try { Gpus = OperatingSystem.IsWindows() ? await Task.Run(GpuInfoCollector.Collect) : new(); }
+            try
+            {
+                Gpus = OperatingSystem.IsWindows() ? await Task.Run(GpuInfoCollector.Collect)
+                     : OperatingSystem.IsLinux() ? await Task.Run(GpuInfoCollector.CollectLinux)
+                     : new();
+            }
             catch { Gpus = new(); }
             CpuName = await Task.Run(ReadCpuName);
             GpusReady = true;

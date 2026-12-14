@@ -3,11 +3,16 @@ using LibreHardwareMonitor.Hardware;
 
 namespace PhantomOverlay;
 
-/// <summary>Encapsula o LibreHardwareMonitorLib e mantém a lista de sensores atualizada.</summary>
+/// <summary>
+/// Mantém a lista de sensores atualizada: LibreHardwareMonitorLib no Windows, LinuxSensors (/proc, /sys, NVML) no Linux.
+/// As linhas usam os mesmos nomes nos dois sistemas.
+/// </summary>
 public sealed class SensorMonitor : IDisposable
 {
-    private readonly Computer _computer;
+    private readonly Computer? _computer;
+    private readonly LinuxSensors? _linux;
     private readonly Dictionary<string, SensorRow> _index = new();
+    private readonly Dictionary<string, (float Min, float Max)> _linuxRange = new();
     private volatile bool _open;
 
     public ObservableCollection<SensorRow> Rows { get; } = new();
@@ -15,6 +20,7 @@ public sealed class SensorMonitor : IDisposable
 
     public SensorMonitor()
     {
+        if (OperatingSystem.IsLinux()) { _linux = new LinuxSensors(); return; }
         _computer = new Computer
         {
             IsCpuEnabled = true,
@@ -28,13 +34,50 @@ public sealed class SensorMonitor : IDisposable
     }
 
     /// <summary>Detecta o hardware (leva de 0,5 a alguns segundos) fora da thread da janela. Até terminar, Refresh não faz nada.</summary>
-    public Task OpenAsync() => Task.Run(() => { _computer.Open(); _open = true; });
+    public Task OpenAsync() => Task.Run(() =>
+    {
+        if (_linux != null) _linux.Open();
+        else _computer?.Open();
+        _open = true;
+    });
 
     public void Refresh()
     {
         if (!_open) return;
+        if (_linux != null) { RefreshLinux(); return; }
+        if (_computer == null) return;
         foreach (var hw in _computer.Hardware)
             Walk(hw);
+    }
+
+    private void RefreshLinux()
+    {
+        foreach (var r in _linux!.Read())
+        {
+            if (!_index.TryGetValue(r.Id, out var row))
+            {
+                row = new SensorRow
+                {
+                    Id = r.Id,
+                    Hardware = r.Hardware,
+                    Category = SensorRow.CategoryName(r.Type),
+                    Name = r.Name,
+                    Type = r.Type,
+                    HardwareType = r.HardwareType
+                };
+                _index[r.Id] = row;
+                Rows.Add(row);
+            }
+            float? min = null, max = null;
+            if (r.Value is float v)
+            {
+                var range = _linuxRange.TryGetValue(r.Id, out var old) ? (Math.Min(old.Min, v), Math.Max(old.Max, v)) : (v, v);
+                _linuxRange[r.Id] = range;
+                (min, max) = (range.Item1, range.Item2);
+            }
+            else if (_linuxRange.TryGetValue(r.Id, out var old)) (min, max) = (old.Min, old.Max);
+            row.Update(r.Value, min, max);
+        }
     }
 
     private void Walk(IHardware hw)
@@ -105,12 +148,13 @@ public sealed class SensorMonitor : IDisposable
         new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
             .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
 
-    public enum CpuSensorProblem { None, NotElevated, PawnIOMissing, ReadFailed }
+    public enum CpuSensorProblem { None, NotElevated, PawnIOMissing, ReadFailed, LinuxNoTempSensor }
 
     /// <summary>Por que a temperatura/consumo da CPU não aparecem (o motivo mais provável primeiro).</summary>
     public CpuSensorProblem DiagnoseCpuSensors()
     {
         if (CpuTemperature != null) return CpuSensorProblem.None;
+        if (OperatingSystem.IsLinux()) return CpuSensorProblem.LinuxNoTempSensor;
         if (!IsElevated) return CpuSensorProblem.NotElevated;
         if (!IsPawnIOInstalled) return CpuSensorProblem.PawnIOMissing;
         return CpuSensorProblem.ReadFailed;
@@ -124,11 +168,29 @@ public sealed class SensorMonitor : IDisposable
             "Falta o driver PawnIO, que lê a temperatura e o consumo da CPU. Ele é gratuito, assinado e usado também pelo LibreHardwareMonitor e pelo FanControl. Depois de instalar, feche e abra o PhantomOverlay."),
         CpuSensorProblem.ReadFailed => L.T(
             "O PawnIO está instalado, mas a leitura falhou. Se acabou de instalar, reinicie o PC. Se continuar, confira se o antivírus não bloqueou o driver ou se a CPU é muito antiga/recente para a biblioteca de sensores."),
+        CpuSensorProblem.LinuxNoTempSensor => L.F(
+            "O Linux não mostra nenhum sensor de temperatura da CPU. Falta carregar o módulo do kernel que lê o processador ({0}). Depois de carregado, a temperatura aparece em poucos segundos.",
+            LinuxCpuTempModule),
         _ => ""
     };
 
+    /// <summary>Módulo do kernel com a temperatura da CPU: coretemp (Intel) ou k10temp (AMD).</summary>
+    public static string LinuxCpuTempModule
+    {
+        get
+        {
+            try
+            {
+                var vendor = File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("vendor_id"));
+                if (vendor != null && vendor.Contains("AuthenticAMD")) return "k10temp";
+            }
+            catch { }
+            return "coretemp";
+        }
+    }
+
     public void Dispose()
     {
-        if (_open) _computer.Close();
+        if (_open) _computer?.Close();
     }
 }

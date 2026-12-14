@@ -35,3 +35,12 @@ jobs:
 
       - name: Compilar
         run: dotnet build PhantomOverlay.slnx -c Release -nologo
+
+      # Abre o app publicado para Linux numa tela virtual: pega pacote quebrado (DLL faltando, como na v0.21.1).
+      - name: Teste de fumaça (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          command -v xvfb-run >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
+          dotnet publish src/PhantomOverlay.App/PhantomOverlay.App.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=false -p:DebugType=None -o artifacts/app-linux-x64 -nologo
+          tools/smoke_linux.sh artifacts/app-linux-x64
