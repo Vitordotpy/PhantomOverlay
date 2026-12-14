@@ -202,7 +202,7 @@ public sealed class SpaceScanner
         }
         else if (reader.SmallCount > 1)
         {
-            var agg = new SpaceNode(SpaceNode.SmallFilesName, SpaceKind.SmallFiles, node)
+            var agg = new SpaceNode(L.T(SpaceNode.SmallFilesName), SpaceKind.SmallFiles, node)
             { _size = reader.SmallBytes, _alloc = reader.SmallAlloc, _files = reader.SmallCount, Group = reader.DominantSmallGroup() };
             kids[k++] = agg;
         }

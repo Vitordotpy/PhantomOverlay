@@ -19,20 +19,20 @@ public static class SetupEngine
     {
         if (!Payload.Exists) throw new InstallException(Payload.MissingMessage);
         if (Platform.IsWindows && !Platform.IsAdmin)
-            throw new InstallException("É preciso permissão de administrador para instalar. Abra o instalador de novo e aceite o pedido do Windows.");
+            throw new InstallException(L.T("É preciso permissão de administrador para instalar. Abra o instalador de novo e aceite o pedido do Windows."));
 
         string target = Platform.Normalize(req.TargetDir);
         string leaf = Path.GetFileName(target);
-        string parent = Path.GetDirectoryName(target) ?? throw new InstallException("Escolha uma pasta válida (não a raiz do disco).");
+        string parent = Path.GetDirectoryName(target) ?? throw new InstallException(L.T("Escolha uma pasta válida (não a raiz do disco)."));
         if (Platform.IsDangerousDir(target) || leaf.Length == 0)
-            throw new InstallException($"Essa pasta não pode ser usada para instalar:\n{target}\n\nEscolha uma pasta própria, por exemplo {Platform.DefaultInstallDir}");
+            throw new InstallException(L.F("Essa pasta não pode ser usada para instalar:\n{0}\n\nEscolha uma pasta própria, por exemplo {1}", target, Platform.DefaultInstallDir));
         if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() && !Platform.LooksLikeInstall(target))
-            throw new InstallException($"A pasta escolhida já tem outros arquivos:\n{target}\n\nEscolha uma pasta vazia (ou a pasta onde o PhantomOverlay já está instalado).");
+            throw new InstallException(L.F("A pasta escolhida já tem outros arquivos:\n{0}\n\nEscolha uma pasta vazia (ou a pasta onde o PhantomOverlay já está instalado).", target));
 
-        log($"Instalando {Platform.SetupVersion} em {target}" + (req.Previous != null ? $" (instalada: {req.Previous.Version} em {req.Previous.Dir})" : ""));
+        log(L.F("Instalando {0} em {1}", Platform.SetupVersion, target) + (req.Previous != null ? " " + L.F("(instalada: {0} em {1})", req.Previous.Version, req.Previous.Dir) : ""));
 
         // 1. Fechar o app antigo
-        report(2, "Fechando o PhantomOverlay, se estiver aberto...");
+        report(2, L.T("Fechando o PhantomOverlay, se estiver aberto..."));
         if (req.WaitPid is int pid) Platform.WaitForPid(pid, PidTimeout, log);
         Platform.KillAppsIn(new[] { target, req.Previous?.Dir ?? "" }, log);
 
@@ -45,13 +45,13 @@ public static class SetupEngine
         Directory.CreateDirectory(staging);
         try
         {
-            report(5, "Copiando arquivos...");
-            Payload.ExtractTo(staging, (n, total) => report(5 + 65.0 * n / total, $"Copiando arquivos... {n}/{total}"));
+            report(5, L.T("Copiando arquivos..."));
+            Payload.ExtractTo(staging, (n, total) => report(5 + 65.0 * n / total, L.F("Copiando arquivos... {0}/{1}", n, total)));
             string newExe = Path.Combine(staging, Platform.AppExeName);
             if (!File.Exists(newExe))
-                throw new InstallException($"O pacote embutido não contém {Platform.AppExeName}. Baixe o instalador de novo.");
+                throw new InstallException(L.F("O pacote embutido não contém {0}. Baixe o instalador de novo.", Platform.AppExeName));
 
-            report(72, "Preparando a instalação...");
+            report(72, L.T("Preparando a instalação..."));
             CopySelf(staging, log);
             WriteInstallJson(staging, target);
             if (!Platform.IsWindows)
@@ -62,7 +62,7 @@ public static class SetupEngine
             }
 
             // 3. Trocar
-            report(78, "Substituindo a versão anterior...");
+            report(78, L.T("Substituindo a versão anterior..."));
             Swap(staging, target, old, log);
         }
         finally
@@ -74,33 +74,33 @@ public static class SetupEngine
         string exe = Path.Combine(target, Platform.AppExeName);
 
         // 4. Atalhos, registro, tarefa agendada
-        report(86, "Criando atalhos...");
+        report(86, L.T("Criando atalhos..."));
         if (Platform.IsWindows)
         {
             try { WinIntegration.CreateShortcuts(exe, req.DesktopShortcut, log); }
-            catch (Exception ex) { log($"Aviso: atalhos: {ex.Message}"); }
-            report(92, "Registrando em Aplicativos instalados...");
+            catch (Exception ex) { log(L.F("Aviso: atalhos: {0}", ex.Message)); }
+            report(92, L.T("Registrando em Aplicativos instalados..."));
             WinIntegration.Register(target, Platform.SetupVersion, log);
             try { WinIntegration.RepointTask(exe, log); }
-            catch (Exception ex) { log($"Aviso: tarefa agendada: {ex.Message}"); }
+            catch (Exception ex) { log(L.F("Aviso: tarefa agendada: {0}", ex.Message)); }
         }
         else
         {
             try { LinuxIntegration.Install(target, req.DesktopShortcut, log); }
-            catch (Exception ex) { log($"Aviso: integração com a área de trabalho: {ex.Message}"); }
+            catch (Exception ex) { log(L.F("Aviso: integração com a área de trabalho: {0}", ex.Message)); }
         }
 
         // 5. Instalação anterior em outra pasta: some (a entrada do registro agora aponta para a nova)
         if (req.Previous is { } prev && !Platform.SamePath(prev.Dir, target)
             && Platform.LooksLikeInstall(prev.Dir) && !Platform.IsDangerousDir(prev.Dir))
         {
-            report(96, "Removendo a pasta da instalação anterior...");
-            log($"Removendo a instalação anterior em {prev.Dir}");
+            report(96, L.T("Removendo a pasta da instalação anterior..."));
+            log(L.F("Removendo a instalação anterior em {0}", prev.Dir));
             Platform.TryDeleteDir(prev.Dir, log);
         }
 
-        report(100, "Concluído");
-        log($"Instalado: {exe}");
+        report(100, L.T("Concluído"));
+        log(L.F("Instalado: {0}", exe));
         return exe;
     }
 
@@ -121,7 +121,7 @@ public static class SetupEngine
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            log($"Não consegui renomear a pasta atual ({ex.Message}); copiando os arquivos por cima.");
+            log(L.F("Não consegui renomear a pasta atual ({0}); copiando os arquivos por cima.", ex.Message));
         }
 
         if (movedAside)
@@ -129,9 +129,9 @@ public static class SetupEngine
             try { Platform.Retry(() => Directory.Move(staging, target)); }
             catch (Exception ex)
             {
-                log($"Falha ao colocar a versão nova no lugar ({ex.Message}); restaurando a anterior.");
-                try { Platform.Retry(() => Directory.Move(old, target)); } catch (Exception ex2) { log($"ERRO ao restaurar: {ex2.Message}"); }
-                throw new InstallException($"Não consegui colocar a versão nova em {target}:\n{ex.Message}\n\nA versão anterior foi mantida.");
+                log(L.F("Falha ao colocar a versão nova no lugar ({0}); restaurando a anterior.", ex.Message));
+                try { Platform.Retry(() => Directory.Move(old, target)); } catch (Exception ex2) { log(L.F("ERRO ao restaurar: {0}", ex2.Message)); }
+                throw new InstallException(L.F("Não consegui colocar a versão nova em {0}:\n{1}\n\nA versão anterior foi mantida.", target, ex.Message));
             }
             return;
         }
@@ -147,7 +147,7 @@ public static class SetupEngine
             try { Platform.Retry(() => File.Copy(file, dst, overwrite: true)); }
             catch (Exception ex)
             {
-                throw new InstallException($"Não consegui substituir {rel}:\n{ex.Message}\n\nFeche o PhantomOverlay (inclusive na bandeja) e tente de novo.");
+                throw new InstallException(L.F("Não consegui substituir {0}:\n{1}\n\nFeche o PhantomOverlay (inclusive na bandeja) e tente de novo.", rel, ex.Message));
             }
         }
         foreach (var file in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories).ToList())
@@ -179,7 +179,7 @@ public static class SetupEngine
         string? self = Environment.ProcessPath;
         if (self == null || !Platform.IsSingleFile)
         {
-            log("Aviso: instalador não é arquivo único (modo de desenvolvimento); a cópia para desinstalar não foi gravada.");
+            log(L.T("Aviso: instalador não é arquivo único (modo de desenvolvimento); a cópia para desinstalar não foi gravada."));
             return;
         }
         File.Copy(self, Path.Combine(dir, Platform.SetupCopyName), overwrite: true);
@@ -209,9 +209,9 @@ public static class SetupEngine
                 UseShellExecute = Platform.IsWindows,
             };
             Process.Start(psi);
-            log($"Aberto: {exe}");
+            log(L.F("Aberto: {0}", exe));
         }
-        catch (Exception ex) { log($"Aviso: não consegui abrir o PhantomOverlay: {ex.Message}"); }
+        catch (Exception ex) { log(L.F("Aviso: não consegui abrir o PhantomOverlay: {0}", ex.Message)); }
     }
 
     // ------------------------------------------------------------------ desinstalação
@@ -231,18 +231,18 @@ public static class SetupEngine
     public static void Uninstall(string dir, bool purgeData, int? waitPid, Action<double, string> report, Action<string> log)
     {
         if (Platform.IsWindows && !Platform.IsAdmin)
-            throw new InstallException("É preciso permissão de administrador para desinstalar.");
+            throw new InstallException(L.T("É preciso permissão de administrador para desinstalar."));
         dir = Platform.Normalize(dir);
         bool removeDir = Directory.Exists(dir);
         if (removeDir && (Platform.IsDangerousDir(dir) || !Platform.LooksLikeInstall(dir)))
-            throw new InstallException($"A pasta não parece uma instalação do PhantomOverlay; nada foi apagado:\n{dir}");
+            throw new InstallException(L.F("A pasta não parece uma instalação do PhantomOverlay; nada foi apagado:\n{0}", dir));
 
-        log($"Desinstalando de {dir}" + (purgeData ? " (apagando também as configurações)" : ""));
-        report(5, "Fechando o PhantomOverlay...");
+        log(purgeData ? L.F("Desinstalando de {0} (apagando também as configurações)", dir) : L.F("Desinstalando de {0}", dir));
+        report(5, L.T("Fechando o PhantomOverlay..."));
         if (waitPid is int pid) Platform.WaitForPid(pid, PidTimeout, log);
         Platform.KillAppsIn(new[] { dir }, log);
 
-        report(25, "Removendo atalhos e registros...");
+        report(25, L.T("Removendo atalhos e registros..."));
         if (Platform.IsWindows)
         {
             WinIntegration.DeleteTask(log);
@@ -251,7 +251,7 @@ public static class SetupEngine
         }
         else LinuxIntegration.Uninstall(log);
 
-        report(50, "Removendo arquivos...");
+        report(50, L.T("Removendo arquivos..."));
         if (removeDir)
         {
             string? self = Environment.ProcessPath;
@@ -260,23 +260,23 @@ public static class SetupEngine
             {
                 // O .exe em uso não pode ser apagado agora: apaga o resto e deixa a pasta para depois que este processo sair.
                 foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).ToList())
-                    if (!Platform.SamePath(f, self!)) try { File.Delete(f); } catch (Exception ex) { log($"Aviso: {ex.Message}"); }
+                    if (!Platform.SamePath(f, self!)) try { File.Delete(f); } catch (Exception ex) { log(L.F("Aviso: {0}", ex.Message)); }
                 PendingDirDelete = dir;
-                log($"A pasta {dir} será apagada assim que o desinstalador fechar.");
+                log(L.F("A pasta {0} será apagada assim que o desinstalador fechar.", dir));
             }
             else
             {
                 Platform.Retry(() => Directory.Delete(dir, recursive: true), attempts: 10);
-                log($"Pasta removida: {dir}");
+                log(L.F("Pasta removida: {0}", dir));
             }
         }
 
         if (purgeData)
         {
-            report(85, "Apagando configurações...");
+            report(85, L.T("Apagando configurações..."));
             Platform.TryDeleteDir(Platform.UserDataDir, log);
-            log($"Configurações apagadas: {Platform.UserDataDir}");
+            log(L.F("Configurações apagadas: {0}", Platform.UserDataDir));
         }
-        report(100, "Concluído");
+        report(100, L.T("Concluído"));
     }
 }

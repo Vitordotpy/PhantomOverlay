@@ -20,8 +20,8 @@ public partial class SettingsPage : PageBase
         InitializeComponent();
         var s = Hub.Settings;
         VersionText.Text = $"PhantomOverlay {Updater.CurrentVersion}";
-        UpdateStatus.Text = s.LastUpdateCheck is DateTime d ? $"Última verificação: {d:dd/MM/yyyy HH:mm}" : "Ainda não verificado.";
-        DataFolder.Text = $"Configurações e históricos em {AppSettings.Folder}";
+        UpdateStatus.Text = s.LastUpdateCheck is DateTime d ? L.F("Última verificação: {0:dd/MM/yyyy HH:mm}", d) : L.T("Ainda não verificado.");
+        DataFolder.Text = L.F("Configurações e históricos em {0}", AppSettings.Folder);
 
         _loading = true;
         ChkStartMin.IsChecked = s.StartMinimized;
@@ -29,6 +29,18 @@ public partial class SettingsPage : PageBase
         ChkLight.IsChecked = s.LightTheme;
         ChkAutoCheck.IsChecked = s.AutoCheckUpdates;
         ChkAutoInstall.IsChecked = s.AutoInstallUpdates;
+        TrayModePanel.IsVisible = OperatingSystem.IsWindows();
+        bool taskbarMode = OperatingSystem.IsWindows() && s.TrayReadoutsMode == "taskbar";
+        RbTrayTaskbar.IsChecked = taskbarMode;
+        RbTrayIcons.IsChecked = !taskbarMode;
+        UpdateTrayModeNote();
+
+        CmbLanguage.ItemsSource = new[] { L.F("Automático (do sistema: {0})", L.Languages.First(l => l.Code == L.SystemLang()).Name) }
+            .Concat(L.Languages.Select(l => l.Name)).ToList();
+        int li = Array.FindIndex(L.Languages, l => l.Code == s.Language);
+        CmbLanguage.SelectedIndex = li < 0 ? 0 : li + 1;
+        RbCelsius.IsChecked = !s.Fahrenheit;
+        RbFahrenheit.IsChecked = s.Fahrenheit;
         try { TrayColor.Color = Color.Parse(s.TrayReadoutColor); } catch { }
         BuildTrayList();
         _loading = false;
@@ -48,6 +60,25 @@ public partial class SettingsPage : PageBase
             Save(() => s.LightTheme = ThemeService.IsLight);
         };
         ChkAutoCheck.IsCheckedChanged += (_, _) => Save(() => s.AutoCheckUpdates = ChkAutoCheck.IsChecked == true);
+        RbTrayTaskbar.IsCheckedChanged += (_, _) =>
+        {
+            if (RbTrayTaskbar.IsChecked != true) return;
+            Save(() => { s.TrayReadoutsMode = "taskbar"; TrayReadouts.Apply(); });
+            UpdateTrayModeNote();
+        };
+        RbTrayIcons.IsCheckedChanged += (_, _) =>
+        {
+            if (RbTrayIcons.IsChecked != true) return;
+            Save(() => { s.TrayReadoutsMode = "icons"; TrayReadouts.Apply(); });
+            UpdateTrayModeNote();
+        };
+        RbFahrenheit.IsCheckedChanged += (_, _) => Save(() =>
+        {
+            s.Fahrenheit = RbFahrenheit.IsChecked == true;
+            Units.Fahrenheit = s.Fahrenheit;
+            TrayReadouts.Apply();
+        });
+        CmbLanguage.SelectionChanged += CmbLanguage_Changed;
         ChkAutoInstall.IsCheckedChanged += (_, _) => Save(() => s.AutoInstallUpdates = ChkAutoInstall.IsChecked == true);
         TrayColor.ColorChanged += (_, e) => Save(() =>
         {
@@ -65,8 +96,8 @@ public partial class SettingsPage : PageBase
         bool on = AutoStart.IsEnabled();
         ChkAutoStart.IsChecked = on;
         AutoStartNote.Text = OperatingSystem.IsWindows()
-            ? "Usa uma tarefa agendada do Windows com privilégio de administrador (o app precisa dele para ler os sensores)."
-            : "Cria ~/.config/autostart/phantomoverlay.desktop.";
+            ? L.T("Usa uma tarefa agendada do Windows com privilégio de administrador (o app precisa dele para ler os sensores).")
+            : L.F("Cria {0}.", "~/.config/autostart/phantomoverlay.desktop");
         _loading = false;
     }
 
@@ -91,6 +122,29 @@ public partial class SettingsPage : PageBase
         }
     }
 
+    private async void CmbLanguage_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || CmbLanguage.SelectedIndex < 0) return;
+        string code = CmbLanguage.SelectedIndex == 0 ? "" : L.Languages[CmbLanguage.SelectedIndex - 1].Code;
+        if (code == Hub.Settings.Language) return;
+        Hub.Settings.Language = code;
+        Hub.Settings.Save();
+        string next = string.IsNullOrEmpty(code) ? L.SystemLang() : code;
+        if (next == L.Lang) return; // "Automático" que cai no idioma atual: nada a trocar
+        LanguageNote.IsVisible = true;
+        if (await Dialogs.Confirm(L.T("Reiniciar o app agora para trocar o idioma?"))) App.Restart();
+    }
+
+    private void UpdateTrayModeNote()
+    {
+        bool taskbar = OperatingSystem.IsWindows() && RbTrayTaskbar.IsChecked == true;
+        TrayModeNote.Text = !OperatingSystem.IsWindows()
+            ? L.T("Cada item vira um ícone com o número na área de notificação.")
+            : taskbar
+                ? L.T("Mostra \"CPU: 56%\", \"GPU: 61°C\"... dentro da barra de tarefas, à esquerda da seta ^. Clique para abrir o app.")
+                : L.T("Cada item vira um ícone com o número na bandeja, já fixado na barra (fora da seta ^).");
+    }
+
     // ---------------- Bandeja ----------------
 
     private void BuildTrayList()
@@ -99,7 +153,7 @@ public partial class SettingsPage : PageBase
         var items = new List<Control>();
         foreach (var m in TrayReadouts.All)
         {
-            var chk = new CheckBox { Content = m.Label, IsChecked = s.TrayReadouts.Contains(m.Key), Margin = new Avalonia.Thickness(0, 4) };
+            var chk = new CheckBox { Content = L.T(m.Label), IsChecked = s.TrayReadouts.Contains(m.Key), Margin = new Avalonia.Thickness(0, 4) };
             chk.Classes.Add("nopersist");
             chk.IsCheckedChanged += (_, _) => Save(() =>
             {
@@ -110,7 +164,7 @@ public partial class SettingsPage : PageBase
             });
             var picker = new ColorPicker { IsAlphaEnabled = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Avalonia.Thickness(0, 0, 18, 0) };
             picker.Classes.Add("nopersist");
-            ToolTip.SetTip(picker, "Cor deste item (vazio = cor padrão)");
+            ToolTip.SetTip(picker, L.T("Cor deste item (vazio = cor padrão)"));
             if (s.TrayReadoutColors.TryGetValue(m.Key, out var hex)) { try { picker.Color = Color.Parse(hex); } catch { } }
             else { try { picker.Color = Color.Parse(s.TrayReadoutColor); } catch { } }
             picker.ColorChanged += (_, e) => Save(() =>
@@ -136,18 +190,18 @@ public partial class SettingsPage : PageBase
         BtnUpdateNow.IsVisible = _available != null;
         BtnNotes.IsVisible = _available != null;
         if (_available != null)
-            UpdateStatus.Text = $"Versão {_available.Version} disponível." +
-                (Updater.CanSelfUpdate(_available) ? "" : " Baixe pela página de releases (esta cópia não foi instalada pelo instalador).");
+            UpdateStatus.Text = L.F("Versão {0} disponível.", _available.Version) +
+                (Updater.CanSelfUpdate(_available) ? "" : " " + L.T("Baixe pela página de releases (esta cópia não foi instalada pelo instalador)."));
     }
 
     private async void BtnCheck_Click(object? sender, RoutedEventArgs e)
     {
         BtnCheck.IsEnabled = false;
-        UpdateStatus.Text = "Procurando…";
+        UpdateStatus.Text = L.T("Procurando…");
         try
         {
             var r = await UpdateService.CheckNowAsync();
-            if (r == null) UpdateStatus.Text = $"Você já tem a versão mais nova ({Updater.CurrentVersion}).";
+            if (r == null) UpdateStatus.Text = L.F("Você já tem a versão mais nova ({0}).", Updater.CurrentVersion);
         }
         catch (Exception ex) { UpdateStatus.Text = ex.Message; }
         finally { BtnCheck.IsEnabled = true; }
@@ -164,7 +218,7 @@ public partial class SettingsPage : PageBase
             await UpdateService.InstallAsync(_available, p => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 UpdateProgress.Value = p;
-                UpdateStatus.Text = $"Baixando a versão {_available.Version}… {p:P0}";
+                UpdateStatus.Text = L.F("Baixando a versão {0}… {1:P0}", _available.Version, p);
             }));
         }
         catch (Exception ex)
@@ -178,8 +232,8 @@ public partial class SettingsPage : PageBase
     private async void BtnNotes_Click(object? sender, RoutedEventArgs e)
     {
         if (_available == null) return;
-        bool? open = await Dialogs.Show($"Novidades da versão {_available.Version}",
-            string.IsNullOrWhiteSpace(_available.Notes) ? "Sem notas nesta versão." : _available.Notes, "FECHAR", "ABRIR NO GITHUB");
+        bool? open = await Dialogs.Show(L.F("Novidades da versão {0}", _available.Version),
+            string.IsNullOrWhiteSpace(_available.Notes) ? L.T("Sem notas nesta versão.") : _available.Notes, L.T("FECHAR"), L.T("ABRIR NO GITHUB"));
         if (open == false) Updater.OpenReleasePage(_available);
     }
 
@@ -193,8 +247,8 @@ public partial class SettingsPage : PageBase
 
     private async void BtnReset_Click(object? sender, RoutedEventArgs e)
     {
-        if (!await Dialogs.Confirm("Voltar todas as opções das telas (interruptores, escolhas, posição da janela) para o padrão? " +
-                                   "Históricos de benchmark, perfis de jogos e backups não são apagados. O app vai reiniciar.")) return;
+        if (!await Dialogs.Confirm(L.T(
+                "Voltar todas as opções das telas (interruptores, escolhas, posição da janela) para o padrão? Históricos de benchmark, perfis de jogos e backups não são apagados. O app vai reiniciar."))) return;
         var s = Hub.Settings;
         s.UiState.Clear();
         s.OpenNavGroups.Clear();

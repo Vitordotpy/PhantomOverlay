@@ -1,3 +1,22 @@
+## Novidades da v0.20
+
+**Idiomas**
+- O app inteiro (e o instalador) agora em **português, inglês e espanhol**. Escolha em Configurações › Idioma e unidades;
+  "Automático" segue o idioma do sistema. Números no formato do idioma escolhido.
+
+**Leituras na barra de tarefas**
+- Novo modo **texto na barra de tarefas** (Windows): "CPU: 56%", "GPU: 61°C", "RAM: 69%"... direto na barra, à esquerda da seta ^,
+  com a cor do texto acompanhando a barra (clara ou escura) e mudando para atenção/crítico pelos limites do overlay.
+  Some junto com a barra em jogos de tela cheia; clique para abrir o app.
+- O modo de ícones na bandeja continua disponível e agora já fica fixado na barra, fora da seta ^ (Windows 11).
+
+**Temperatura em °C ou °F**
+- Escolha a unidade em Configurações; vale para todas as telas, overlay, barra de tarefas e relatório.
+  Limites digitados (stress test, overlay, alerta de disco) aparecem na unidade escolhida.
+
+**Overlay**
+- Tamanho da fonte ajustável: **fonte do texto** (8 a 32 pt) e **fonte do FPS** (10 a 72 pt), separadas.
+
 ## Novidades da v0.19
 
 **Agora é PhantomOverlay**

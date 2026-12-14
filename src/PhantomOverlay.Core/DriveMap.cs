@@ -18,7 +18,7 @@ public sealed class DriveCard
     public double UsedFraction => Total > 0 ? (double)(Total - Free) / Total : 0;
     public string UsedPercent => $"{UsedFraction:P0}";
     public string Title => string.IsNullOrWhiteSpace(Label) ? Letter : $"{Letter}  {Label}";
-    public string Sizes => $"{Fmt(Total - Free)} usados · {Fmt(Free)} livres de {Fmt(Total)}";
+    public string Sizes => L.F("{0} usados · {1} livres de {2}", Fmt(Total - Free), Fmt(Free), Fmt(Total));
     public string Meta => string.Join(" · ", new[] { Kind, FileSystem, Disk }.Where(s => !string.IsNullOrEmpty(s)));
 
     public static string Fmt(long b)
@@ -47,11 +47,11 @@ public static class DriveMap
                 bool usb = disk.Bus?.Equals("USB", StringComparison.OrdinalIgnoreCase) == true;
                 string kind = d.DriveType switch
                 {
-                    DriveType.Removable => "Removível",
-                    DriveType.Fixed when usb => "Externo (USB)",
-                    DriveType.Fixed => "Interno",
-                    DriveType.Network => "Rede",
-                    DriveType.CDRom => "Óptico",
+                    DriveType.Removable => L.T("Removível"),
+                    DriveType.Fixed when usb => L.T("Externo (USB)"),
+                    DriveType.Fixed => L.T("Interno"),
+                    DriveType.Network => L.T("Rede"),
+                    DriveType.CDRom => L.T("Óptico"),
                     _ => d.DriveType.ToString()
                 };
                 list.Add(new DriveCard

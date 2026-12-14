@@ -12,14 +12,14 @@ public static class SpaceTypes
     /// <summary>Nome do grupo para a legenda.</summary>
     public static string GroupName(SpaceGroup g) => g switch
     {
-        SpaceGroup.Video => "Vídeo",
-        SpaceGroup.Image => "Imagens",
-        SpaceGroup.Audio => "Áudio",
-        SpaceGroup.Archive => "Compactados e imagens de disco",
-        SpaceGroup.Binary => "Programas e bibliotecas",
-        SpaceGroup.Document => "Documentos",
-        SpaceGroup.Code => "Código e dados",
-        _ => "Sistema e outros",
+        SpaceGroup.Video => L.T("Vídeo"),
+        SpaceGroup.Image => L.T("Imagens"),
+        SpaceGroup.Audio => L.T("Áudio"),
+        SpaceGroup.Archive => L.T("Compactados e imagens de disco"),
+        SpaceGroup.Binary => L.T("Programas e bibliotecas"),
+        SpaceGroup.Document => L.T("Documentos"),
+        SpaceGroup.Code => L.T("Código e dados"),
+        _ => L.T("Sistema e outros"),
     };
 
     public static IReadOnlyList<SpaceGroup> AllGroups { get; } = new[]
@@ -86,7 +86,7 @@ public static class SpaceFormat
     public static string Count(long n) => n.ToString("N0", CultureInfo.CurrentCulture);
 
     public static string Percent(double fraction)
-        => fraction >= 0.995 ? "100%" : fraction >= 0.1 ? $"{fraction * 100:0}%" : fraction >= 0.001 ? $"{fraction * 100:0.#}%" : "<0,1%";
+        => fraction >= 0.995 ? "100%" : fraction >= 0.1 ? $"{fraction * 100:0}%" : fraction >= 0.001 ? $"{fraction * 100:0.#}%" : L.T("<0,1%");
 
     public static string Duration(TimeSpan t)
         => t.TotalSeconds < 60 ? $"{t.TotalSeconds:0.0} s" : $"{(int)t.TotalMinutes} min {t.Seconds:00} s";

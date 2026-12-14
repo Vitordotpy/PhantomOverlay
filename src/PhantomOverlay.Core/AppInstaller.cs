@@ -47,13 +47,13 @@ public static class AppInstaller
 {
     public static List<InstallableApp> Catalog() => new()
     {
-        new() { Name = "Steam", Description = "Loja e biblioteca de jogos da Valve.", WingetId = "Valve.Steam", DisplayPrefix = "Steam" },
-        new() { Name = "Google Chrome", Description = "Navegador do Google.", WingetId = "Google.Chrome", DisplayPrefix = "Google Chrome" },
-        new() { Name = "Discord", Description = "Chat de voz e texto para jogar com os amigos.", WingetId = "Discord.Discord", DisplayPrefix = "Discord" },
-        new() { Name = "Lightshot", Description = "Captura de tela rápida com a tecla Print Screen.", WingetId = "Skillbrains.Lightshot", DisplayPrefix = "Lightshot" },
-        new() { Name = "7-Zip", Description = "Compactador gratuito (zip, rar, 7z). Abre e cria arquivos compactados.", WingetId = "7zip.7zip", DisplayPrefix = "7-Zip" },
-        new() { Name = "WinRAR", Description = "Compactador clássico (pago após o teste). Escolha ele ou o 7-Zip.", WingetId = "RARLab.WinRAR", DisplayPrefix = "WinRAR", PreSelect = false },
-        new() { Name = "VLC", Description = "Player de vídeo e música que abre qualquer formato.", WingetId = "VideoLAN.VLC", DisplayPrefix = "VLC media player" },
+        new() { Name = "Steam", Description = L.T("Loja e biblioteca de jogos da Valve."), WingetId = "Valve.Steam", DisplayPrefix = "Steam" },
+        new() { Name = "Google Chrome", Description = L.T("Navegador do Google."), WingetId = "Google.Chrome", DisplayPrefix = "Google Chrome" },
+        new() { Name = "Discord", Description = L.T("Chat de voz e texto para jogar com os amigos."), WingetId = "Discord.Discord", DisplayPrefix = "Discord" },
+        new() { Name = "Lightshot", Description = L.T("Captura de tela rápida com a tecla Print Screen."), WingetId = "Skillbrains.Lightshot", DisplayPrefix = "Lightshot" },
+        new() { Name = "7-Zip", Description = L.T("Compactador gratuito (zip, rar, 7z). Abre e cria arquivos compactados."), WingetId = "7zip.7zip", DisplayPrefix = "7-Zip" },
+        new() { Name = "WinRAR", Description = L.T("Compactador clássico (pago após o teste). Escolha ele ou o 7-Zip."), WingetId = "RARLab.WinRAR", DisplayPrefix = "WinRAR", PreSelect = false },
+        new() { Name = "VLC", Description = L.T("Player de vídeo e música que abre qualquer formato."), WingetId = "VideoLAN.VLC", DisplayPrefix = "VLC media player" },
     };
 
     public static string WingetPath =>
@@ -104,7 +104,7 @@ public static class AppInstaller
             RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("Não foi possível iniciar o winget.");
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException(L.T("Não foi possível iniciar o winget."));
         var outTask = p.StandardOutput.ReadToEndAsync(ct);
         var errTask = p.StandardError.ReadToEndAsync(ct);
         try { await p.WaitForExitAsync(ct); }
@@ -113,11 +113,11 @@ public static class AppInstaller
 
         return p.ExitCode switch
         {
-            0 => (true, "Instalado."),
-            unchecked((int)0x8A15002B) or unchecked((int)0x8A150061) => (true, "Já estava instalado."),
-            unchecked((int)0x8A150014) => (false, "Pacote não encontrado no winget."),
-            unchecked((int)0x8A150008) => (false, "Falha no download: confira a internet e tente de novo."),
-            _ => (false, $"Falhou (código 0x{p.ExitCode:X8}). {LastLine(output)}".Trim()),
+            0 => (true, L.T("Instalado.")),
+            unchecked((int)0x8A15002B) or unchecked((int)0x8A150061) => (true, L.T("Já estava instalado.")),
+            unchecked((int)0x8A150014) => (false, L.T("Pacote não encontrado no winget.")),
+            unchecked((int)0x8A150008) => (false, L.T("Falha no download: confira a internet e tente de novo.")),
+            _ => (false, L.F("Falhou (código 0x{0:X8}). {1}", p.ExitCode, LastLine(output)).Trim()),
         };
     }
 

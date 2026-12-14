@@ -140,7 +140,7 @@ public static class GameLauncher
         var helpers = new List<(Process Proc, bool Close)>();
         try
         {
-            status("Aplicando o perfil…");
+            status(L.T("Aplicando o perfil…"));
             if (p.HighPerfPlan)
             {
                 oldPlan = ActiveScheme();
@@ -162,7 +162,7 @@ public static class GameLauncher
 
             foreach (var h in p.Helpers.Where(h => File.Exists(h.Path)))
             {
-                status($"Abrindo {Path.GetFileName(h.Path)}…");
+                status(L.F("Abrindo {0}…", Path.GetFileName(h.Path)));
                 try
                 {
                     var proc = Process.Start(new ProcessStartInfo(h.Path, h.Args) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(h.Path) ?? "" });
@@ -172,7 +172,7 @@ public static class GameLauncher
             }
             if (helpers.Count > 0) await Task.Delay(1500, ct);
 
-            status($"Iniciando {g.Name}…");
+            status(L.F("Iniciando {0}…", g.Name));
             string args = (g.Args + " " + BuildArgs(p)).Trim();
             if (g.IsSteam) Process.Start(new ProcessStartInfo($"steam://rungameid/{g.Id}") { UseShellExecute = true });
             else if (g.LaunchUri != null) Process.Start(new ProcessStartInfo(g.LaunchUri) { UseShellExecute = true });
@@ -181,7 +181,7 @@ public static class GameLauncher
                 if (args.Length == 0) Process.Start("explorer.exe", $"\"{exe}\""); // abre sem privilégio de administrador
                 else Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" });
             }
-            else throw new InvalidOperationException("Não achei o executável deste jogo. Escolha o .exe na seção Desempenho.");
+            else throw new InvalidOperationException(L.T("Não achei o executável deste jogo. Escolha o .exe na seção Desempenho."));
 
             // Espera o processo do jogo aparecer (até 3 min) e acompanha até fechar
             Process? game = null;
@@ -190,7 +190,7 @@ public static class GameLauncher
                 await Task.Delay(1500, ct);
                 game = FindGameProcess(g.InstallDir, p.ExePath ?? g.ExePath);
             }
-            if (game == null) { status("Não detectei o processo do jogo (ele pode ter demorado a abrir). Os ajustes continuam aplicados."); return; }
+            if (game == null) { status(L.T("Não detectei o processo do jogo (ele pode ter demorado a abrir). Os ajustes continuam aplicados.")); return; }
 
             while (game != null)
             {
@@ -201,7 +201,12 @@ public static class GameLauncher
                     game.PriorityClass = p.Priority switch { "high" => ProcessPriorityClass.High, "above" => ProcessPriorityClass.AboveNormal, _ => ProcessPriorityClass.Normal };
                 }
                 catch { }
-                status($"{g.Name} em execução" + (p.Priority != "normal" ? $" · prioridade {(p.Priority == "high" ? "alta" : "acima do normal")}" : "") + ".");
+                status(p.Priority switch
+                {
+                    "normal" => L.F("{0} em execução.", g.Name),
+                    "high" => L.F("{0} em execução · prioridade alta.", g.Name),
+                    _ => L.F("{0} em execução · prioridade acima do normal.", g.Name),
+                });
                 try { await game.WaitForExitAsync(ct); } catch (OperationCanceledException) { throw; } catch { }
                 game.Dispose();
                 game = null;
@@ -212,10 +217,10 @@ public static class GameLauncher
                     game = FindGameProcess(g.InstallDir, p.ExePath ?? g.ExePath);
                 }
             }
-            status($"{g.Name} encerrado. Ajustes temporários desfeitos.");
+            status(L.F("{0} encerrado. Ajustes temporários desfeitos.", g.Name));
         }
-        catch (OperationCanceledException) { status("Acompanhamento cancelado."); }
-        catch (Exception ex) { status("Falhou: " + ex.Message); }
+        catch (OperationCanceledException) { status(L.T("Acompanhamento cancelado.")); }
+        catch (Exception ex) { status(L.F("Falhou: {0}", ex.Message)); }
         finally
         {
             if (oldPlan != null) { try { PowerCfg($"/setactive {oldPlan}"); } catch { } }

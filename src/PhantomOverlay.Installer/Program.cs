@@ -11,6 +11,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        L.Init(SetupOptions.FindLang(args));
         var o = Options = SetupOptions.Parse(args);
         bool console = o.Silent || o.Help || o.DryRun || o.Error != null;
         LogFile.Start(args);
@@ -42,13 +43,13 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            LogFile.Write("ERRO inesperado: " + ex);
+            LogFile.Write(L.T("ERRO inesperado: ") + ex);
             return 1;
         }
         finally
         {
             if (OperatingSystem.IsWindows() && SetupEngine.PendingDirDelete is string dir)
-                try { WinIntegration.DeleteDirAfterExit(dir); } catch (Exception ex) { LogFile.Write($"Aviso: {ex.Message}"); }
+                try { WinIntegration.DeleteDirAfterExit(dir); } catch (Exception ex) { LogFile.Write(L.F("Aviso: {0}", ex.Message)); }
         }
     }
 
@@ -86,19 +87,19 @@ internal static class Program
             psi.ArgumentList.Add("--relocated");
             Process.Start(psi);
             WinIntegration.DeleteOnReboot(copy);
-            Log($"Instalador copiado para {copy} e reaberto de lá.");
+            Log(L.F("Instalador copiado para {0} e reaberto de lá.", copy));
             return true;
         }
         catch (Exception ex)
         {
-            Log($"Aviso: não consegui sair da pasta instalada ({ex.Message}); seguindo daqui.");
+            Log(L.F("Aviso: não consegui sair da pasta instalada ({0}); seguindo daqui.", ex.Message));
             return false;
         }
     }
 
     private static int SilentInstall(SetupOptions o)
     {
-        if (!Payload.Exists) { Log("ERRO: " + Payload.MissingMessage); return 3; }
+        if (!Payload.Exists) { Log(L.T("ERRO: ") + Payload.MissingMessage); return 3; }
         var existing = Platform.FindExisting();
         string target = o.Dir ?? existing?.Dir ?? Platform.DefaultInstallDir;
         // Atualização: mantém o atalho da área de trabalho como o usuário deixou.
@@ -115,7 +116,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            Log("ERRO: " + (ex is InstallException ? ex.Message : ex.ToString()));
+            Log(L.T("ERRO: ") + (ex is InstallException ? ex.Message : ex.ToString()));
             // Atualização que falhou: a versão anterior ficou no lugar; reabre-a para o usuário não ficar sem o app.
             string oldExe = Path.Combine(target, Platform.AppExeName);
             if (o.Update && !o.NoLaunch && File.Exists(oldExe)) SetupEngine.Launch(oldExe, Log);
@@ -126,7 +127,7 @@ internal static class Program
     private static int SilentUninstall(SetupOptions o)
     {
         string? dir = SetupEngine.ResolveUninstallDir(o.Dir);
-        if (dir == null) { Log("Nenhuma instalação do PhantomOverlay encontrada."); return 1; }
+        if (dir == null) { Log(L.T("Nenhuma instalação do PhantomOverlay encontrada.")); return 1; }
         try
         {
             SetupEngine.Uninstall(dir, o.PurgeData, o.Pid, (pct, text) => Log($"[{pct,3:0}%] {text}"), Log);
@@ -134,7 +135,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            Log("ERRO: " + (ex is InstallException ? ex.Message : ex.ToString()));
+            Log(L.T("ERRO: ") + (ex is InstallException ? ex.Message : ex.ToString()));
             return 1;
         }
     }
@@ -142,30 +143,36 @@ internal static class Program
     /// <summary>--dry-run: confere o pacote e mostra o plano, sem mudar nada no computador.</summary>
     private static int DryRun(SetupOptions o)
     {
+        string yes = L.T("sim"), no = L.T("não");
         var existing = Platform.FindExisting();
-        Log($"[dry-run] Instalador {Platform.SetupVersion} ({Platform.Rid}), arquivo único: {(Platform.IsSingleFile ? "sim" : "não")}, administrador: {(Platform.IsAdmin ? "sim" : "não")}");
-        Log($"[dry-run] Instalação existente: {(existing == null ? "nenhuma" : $"{existing.Version ?? "?"} em {existing.Dir}")}");
+        Log("[dry-run] " + L.F("Instalador {0} ({1}), arquivo único: {2}, administrador: {3}, idioma: {4}",
+            Platform.SetupVersion, Platform.Rid, Platform.IsSingleFile ? yes : no, Platform.IsAdmin ? yes : no, L.Lang));
+        Log("[dry-run] " + (existing == null ? L.T("Instalação existente: nenhuma")
+            : L.F("Instalação existente: {0} em {1}", existing.Version ?? "?", existing.Dir)));
         if (o.Uninstall)
         {
-            Log($"[dry-run] Desinstalaria: {SetupEngine.ResolveUninstallDir(o.Dir) ?? "(nada encontrado)"}; dados do usuário {(o.PurgeData ? "APAGADOS" : "mantidos")}: {Platform.UserDataDir}");
+            string what = SetupEngine.ResolveUninstallDir(o.Dir) ?? L.T("(nada encontrado)");
+            Log("[dry-run] " + (o.PurgeData ? L.F("Desinstalaria: {0}; dados do usuário APAGADOS: {1}", what, Platform.UserDataDir)
+                                            : L.F("Desinstalaria: {0}; dados do usuário mantidos: {1}", what, Platform.UserDataDir)));
             return 0;
         }
-        if (!Payload.Exists) { Log("[dry-run] ERRO: " + Payload.MissingMessage); return 3; }
+        if (!Payload.Exists) { Log("[dry-run] " + L.T("ERRO: ") + Payload.MissingMessage); return 3; }
         var (files, bytes, hasApp) = Payload.Inspect();
-        Log($"[dry-run] Payload: {Payload.CompressedSize / 1048576.0:0.0} MB compactado, {files} arquivos, {bytes / 1048576.0:0.0} MB instalado, {Platform.AppExeName}: {(hasApp ? "presente" : "AUSENTE")}");
+        Log("[dry-run] " + L.F("Payload: {0:0.0} MB compactado, {1} arquivos, {2:0.0} MB instalado, {3}: {4}",
+            Payload.CompressedSize / 1048576.0, files, bytes / 1048576.0, Platform.AppExeName, hasApp ? L.T("presente") : L.T("AUSENTE")));
         string target = o.Dir ?? existing?.Dir ?? Platform.DefaultInstallDir;
-        Log($"[dry-run] Pasta de destino: {target}");
-        Log($"[dry-run] Esperaria o pid: {(o.Pid?.ToString() ?? "-")}; abriria o app ao terminar: {(!o.NoLaunch ? "sim" : "não")}");
+        Log("[dry-run] " + L.F("Pasta de destino: {0}", target));
+        Log("[dry-run] " + L.F("Esperaria o pid: {0}; abriria o app ao terminar: {1}", o.Pid?.ToString() ?? "-", !o.NoLaunch ? yes : no));
         if (Platform.IsWindows)
         {
-            Log($"[dry-run] Atalhos: {WinIntegration.StartMenuLink}{(o.NoDesktop ? "" : "; " + WinIntegration.DesktopLink)}");
-            Log($@"[dry-run] Registro: HKLM\{Platform.UninstallKey}");
+            Log("[dry-run] " + L.F("Atalhos: {0}", WinIntegration.StartMenuLink + (o.NoDesktop ? "" : "; " + WinIntegration.DesktopLink)));
+            Log("[dry-run] " + L.F("Registro: {0}", $@"HKLM\{Platform.UninstallKey}"));
         }
         else
         {
-            Log($"[dry-run] Link: {Platform.LinuxBinLink}; menu: {Platform.LinuxDesktopFile}; ícone: {Platform.LinuxIcon}");
+            Log("[dry-run] " + L.F("Link: {0}; menu: {1}; ícone: {2}", Platform.LinuxBinLink, Platform.LinuxDesktopFile, Platform.LinuxIcon));
         }
-        Log($"[dry-run] Configurações do usuário (mantidas): {Platform.UserDataDir}");
+        Log("[dry-run] " + L.F("Configurações do usuário (mantidas): {0}", Platform.UserDataDir));
         return hasApp ? 0 : 1;
     }
 }

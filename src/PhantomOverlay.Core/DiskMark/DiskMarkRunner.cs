@@ -104,24 +104,24 @@ public static class DiskMarkRunner
     public static List<(string Text, bool Blocking)> Check(string folder, long sizeBytes)
     {
         var list = new List<(string, bool)>();
-        if (OnBattery()) list.Add(("O notebook está na bateria: o sistema pode reduzir o desempenho do disco. Ligue na tomada para um resultado confiável.", false));
+        if (OnBattery()) list.Add((L.T("O notebook está na bateria: o sistema pode reduzir o desempenho do disco. Ligue na tomada para um resultado confiável."), false));
         try
         {
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
             {
-                list.Add(("A pasta de destino não existe.", true));
+                list.Add((L.T("A pasta de destino não existe."), true));
                 return list;
             }
             var di = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder)) ?? folder);
             if (OperatingSystem.IsLinux()) di = new DriveInfo(MountOf(folder));
             long free = di.AvailableFreeSpace, total = di.TotalSize;
             if (sizeBytes + (64L << 20) > free)
-                list.Add(($"O tamanho do teste ({SizeText(sizeBytes)}) é maior que o espaço livre ({FormatGb(free)}). Escolha um tamanho menor.", true));
+                list.Add((L.F("O tamanho do teste ({0}) é maior que o espaço livre ({1}). Escolha um tamanho menor.", SizeText(sizeBytes), FormatGb(free)), true));
             else if (total > 0 && (free < total * 0.10 || free - sizeBytes < (2L << 30)))
-                list.Add(($"A unidade está quase cheia ({FormatGb(free)} livres): SSDs ficam mais lentos com pouco espaço e o resultado pode sair abaixo do normal.", false));
-            if (di.DriveType == DriveType.Network) list.Add(("A pasta fica numa unidade de rede: o resultado mede a rede, não o disco.", false));
+                list.Add((L.F("A unidade está quase cheia ({0} livres): SSDs ficam mais lentos com pouco espaço e o resultado pode sair abaixo do normal.", FormatGb(free)), false));
+            if (di.DriveType == DriveType.Network) list.Add((L.T("A pasta fica numa unidade de rede: o resultado mede a rede, não o disco."), false));
         }
-        catch (Exception ex) { list.Add(("Não foi possível conferir o espaço livre: " + ex.Message, false)); }
+        catch (Exception ex) { list.Add((L.F("Não foi possível conferir o espaço livre: {0}", ex.Message), false)); }
         return list;
     }
 
@@ -232,7 +232,7 @@ public static class DiskMarkRunner
                 {
                     ct.ThrowIfCancellationRequested();
                     await RandomAccess.WriteAsync(keeper, prep.Memory, off, ct);
-                    progress?.Report(new DmProgress("Preparando o arquivo de teste", 0.03 * off / size));
+                    progress?.Report(new DmProgress(L.T("Preparando o arquivo de teste"), 0.03 * off / size));
                 }
             }
             RandomAccess.FlushToDisk(keeper);
@@ -255,14 +255,14 @@ public static class DiskMarkRunner
                 var res = results[index];
                 if (i > 0 && opt.IntervalSeconds > 0)
                 {
-                    progress?.Report(new DmProgress($"Intervalo ({opt.IntervalSeconds:0} s)", 0.03 + 0.97 * unit / totalUnits));
+                    progress?.Report(new DmProgress(L.F("Intervalo ({0:0} s)", opt.IntervalSeconds), 0.03 + 0.97 * unit / totalUnits));
                     await Task.Delay(TimeSpan.FromSeconds(opt.IntervalSeconds), ct);
                 }
                 DmMeasure? best = null;
                 for (int p = 1; p <= passes; p++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    string phase = $"{test.Full} · {(write ? "escrita" : "leitura")} · passada {p}/{passes}";
+                    string phase = L.F(write ? "{0} · escrita · passada {1}/{2}" : "{0} · leitura · passada {1}/{2}", test.Full, p, passes);
                     int u = unit;
                     var m = await Measure(path, test, write, size, opt.MeasureSeconds, opt.ZeroFill, run.DirectIo,
                                           f => progress?.Report(new DmProgress(phase, 0.03 + 0.97 * (u + f) / totalUnits, test, write, p)), ct);
@@ -273,12 +273,11 @@ public static class DiskMarkRunner
                     if (!run.DirectIo) DropCache(keeper);
                 }
             }
-            progress?.Report(new DmProgress("Concluído", 1));
+            progress?.Report(new DmProgress(L.T("Concluído"), 1));
             if (!run.DirectIo)
-                run.Note = "O sistema de arquivos não aceitou E/S direta (O_DIRECT): o cache do sistema pode inflar a leitura. " +
-                           "Para um resultado limpo, rode como root após \"sync; echo 3 > /proc/sys/vm/drop_caches\" ou teste em ext4/xfs.";
+                run.Note = L.T("O sistema de arquivos não aceitou E/S direta (O_DIRECT): o cache do sistema pode inflar a leitura. Para um resultado limpo, rode como root após \"sync; echo 3 > /proc/sys/vm/drop_caches\" ou teste em ext4/xfs.");
             if (!OperatingSystem.IsWindows() && run.Note == null)
-                run.Note = "Linux: fila emulada com requisições simultâneas (O_DIRECT ativo).";
+                run.Note = L.T("Linux: fila emulada com requisições simultâneas (O_DIRECT ativo).");
             return run;
         }
         catch (OperationCanceledException)

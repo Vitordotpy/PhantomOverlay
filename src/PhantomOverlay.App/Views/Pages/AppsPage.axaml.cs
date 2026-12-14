@@ -38,9 +38,8 @@ public partial class AppsPage : PageBase
         BtnAppsInstall.IsEnabled = winget;
         int installed = _installApps.Count(a => a.Installed);
         AppsStatus.Text = winget
-            ? $"{installed} de {_installApps.Count} já instalados. Marque o que quer e clique em INSTALAR SELECIONADOS."
-            : "O winget não foi encontrado. Em PC recém-formatado ele aparece depois que a Microsoft Store atualiza o " +
-              "\"Instalador de Aplicativo\": use o botão abaixo, espere atualizar e abra esta página de novo.";
+            ? L.F("{0} de {1} já instalados. Marque o que quer e clique em INSTALAR SELECIONADOS.", installed, _installApps.Count)
+            : L.T("O winget não foi encontrado. Em PC recém-formatado ele aparece depois que a Microsoft Store atualiza o \"Instalador de Aplicativo\": use o botão abaixo, espere atualizar e abra esta página de novo.");
     }
 
     private void BtnAppsAll_Click(object? sender, RoutedEventArgs e)
@@ -63,33 +62,33 @@ public partial class AppsPage : PageBase
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-windows-store://pdp/?productid=9NBLGGH4NNS1")
                 { UseShellExecute = true });
         }
-        catch (Exception ex) { AppsStatus.Text = $"Não foi possível abrir a Microsoft Store: {ex.Message}"; }
+        catch (Exception ex) { AppsStatus.Text = L.F("Não foi possível abrir a Microsoft Store: {0}", ex.Message); }
     }
 
     private async void BtnAppsInstall_Click(object? sender, RoutedEventArgs e)
     {
         if (_installApps == null) return;
-        if (_appsBusy) { _appsStop = true; BtnAppsInstall.IsEnabled = false; AppsStatus.Text = "Parando depois do app atual…"; return; }
+        if (_appsBusy) { _appsStop = true; BtnAppsInstall.IsEnabled = false; AppsStatus.Text = L.T("Parando depois do app atual…"); return; }
 
         var sel = _installApps.Where(a => a.Selected && !a.Installed).ToList();
-        if (sel.Count == 0) { AppsStatus.Text = "Nenhum app selecionado."; return; }
+        if (sel.Count == 0) { AppsStatus.Text = L.T("Nenhum app selecionado."); return; }
         if (sel.Any(a => a.WingetId == "RARLab.WinRAR") && sel.Any(a => a.WingetId == "7zip.7zip"))
         {
-            if (!await Dialogs.Confirm("WinRAR e 7-Zip fazem a mesma coisa. Instalar os dois mesmo assim?", "Instalar apps")) return;
+            if (!await Dialogs.Confirm(L.T("WinRAR e 7-Zip fazem a mesma coisa. Instalar os dois mesmo assim?"), L.T("Instalar apps"))) return;
         }
 
         _appsBusy = true; _appsStop = false;
-        BtnAppsInstall.Content = "PARAR";
-        foreach (var a in sel) a.Status = "Na fila.";
+        BtnAppsInstall.Content = L.T("PARAR");
+        foreach (var a in sel) a.Status = L.T("Na fila.");
         int ok = 0, done = 0;
         var failed = new List<string>();
         SetProgress(0);
 
         foreach (var app in sel)
         {
-            if (_appsStop) { app.Status = "Não instalado (parado)."; continue; }
-            AppsStatus.Text = $"Instalando {app.Name} ({done + 1} de {sel.Count})… baixando do site oficial, pode levar alguns minutos.";
-            app.Status = "Instalando…";
+            if (_appsStop) { app.Status = L.T("Não instalado (parado)."); continue; }
+            AppsStatus.Text = L.F("Instalando {0} ({1} de {2})… baixando do site oficial, pode levar alguns minutos.", app.Name, done + 1, sel.Count);
+            app.Status = L.T("Instalando…");
             try
             {
                 var (success, msg) = await AppInstaller.InstallAsync(app, CancellationToken.None);
@@ -97,17 +96,17 @@ public partial class AppsPage : PageBase
                 if (success) { ok++; app.Selected = false; }
                 else failed.Add(app.Name);
             }
-            catch (Exception ex) { app.Status = $"Falhou: {ex.Message}"; failed.Add(app.Name); }
+            catch (Exception ex) { app.Status = L.F("Falhou: {0}", ex.Message); failed.Add(app.Name); }
             done++;
             SetProgress((double)done / sel.Count);
         }
 
         AppInstaller.RefreshInstalled(_installApps);
         _appsBusy = false;
-        BtnAppsInstall.Content = "INSTALAR SELECIONADOS";
+        BtnAppsInstall.Content = L.T("INSTALAR SELECIONADOS");
         BtnAppsInstall.IsEnabled = true;
-        AppsStatus.Text = $"{ok} de {sel.Count} instalados." +
-                          (failed.Count > 0 ? $" Falharam: {string.Join(", ", failed)} (veja o motivo na lista)." : "") +
-                          (_appsStop ? " Instalação interrompida." : "");
+        AppsStatus.Text = L.F("{0} de {1} instalados.", ok, sel.Count) +
+                          (failed.Count > 0 ? " " + L.F("Falharam: {0} (veja o motivo na lista).", string.Join(", ", failed)) : "") +
+                          (_appsStop ? " " + L.T("Instalação interrompida.") : "");
     }
 }

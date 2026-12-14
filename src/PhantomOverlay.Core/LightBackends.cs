@@ -100,7 +100,7 @@ public sealed class OpenRgbBackend : ILightBackend
         while (o < n)
         {
             int r = _ns!.Read(b, o, n - o);
-            if (r <= 0) throw new IOException("conexão encerrada pelo OpenRGB");
+            if (r <= 0) throw new IOException(L.T("conexão encerrada pelo OpenRGB"));
             o += r;
         }
         return b;
@@ -112,14 +112,14 @@ public sealed class OpenRgbBackend : ILightBackend
         for (int i = 0; i < 20; i++)
         {
             var h = ReadExact(16);
-            if (h[0] != 'O' || h[1] != 'R' || h[2] != 'G' || h[3] != 'B') throw new IOException("resposta inválida (não é o protocolo do OpenRGB)");
+            if (h[0] != 'O' || h[1] != 'R' || h[2] != 'G' || h[3] != 'B') throw new IOException(L.T("resposta inválida (não é o protocolo do OpenRGB)"));
             uint type = BitConverter.ToUInt32(h, 8);
             int size = (int)BitConverter.ToUInt32(h, 12);
-            if (size < 0 || size > 4_000_000) throw new IOException("pacote grande demais");
+            if (size < 0 || size > 4_000_000) throw new IOException(L.T("pacote grande demais"));
             var data = size > 0 ? ReadExact(size) : Array.Empty<byte>();
             if (type == wanted) return data;
         }
-        throw new IOException("o OpenRGB não respondeu como esperado");
+        throw new IOException(L.T("o OpenRGB não respondeu como esperado"));
     }
 
     private static string Str(BinaryReader r)
@@ -176,7 +176,7 @@ public sealed class OpenRgbBackend : ILightBackend
         try
         {
             var tcp = new TcpClient { NoDelay = true };
-            if (!tcp.ConnectAsync(host, port).Wait(2000)) { tcp.Dispose(); return (list, "o OpenRGB não respondeu na porta " + port + "."); }
+            if (!tcp.ConnectAsync(host, port).Wait(2000)) { tcp.Dispose(); return (list, L.F("o OpenRGB não respondeu na porta {0}.", port)); }
             _tcp = tcp;
             _ns = tcp.GetStream();
             _ns.ReadTimeout = 3000;
@@ -186,9 +186,9 @@ public sealed class OpenRgbBackend : ILightBackend
             Write(0, ReqProtocolVersion, BitConverter.GetBytes(3u));
             uint server;
             try { server = BitConverter.ToUInt32(ReadType(ReqProtocolVersion), 0); }
-            catch (IOException) { Shutdown(); return (list, "o OpenRGB é antigo demais (sem negociação de protocolo). Atualize para a versão 0.9 ou mais nova."); }
+            catch (IOException) { Shutdown(); return (list, L.T("o OpenRGB é antigo demais (sem negociação de protocolo). Atualize para a versão 0.9 ou mais nova.")); }
             _proto = (int)Math.Min(3u, server);
-            if (_proto < 3) { Shutdown(); return (list, $"protocolo {_proto} do OpenRGB é antigo. Atualize para a versão 0.9 ou mais nova."); }
+            if (_proto < 3) { Shutdown(); return (list, L.F("protocolo {0} do OpenRGB é antigo. Atualize para a versão 0.9 ou mais nova.", _proto)); }
 
             Write(0, ReqControllerCount, Array.Empty<byte>());
             int count = (int)BitConverter.ToUInt32(ReadType(ReqControllerCount), 0);
@@ -209,15 +209,15 @@ public sealed class OpenRgbBackend : ILightBackend
                     LedX = x,
                 });
             }
-            return (list, $"conectado (protocolo {_proto}) · {list.Count} dispositivo(s) com LEDs de {count}.");
+            return (list, L.F("conectado (protocolo {0}) · {1} dispositivo(s) com LEDs de {2}.", _proto, list.Count, count));
         }
         catch (Exception ex)
         {
             Shutdown();
             bool refused = ex is AggregateException ae && ae.InnerException is SocketException || ex is SocketException;
             return (list, refused
-                ? "o OpenRGB não está com o servidor SDK ligado em " + host + ":" + port + "."
-                : "falha na conversa com o OpenRGB: " + ex.Message);
+                ? L.F("o OpenRGB não está com o servidor SDK ligado em {0}:{1}.", host, port)
+                : L.F("falha na conversa com o OpenRGB: {0}", ex.Message));
         }
     }
 
@@ -259,7 +259,7 @@ public sealed class OpenRgbBackend : ILightBackend
     }
 
     public void EndSession() { }
-    public string ErrorText(int e) => e == 0 ? "ok" : "falha de comunicação com o OpenRGB";
+    public string ErrorText(int e) => e == 0 ? "ok" : L.T("falha de comunicação com o OpenRGB");
 
     public void Shutdown()
     {
@@ -310,17 +310,17 @@ public sealed class RazerChromaBackend : ILightBackend
         try
         {
             _uri = await InitAsync();
-            if (string.IsNullOrEmpty(_uri)) return (list, "o Razer Synapse respondeu, mas não abriu a sessão do Chroma. Ative o Chroma Connect no Synapse.");
+            if (string.IsNullOrEmpty(_uri)) return (list, L.T("o Razer Synapse respondeu, mas não abriu a sessão do Chroma. Ative o Chroma Connect no Synapse."));
             _lastBeat = Environment.TickCount64;
             foreach (var (key, name) in Kinds)
-                list.Add(new LightDevice { Backend = this, Id = key, Name = name, Detail = "Razer Chroma · cor única (se você tiver este tipo de dispositivo)", LedX = new[] { 0.0 } });
-            return (list, "conectado ao Razer Synapse (Chroma). A lista mostra as categorias; as que você não tem simplesmente não reagem.");
+                list.Add(new LightDevice { Backend = this, Id = key, Name = L.T(name), Detail = "Razer Chroma · " + L.T("cor única (se você tiver este tipo de dispositivo)"), LedX = new[] { 0.0 } });
+            return (list, L.T("conectado ao Razer Synapse (Chroma). A lista mostra as categorias; as que você não tem simplesmente não reagem."));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return (list, "Razer Chroma não encontrado. Instale o Razer Synapse (com o módulo Chroma) e deixe-o aberto.");
+            return (list, L.T("Razer Chroma não encontrado. Instale o Razer Synapse (com o módulo Chroma) e deixe-o aberto."));
         }
-        catch (Exception ex) { return (list, "falha no Razer Chroma: " + ex.Message); }
+        catch (Exception ex) { return (list, L.F("falha no Razer Chroma: {0}", ex.Message)); }
     }
 
     public int Acquire(LightDevice d, bool exclusive)
@@ -365,6 +365,6 @@ public sealed class RazerChromaBackend : ILightBackend
         try { Task.Run(async () => { using var r = await Http.DeleteAsync(uri); }).Wait(1500); } catch { }
     }
 
-    public string ErrorText(int e) => e == 0 ? "ok" : "sessão do Razer Chroma indisponível";
+    public string ErrorText(int e) => e == 0 ? "ok" : L.T("sessão do Razer Chroma indisponível");
     public void Shutdown() => EndSession();
 }

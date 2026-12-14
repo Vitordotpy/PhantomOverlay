@@ -122,6 +122,21 @@
                         <Slider x:Name="SldOpacity" Classes="nopersist" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
                                 TickFrequency="5" IsSnapToTickEnabled="True"/>
 
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+                            <TextBlock Text="FONTE DO TEXTO" Classes="label"/>
+                            <TextBlock Grid.Column="1" x:Name="TextSizeText" Classes="val"/>
+                        </Grid>
+                        <Slider x:Name="SldTextSize" Classes="nopersist" Minimum="8" Maximum="32" SmallChange="1" LargeChange="2"
+                                TickFrequency="1" IsSnapToTickEnabled="True"/>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                            <TextBlock Text="FONTE DO FPS" Classes="label"/>
+                            <TextBlock Grid.Column="1" x:Name="FpsSizeText" Classes="val"/>
+                        </Grid>
+                        <Slider x:Name="SldFpsSize" Classes="nopersist" Minimum="10" Maximum="72" SmallChange="1" LargeChange="4"
+                                TickFrequency="1" IsSnapToTickEnabled="True"/>
+                        <Button x:Name="BtnFontReset" Classes="outline" Content="FONTES PADRÃO" Padding="12,6" HorizontalAlignment="Left"
+                                Margin="0,4,0,0" Click="BtnFontReset_Click"/>
+
                         <TextBlock Text="DISPOSIÇÃO" Classes="label" Margin="0,14,0,8"/>
                         <WrapPanel x:Name="LayoutPanel">
                             <RadioButton Classes="chip nopersist" GroupName="OvLayout" Content="Coluna" Tag="v" Margin="0,0,6,0"/>

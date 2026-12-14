@@ -31,9 +31,16 @@ public abstract class PageBase : UserControl
     /// <summary>Desliga o salvamento automático do estado desta tela inteira.</summary>
     protected virtual bool PersistState => true;
 
+    private bool _translated;
+
     protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)
     {
         base.OnAttachedToLogicalTree(e);
+        if (!_translated)
+        {
+            _translated = true;
+            UiTranslator.Apply(this); // textos fixos do .axaml no idioma escolhido
+        }
         if (_restored || !PersistState) return;
         _restored = true;
         // Depois do construtor da tela (handlers ligados), para que restaurar tenha o mesmo efeito de o usuário mudar.
@@ -120,7 +127,7 @@ public sealed class PlaceholderPage : PageBase
             Children =
             {
                 new TextBlock { Text = title, Classes = { "h1" } },
-                new TextBlock { Text = "Esta tela ainda está sendo migrada para a nova interface.", Classes = { "sub" } },
+                new TextBlock { Text = L.T("Esta tela ainda está sendo migrada para a nova interface."), Classes = { "sub" } },
             }
         };
     }

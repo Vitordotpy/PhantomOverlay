@@ -3,6 +3,8 @@ namespace PhantomOverlay;
 /// <summary>Nó da árvore de informações do sistema.</summary>
 public class InfoNode
 {
+    /// <summary>Nome fixo em português da categoria (para comparar; Header já vem traduzido).</summary>
+    public string Key { get; set; } = "";
     public string Header { get; set; } = "";
     public string Value { get; set; } = "";
     public List<InfoNode> Children { get; } = new();

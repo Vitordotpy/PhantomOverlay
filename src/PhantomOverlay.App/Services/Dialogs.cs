@@ -12,13 +12,13 @@ namespace PhantomOverlay.Services;
 /// </summary>
 public static class Dialogs
 {
-    public static Task Info(string text, string title = "PhantomOverlay") => Show(title, text, "OK", null).ContinueWith(_ => { });
-    public static Task Warn(string text, string title = "PhantomOverlay") => Show(title, text, "OK", null).ContinueWith(_ => { });
-    public static Task Error(string text, string title = "PhantomOverlay") => Show(title, text, "OK", null).ContinueWith(_ => { });
+    public static Task Info(string text, string title = "PhantomOverlay") => Show(title, text, L.T("OK"), null).ContinueWith(_ => { });
+    public static Task Warn(string text, string title = "PhantomOverlay") => Show(title, text, L.T("OK"), null).ContinueWith(_ => { });
+    public static Task Error(string text, string title = "PhantomOverlay") => Show(title, text, L.T("OK"), null).ContinueWith(_ => { });
 
-    /// <summary>Pergunta sim/não. Retorna true em "Sim".</summary>
-    public static async Task<bool> Confirm(string text, string title = "PhantomOverlay", string yes = "Sim", string no = "Não")
-        => await Show(title, text, yes, no) == true;
+    /// <summary>Pergunta sim/não. Retorna true em "Sim". yes/no null = "Sim"/"Não" no idioma escolhido.</summary>
+    public static async Task<bool> Confirm(string text, string title = "PhantomOverlay", string? yes = null, string? no = null)
+        => await Show(title, text, yes ?? L.T("Sim"), no ?? L.T("Não")) == true;
 
     /// <summary>Caixa com texto e botões; retorna true (primário), false (secundário) ou null (fechada).</summary>
     public static async Task<bool?> Show(string title, string text, string primary, string? secondary)

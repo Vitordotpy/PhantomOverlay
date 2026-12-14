@@ -19,8 +19,8 @@ public static class NetworkTest
     {
         public double LossPct => Sent == 0 ? 0 : 100.0 * Lost / Sent;
         public bool Answered => Sent - Lost > 0;
-        public string Text => !Answered ? "não responde"
-            : $"média {Avg:0.#} ms · mín {Min:0.#} · máx {Max:0.#} · jitter {Jitter:0.#} ms · perda {LossPct:0.#}%";
+        public string Text => !Answered ? L.T("não responde")
+            : L.F("média {0:0.#} ms · mín {1:0.#} · máx {2:0.#} · jitter {3:0.#} ms · perda {4:0.#}%", Avg, Min, Max, Jitter, LossPct);
     }
 
     private static PingStat Stat(string name, string address, List<double> rtts, int sent)
@@ -114,13 +114,13 @@ public static class NetworkTest
     private static string AdapterType(NetworkInterfaceType t) => t switch
     {
         NetworkInterfaceType.Wireless80211 => "Wi-Fi",
-        NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.FastEthernetT => "Ethernet (cabo)",
+        NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.FastEthernetT => L.T("Ethernet (cabo)"),
         _ => t.ToString()
     };
 
     public static async Task<List<DiskHealthCard>> Run(Action<string, double> progress, CancellationToken ct)
     {
-        progress("Procurando a conexão ativa…", 0.02);
+        progress(L.T("Procurando a conexão ativa…"), 0.02);
         NetworkInterface? nic = null;
         try
         {
@@ -135,8 +135,8 @@ public static class NetworkTest
         if (nic == null)
             return new() { new DiskHealthCard
             {
-                Title = "Sem conexão", Meta = "Nenhum adaptador conectado com gateway", Verdict = DiskVerdict.Critical, Label = "SEM REDE",
-                Reasons = "O Windows não encontrou uma conexão ativa com acesso ao roteador. Verifique o cabo, o Wi-Fi ou o adaptador.",
+                Title = L.T("Sem conexão"), Meta = L.T("Nenhum adaptador conectado com gateway"), Verdict = DiskVerdict.Critical, Label = L.T("SEM REDE"),
+                Reasons = L.T("O Windows não encontrou uma conexão ativa com acesso ao roteador. Verifique o cabo, o Wi-Fi ou o adaptador."),
             } };
 
         var props = nic.GetIPProperties();
@@ -146,10 +146,10 @@ public static class NetworkTest
         string link = nic.Speed > 0 ? $"{nic.Speed / 1_000_000.0:0} Mbps" : "—";
 
         // 1) Latência / jitter / perda: roteador e dois DNS públicos, em paralelo (30 pacotes cada)
-        progress("Medindo latência e perda de pacotes (≈ 7 s)…", 0.08);
+        progress(L.T("Medindo latência e perda de pacotes (≈ 7 s)…"), 0.08);
         var targets = new (string Name, IPAddress Addr)[]
         {
-            ("Roteador", gw), ("Internet · Cloudflare", IPAddress.Parse("1.1.1.1")), ("Internet · Google", IPAddress.Parse("8.8.8.8")),
+            (L.T("Roteador"), gw), ("Internet · Cloudflare", IPAddress.Parse("1.1.1.1")), ("Internet · Google", IPAddress.Parse("8.8.8.8")),
         };
         var pings = await Task.WhenAll(targets.Select(async t =>
         {
@@ -159,7 +159,7 @@ public static class NetworkTest
         ct.ThrowIfCancellationRequested();
 
         // 2) DNS
-        progress("Testando o DNS…", 0.30);
+        progress(L.T("Testando o DNS…"), 0.30);
         double? dnsMs = null;
         try
         {
@@ -171,7 +171,7 @@ public static class NetworkTest
         catch { }
 
         // 3) Download com ping em paralelo (latência sob carga)
-        progress("Medindo a velocidade de download (≈ 8 s)…", 0.36);
+        progress(L.T("Medindo a velocidade de download (≈ 8 s)…"), 0.36);
         using var loadStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var loadedPing = PingLoop(IPAddress.Parse("1.1.1.1"), 0, 200, loadStop.Token);
         double? down = null; string? netErr = null;
@@ -183,13 +183,13 @@ public static class NetworkTest
         double? loadedMs = lrtts.Count >= 5 ? lrtts.Average() : null;
 
         // 4) Upload
-        progress("Medindo a velocidade de upload (≈ 6 s)…", 0.66);
+        progress(L.T("Medindo a velocidade de upload (≈ 6 s)…"), 0.66);
         double? up = null;
         try { up = await Upload(6, ct); }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { netErr ??= ex.Message; }
 
-        progress("Analisando…", 0.95);
+        progress(L.T("Analisando…"), 0.95);
 
         // ---- Veredito ----
         var gwS = pings[0];
@@ -198,44 +198,48 @@ public static class NetworkTest
         double netLoss = pings.Skip(1).Average(p => p.LossPct);
         double netJit = net.Count > 0 ? net.Max(p => p.Jitter) : 0;
         var warn = new List<string>();
-        bool bad = false;
+        bool bad = false, gwSilent = false; // roteador sem ping sozinho não é problema (não conta para o veredito)
 
         bool lanBad = gwS.Answered && (gwS.LossPct > 2 || gwS.Avg > 30 || gwS.Jitter > 15);
-        if (lanBad) warn.Add($"A rede local está instável (roteador: {gwS.Avg:0} ms, perda {gwS.LossPct:0.#}%, jitter {gwS.Jitter:0} ms). Se for Wi-Fi, aproxime-se do roteador ou use cabo.");
-        if (!gwS.Answered) warn.Add("O roteador não responde a ping (alguns modelos bloqueiam). Isso por si só não é problema.");
-        if (net.Count == 0) { bad = true; warn.Add("Nenhum dos servidores da internet respondeu: sem acesso à internet ou ping bloqueado pela rede."); }
+        if (lanBad) warn.Add(L.F("A rede local está instável (roteador: {0:0} ms, perda {1:0.#}%, jitter {2:0} ms). Se for Wi-Fi, aproxime-se do roteador ou use cabo.", gwS.Avg, gwS.LossPct, gwS.Jitter));
+        if (!gwS.Answered) { gwSilent = true; warn.Add(L.T("O roteador não responde a ping (alguns modelos bloqueiam). Isso por si só não é problema.")); }
+        if (net.Count == 0) { bad = true; warn.Add(L.T("Nenhum dos servidores da internet respondeu: sem acesso à internet ou ping bloqueado pela rede.")); }
         else
         {
             if (netLoss > 5 || netAvg > 150) bad = true;
-            if (netLoss > 1) warn.Add($"Há perda de pacotes até a internet ({netLoss:0.#}%). {(lanBad ? "Provavelmente vem da rede local." : "Como o roteador está bem, o problema deve estar na linha ou no provedor.")}");
-            if (netAvg > 80) warn.Add($"Latência alta até a internet ({netAvg:0} ms).{(lanBad ? "" : " O roteador responde bem, então o atraso vem do provedor.")}");
-            if (netJit > 20) warn.Add($"O jitter está alto ({netJit:0} ms): a latência oscila, o que causa engasgos em jogos online.");
+            if (netLoss > 1) warn.Add(lanBad
+                ? L.F("Há perda de pacotes até a internet ({0:0.#}%). Provavelmente vem da rede local.", netLoss)
+                : L.F("Há perda de pacotes até a internet ({0:0.#}%). Como o roteador está bem, o problema deve estar na linha ou no provedor.", netLoss));
+            if (netAvg > 80) warn.Add(lanBad
+                ? L.F("Latência alta até a internet ({0:0} ms).", netAvg)
+                : L.F("Latência alta até a internet ({0:0} ms). O roteador responde bem, então o atraso vem do provedor.", netAvg));
+            if (netJit > 20) warn.Add(L.F("O jitter está alto ({0:0} ms): a latência oscila, o que causa engasgos em jogos online.", netJit));
         }
         if (loadedMs != null && net.Count > 0 && loadedMs - net.Min(p => p.Avg) > 100)
-            warn.Add($"A latência sobe para {loadedMs:0} ms quando a conexão está cheia (bufferbloat). Ative SQM/QoS no roteador ou limite a velocidade a ~90%.");
-        if (dnsMs > 150) warn.Add($"O DNS demorou {dnsMs:0} ms. Trocar para 1.1.1.1 ou 8.8.8.8 pode acelerar o carregamento de sites.");
-        if (down is < 10) warn.Add($"Download baixo ({down:0.#} Mbps) para jogos, streaming e atualizações.");
-        if (netErr != null && down == null) warn.Add("Não foi possível medir a velocidade (speed.cloudflare.com inacessível ou bloqueado).");
+            warn.Add(L.F("A latência sobe para {0:0} ms quando a conexão está cheia (bufferbloat). Ative SQM/QoS no roteador ou limite a velocidade a ~90%.", loadedMs));
+        if (dnsMs > 150) warn.Add(L.F("O DNS demorou {0:0} ms. Trocar para 1.1.1.1 ou 8.8.8.8 pode acelerar o carregamento de sites.", dnsMs));
+        if (down is < 10) warn.Add(L.F("Download baixo ({0:0.#} Mbps) para jogos, streaming e atualizações.", down));
+        if (netErr != null && down == null) warn.Add(L.T("Não foi possível medir a velocidade (speed.cloudflare.com inacessível ou bloqueado)."));
 
-        var verdict = bad ? DiskVerdict.Critical : warn.Any(w => !w.StartsWith("O roteador não responde")) ? DiskVerdict.Warning : DiskVerdict.Good;
-        string label = verdict switch { DiskVerdict.Critical => "RUIM", DiskVerdict.Warning => "ATENÇÃO", _ => "ESTÁVEL" };
+        var verdict = bad ? DiskVerdict.Critical : warn.Count > (gwSilent ? 1 : 0) ? DiskVerdict.Warning : DiskVerdict.Good;
+        string label = verdict switch { DiskVerdict.Critical => L.T("RUIM"), DiskVerdict.Warning => L.T("ATENÇÃO"), _ => L.T("ESTÁVEL") };
         string reasons = warn.Count > 0 ? string.Join(" ", warn)
-            : "Latência baixa, sem perda de pacotes e sem sinais de bufferbloat. Se o jogo ainda engasga, o problema provavelmente não é a conexão: veja o Gargalo e as temperaturas.";
+            : L.T("Latência baixa, sem perda de pacotes e sem sinais de bufferbloat. Se o jogo ainda engasga, o problema provavelmente não é a conexão: veja o Gargalo e as temperaturas.");
 
         var m = new List<KeyValuePair<string, string>>();
         foreach (var p in pings) m.Add(new($"{p.Name} ({p.Address})", p.Text));
-        if (dnsMs != null) m.Add(new("Resolução de DNS", $"{dnsMs:0} ms"));
-        m.Add(new("Download", down != null ? $"{down:0.#} Mbps" : "—"));
-        m.Add(new("Upload", up != null ? $"{up:0.#} Mbps" : "—"));
-        if (loadedMs != null) m.Add(new("Latência sob carga", $"{loadedMs:0} ms (durante o download)"));
-        m.Add(new("Adaptador", $"{nic.Name} · {AdapterType(nic.NetworkInterfaceType)} · link {link}"));
-        m.Add(new("IP / Gateway / DNS", $"{ip} / {gw} / {dns}"));
+        if (dnsMs != null) m.Add(new(L.T("Resolução de DNS"), $"{dnsMs:0} ms"));
+        m.Add(new(L.T("Download"), down != null ? $"{down:0.#} Mbps" : "—"));
+        m.Add(new(L.T("Upload"), up != null ? $"{up:0.#} Mbps" : "—"));
+        if (loadedMs != null) m.Add(new(L.T("Latência sob carga"), L.F("{0:0} ms (durante o download)", loadedMs)));
+        m.Add(new(L.T("Adaptador"), $"{nic.Name} · {AdapterType(nic.NetworkInterfaceType)} · link {link}"));
+        m.Add(new(L.T("IP / Gateway / DNS"), $"{ip} / {gw} / {dns}"));
 
-        progress("Concluído", 1);
+        progress(L.T("Concluído"), 1);
         return new() { new DiskHealthCard
         {
-            Title = "Diagnóstico de rede",
-            Meta = $"{AdapterType(nic.NetworkInterfaceType)} · testado às {DateTime.Now:HH:mm:ss}",
+            Title = L.T("Diagnóstico de rede"),
+            Meta = L.F("{0} · testado às {1:HH:mm:ss}", AdapterType(nic.NetworkInterfaceType), DateTime.Now),
             Verdict = verdict, Label = label, Reasons = reasons, Metrics = m,
         } };
     }

@@ -22,25 +22,26 @@ public sealed class GpuInfo
         var h = NvmlHandle;
         if (h == IntPtr.Zero) return list;
 
-        if (Nvml.PState(h) is int p) list.Add(new("Estado de desempenho", $"P{p}"));
-        if (Nvml.ThrottleReasons(h) is ulong r) list.Add(new("PerfCap (limitador)", PerfCap(r)));
+        if (Nvml.PState(h) is int p) list.Add(new(L.T("Estado de desempenho"), $"P{p}"));
+        // A chave traduzida continua começando com "PerfCap": Hub.MainGpuPerfCap procura por esse prefixo.
+        if (Nvml.ThrottleReasons(h) is ulong r) list.Add(new(L.T("PerfCap (limitador)"), PerfCap(r)));
         if (Nvml.PowerUsageMw(h) is uint pw && Nvml.PowerLimitMw(h) is uint lim && lim > 0)
-            list.Add(new("Consumo / limite", $"{pw / 1000.0:0.0} W · {100.0 * pw / lim:0} %"));
-        if (Nvml.Util(h) is Nvml.Utilization u) list.Add(new("Controlador de memória", $"{u.Memory} %"));
+            list.Add(new(L.T("Consumo / limite"), $"{pw / 1000.0:0.0} W · {100.0 * pw / lim:0} %"));
+        if (Nvml.Util(h) is Nvml.Utilization u) list.Add(new(L.T("Controlador de memória"), $"{u.Memory} %"));
         if (Nvml.EncoderUtil(h) is uint enc) list.Add(new("Encoder (NVENC)", $"{enc} %"));
         if (Nvml.DecoderUtil(h) is uint dec) list.Add(new("Decoder (NVDEC)", $"{dec} %"));
-        if (Nvml.CurPcieGen(h) is uint g && Nvml.CurPcieWidth(h) is uint w) list.Add(new("PCIe em uso", $"{PcieName(g)} x{w}"));
+        if (Nvml.CurPcieGen(h) is uint g && Nvml.CurPcieWidth(h) is uint w) list.Add(new(L.T("PCIe em uso"), $"{PcieName(g)} x{w}"));
         return list;
     }
 
     private static string PerfCap(ulong r)
     {
         var parts = new List<string>();
-        if ((r & 0x4) != 0) parts.Add("Energia");
-        if ((r & 0x60) != 0) parts.Add("Térmico");
+        if ((r & 0x4) != 0) parts.Add(L.T("Energia"));
+        if ((r & 0x60) != 0) parts.Add(L.T("Térmico"));
         if ((r & 0x8) != 0) parts.Add("HW slowdown");
         if ((r & 0x80) != 0) parts.Add("Power brake");
-        if (parts.Count == 0) return (r & 0x1) != 0 ? "Ociosa" : "Nenhum";
+        if (parts.Count == 0) return (r & 0x1) != 0 ? L.T("Ociosa") : L.T("Nenhum");
         return string.Join(" + ", parts);
     }
 
@@ -66,7 +67,7 @@ public static class GpuInfoCollector
             catch (Exception ex)
             {
                 var g = new GpuInfo { Name = vc["Name"]?.ToString() ?? "GPU" };
-                g.Sections.Add(new InfoNode { Header = "ERRO" }.Also(n => n.Add("Falha ao ler", ex.Message)));
+                g.Sections.Add(new InfoNode { Header = L.T("ERRO") }.Also(n => n.Add(L.T("Falha ao ler"), ex.Message)));
                 result.Add(g);
             }
         }
@@ -103,22 +104,22 @@ public static class GpuInfoCollector
         var gpu = new GpuInfo { Name = name, Vendor = vendor, NvmlHandle = h };
 
         // ---------- Identificação ----------
-        var id = Section(gpu, "IDENTIFICAÇÃO");
-        id.Add("Nome", name);
+        var id = Section(gpu, L.T("IDENTIFICAÇÃO"));
+        id.Add(L.T("Nome"), name);
         id.Add("Chip", spec?.Chip ?? "—");
-        id.Add("Arquitetura", spec?.Arch ?? "—");
-        id.Add("Revisão", rev.Length > 0 ? rev : "—");
-        id.Add("Fabricante da placa", subVen.Length > 0 ? GpuSpecDb.SubvendorName(subVen) : "—");
+        id.Add(L.T("Arquitetura"), spec?.Arch ?? "—");
+        id.Add(L.T("Revisão"), rev.Length > 0 ? rev : "—");
+        id.Add(L.T("Fabricante da placa"), subVen.Length > 0 ? GpuSpecDb.SubvendorName(subVen) : "—");
         id.Add("Device ID", $"{ven} {dev} · {subVen} {subDev}".Trim(' ', '·'));
-        id.Add("Processo", spec?.Process ?? "—");
-        id.Add("Área do die", spec != null ? $"{spec.DieMm2} mm²" : "—");
-        id.Add("Transistores", spec != null ? $"{spec.TransistorsBi:0.#} bilhões" : "—");
-        id.Add("Lançamento", spec?.Release ?? "—");
+        id.Add(L.T("Processo"), spec?.Process ?? "—");
+        id.Add(L.T("Área do die"), spec != null ? $"{spec.DieMm2} mm²" : "—");
+        id.Add(L.T("Transistores"), spec != null ? L.F("{0:0.#} bilhões", spec.TransistorsBi) : "—");
+        id.Add(L.T("Lançamento"), spec?.Release ?? "—");
 
         // ---------- Unidades e desempenho teórico ----------
         uint? cores = h != IntPtr.Zero ? Nvml.Cores(h) : null;
         int shaders = (int)(cores ?? (uint)(spec?.Shaders ?? 0));
-        var units = Section(gpu, "UNIDADES DE PROCESSAMENTO");
+        var units = Section(gpu, L.T("UNIDADES DE PROCESSAMENTO"));
         if (shaders > 0)
         {
             bool nv = ven == "10DE";
@@ -138,100 +139,100 @@ public static class GpuInfoCollector
             units.Add("ROPs / TMUs", $"{spec.Rops} / {spec.Tmus}");
             units.Add("Pixel fillrate", $"{spec.Rops * spec.BoostMHz / 1000.0:0.0} GPixel/s");
             units.Add("Texture fillrate", $"{spec.Tmus * spec.BoostMHz / 1000.0:0.0} GTexel/s");
-            units.Add("FP32 (teórico)", $"{(shaders > 0 ? shaders : spec.Shaders) * 2.0 * spec.BoostMHz / 1e6:0.00} TFLOPS");
+            units.Add(L.T("FP32 (teórico)"), $"{(shaders > 0 ? shaders : spec.Shaders) * 2.0 * spec.BoostMHz / 1e6:0.00} TFLOPS");
         }
-        if (units.Children.Count == 0) units.Add("Sem dados", "GPU fora do banco de especificações");
+        if (units.Children.Count == 0) units.Add(L.T("Sem dados"), L.T("GPU fora do banco de especificações"));
 
         // ---------- Memória ----------
-        var mem = Section(gpu, "MEMÓRIA");
+        var mem = Section(gpu, L.T("MEMÓRIA"));
         ulong vram = 0;
         if (h != IntPtr.Zero && Nvml.MemoryInfo(h) is Nvml.Memory nm) vram = nm.Total;
         if (vram == 0 && dx != null) vram = dx.DedicatedVideo;
         if (vram == 0 && reg.TryGetValue("HardwareInformation.qwMemorySize", out var q)) vram = Convert.ToUInt64(q);
         gpu.VramBytes = vram;
         bool igpu = spec?.MemType.StartsWith("Memória do sistema") == true;
-        if (igpu || vram < 1UL << 30) mem.Add(igpu ? "Reservada (dedicada)" : "Tamanho", Bytes(vram));
+        if (igpu || vram < 1UL << 30) mem.Add(igpu ? L.T("Reservada (dedicada)") : L.T("Tamanho"), Bytes(vram));
         else
         {
             // Driver reserva parte da VRAM: 12227 MiB reportados = placa de 12 GB (como mostra o GPU-Z).
             double gib = vram / (double)(1UL << 30);
-            mem.Add("Tamanho", $"{Math.Ceiling(gib - 0.15):0} GB ({vram >> 20:N0} MB utilizáveis)");
+            mem.Add(L.T("Tamanho"), L.F("{0:0} GB ({1:N0} MB utilizáveis)", Math.Ceiling(gib - 0.15), vram >> 20));
         }
-        if (dx != null && dx.SharedSystem > 0) mem.Add("Compartilhada do sistema", Bytes(dx.SharedSystem));
-        mem.Add("Tipo", spec?.MemType ?? "—");
+        if (dx != null && dx.SharedSystem > 0) mem.Add(L.T("Compartilhada do sistema"), Bytes(dx.SharedSystem));
+        mem.Add(L.T("Tipo"), spec != null ? L.T(spec.MemType) : "—"); // MemType fica em português no banco (comparado acima)
 
         uint? bus = h != IntPtr.Zero ? Nvml.BusWidth(h) : null;
         uint? memClock = h != IntPtr.Zero ? Nvml.MaxClock(h, Nvml.ClockMem) : null;
-        if (bus is uint b) mem.Add("Barramento", $"{b} bits");
+        if (bus is uint b) mem.Add(L.T("Barramento"), $"{b} bits");
         if (memClock is uint mc)
         {
             // A NVML reporta metade da taxa efetiva (GDDR6/6X/7): 14001 MHz → 28 Gbps.
             double gbps = mc * 2 / 1000.0;
-            mem.Add("Clock da memória", $"{mc} MHz ({gbps:0.0} Gbps efetivos)");
-            if (bus is uint bw) mem.Add("Largura de banda", $"{gbps * bw / 8:0.0} GB/s");
+            mem.Add(L.T("Clock da memória"), L.F("{0} MHz ({1:0.0} Gbps efetivos)", mc, gbps));
+            if (bus is uint bw) mem.Add(L.T("Largura de banda"), $"{gbps * bw / 8:0.0} GB/s");
         }
         if (h != IntPtr.Zero && Nvml.Bar1(h) is Nvml.Memory bar)
-            mem.Add("Resizable BAR", bar.Total > 256UL * 1024 * 1024 ? $"Ativado (BAR1 {Bytes(bar.Total)})" : "Desativado");
+            mem.Add("Resizable BAR", bar.Total > 256UL * 1024 * 1024 ? L.F("Ativado (BAR1 {0})", Bytes(bar.Total)) : L.T("Desativado"));
 
         // ---------- Clocks ----------
         var clk = Section(gpu, "CLOCKS");
         if (spec != null)
         {
-            clk.Add("Base (referência)", $"{spec.BaseMHz} MHz");
-            clk.Add("Boost (referência)", $"{spec.BoostMHz} MHz");
+            clk.Add(L.T("Base (referência)"), $"{spec.BaseMHz} MHz");
+            clk.Add(L.T("Boost (referência)"), $"{spec.BoostMHz} MHz");
         }
         if (h != IntPtr.Zero)
         {
-            if (Nvml.MaxClock(h, Nvml.ClockGraphics) is uint g) clk.Add("Máximo (curva V/F)", $"{g} MHz");
-            if (Nvml.MaxClock(h, Nvml.ClockVideo) is uint v) clk.Add("Video engine máx.", $"{v} MHz");
+            if (Nvml.MaxClock(h, Nvml.ClockGraphics) is uint g) clk.Add(L.T("Máximo (curva V/F)"), $"{g} MHz");
+            if (Nvml.MaxClock(h, Nvml.ClockVideo) is uint v) clk.Add(L.T("Video engine máx."), $"{v} MHz");
         }
-        if (clk.Children.Count == 0) clk.Add("Sem dados", "—");
+        if (clk.Children.Count == 0) clk.Add(L.T("Sem dados"), "—");
 
         // ---------- Barramento ----------
-        var pcie = Section(gpu, "BARRAMENTO");
+        var pcie = Section(gpu, L.T("BARRAMENTO"));
         uint? maxGen = h != IntPtr.Zero ? Nvml.MaxPcieGen(h) : null;
         uint? maxW = h != IntPtr.Zero ? Nvml.MaxPcieWidth(h) : null;
         maxGen ??= AsUInt(pnpProps.GetValueOrDefault("DEVPKEY_PciDevice_MaxLinkSpeed"));
         maxW ??= AsUInt(pnpProps.GetValueOrDefault("DEVPKEY_PciDevice_MaxLinkWidth"));
         uint? curGen = h != IntPtr.Zero ? Nvml.CurPcieGen(h) : AsUInt(pnpProps.GetValueOrDefault("DEVPKEY_PciDevice_CurrentLinkSpeed"));
         uint? curW = h != IntPtr.Zero ? Nvml.CurPcieWidth(h) : AsUInt(pnpProps.GetValueOrDefault("DEVPKEY_PciDevice_CurrentLinkWidth"));
-        if (maxGen is uint mg && maxW is uint mw) pcie.Add("Interface", $"{GpuInfo.PcieName(mg)} x{mw}");
+        if (maxGen is uint mg && maxW is uint mw) pcie.Add(L.T("Interface"), $"{GpuInfo.PcieName(mg)} x{mw}");
         if (curGen is uint cg && curW is uint cw)
-            pcie.Add("Em uso agora", $"{GpuInfo.PcieName(cg)} x{cw}" + (maxGen > curGen ? " (economia de energia em repouso)" : ""));
-        if (pnpProps.GetValueOrDefault("DEVPKEY_Device_LocationInfo") is string loc) pcie.Add("Localização", loc);
+            pcie.Add(L.T("Em uso agora"), $"{GpuInfo.PcieName(cg)} x{cw}" + (maxGen > curGen ? " " + L.T("(economia de energia em repouso)") : ""));
+        if (pnpProps.GetValueOrDefault("DEVPKEY_Device_LocationInfo") is string loc) pcie.Add(L.T("Localização"), loc);
 
         // ---------- Energia (NVIDIA) ----------
         if (h != IntPtr.Zero || spec?.TdpW > 0)
         {
-            var pwr = Section(gpu, "ENERGIA");
-            if (spec?.TdpW > 0) pwr.Add("TDP (referência)", $"{spec.TdpW} W");
+            var pwr = Section(gpu, L.T("ENERGIA"));
+            if (spec?.TdpW > 0) pwr.Add(L.T("TDP (referência)"), $"{spec.TdpW} W");
             if (h != IntPtr.Zero)
             {
-                if (Nvml.PowerLimitMw(h) is uint lim) pwr.Add("Limite atual", $"{lim / 1000.0:0} W");
-                if (Nvml.PowerDefaultMw(h) is uint def) pwr.Add("Limite padrão da placa", $"{def / 1000.0:0} W");
-                if (Nvml.PowerConstraintsMw(h) is { } pc) pwr.Add("Faixa ajustável", $"{pc.Min / 1000.0:0} – {pc.Max / 1000.0:0} W");
+                if (Nvml.PowerLimitMw(h) is uint lim) pwr.Add(L.T("Limite atual"), $"{lim / 1000.0:0} W");
+                if (Nvml.PowerDefaultMw(h) is uint def) pwr.Add(L.T("Limite padrão da placa"), $"{def / 1000.0:0} W");
+                if (Nvml.PowerConstraintsMw(h) is { } pc) pwr.Add(L.T("Faixa ajustável"), $"{pc.Min / 1000.0:0} – {pc.Max / 1000.0:0} W");
             }
         }
 
         // ---------- Driver e BIOS ----------
-        var drv = Section(gpu, "DRIVER E BIOS");
+        var drv = Section(gpu, L.T("DRIVER E BIOS"));
         string? vbios = h != IntPtr.Zero ? Nvml.Vbios(h) : null;
         vbios ??= RegString(reg, "HardwareInformation.BiosString");
         drv.Add("BIOS (VBIOS)", vbios ?? "—");
         string wmiVer = vc["DriverVersion"]?.ToString() ?? "—";
         string? nvVer = h != IntPtr.Zero ? Nvml.DriverVersion() : null;
-        drv.Add("Versão do driver", nvVer != null ? $"{nvVer} ({wmiVer})" : wmiVer);
+        drv.Add(L.T("Versão do driver"), nvVer != null ? $"{nvVer} ({wmiVer})" : wmiVer);
         if (vc["DriverDate"] is string dd && dd.Length >= 8)
-            drv.Add("Data do driver", ManagementDateTimeConverter.ToDateTime(dd).ToString("dd/MM/yyyy"));
-        drv.Add("Assinatura digital", DriverSigner(pnp));
+            drv.Add(L.T("Data do driver"), ManagementDateTimeConverter.ToDateTime(dd).ToString("dd/MM/yyyy"));
+        drv.Add(L.T("Assinatura digital"), DriverSigner(pnp));
         if (h != IntPtr.Zero)
         {
-            if (Nvml.CudaVersion() is string cuda) drv.Add("Versão CUDA", cuda);
+            if (Nvml.CudaVersion() is string cuda) drv.Add(L.T("Versão CUDA"), cuda);
             if (Nvml.ComputeCapability(h) is string cc) drv.Add("Compute capability", cc);
         }
 
         // ---------- Tecnologias ----------
-        var tech = Section(gpu, "TECNOLOGIAS");
+        var tech = Section(gpu, L.T("TECNOLOGIAS"));
         string? fl = dx?.FeatureLevel;
         tech.Add("DirectX", fl switch
         {
@@ -246,7 +247,7 @@ public static class GpuInfoCollector
         if (fl != null) { apis.Add("DirectCompute"); apis.Add("DirectML"); }
         if (ven == "10DE") apis.Add("PhysX");
         tech.Add("APIs", apis.Count > 0 ? string.Join(" · ", apis) : "—");
-        if (spec != null && GpuSpecDb.ArchFeatures.TryGetValue(spec.Arch, out var feats)) tech.Add("Recursos da arquitetura", feats);
+        if (spec != null && GpuSpecDb.ArchFeatures.TryGetValue(spec.Arch, out var feats)) tech.Add(L.T("Recursos da arquitetura"), L.T(feats));
 
         string memLabel = spec?.MemType.StartsWith("GDDR") == true ? spec.MemType : "";
         gpu.Subtitle = string.Join("  ·  ", new[]
@@ -327,9 +328,9 @@ public static class GpuInfoCollector
             {
                 bool signed = d["IsSigned"] is bool b && b;
                 string signer = d["Signer"]?.ToString() ?? "";
-                if (!signed) return "Não assinado";
+                if (!signed) return L.T("Não assinado");
                 return signer.Contains("Windows Hardware Compatibility", StringComparison.OrdinalIgnoreCase)
-                    ? "WHQL (Microsoft)" : $"Assinado · {signer}";
+                    ? "WHQL (Microsoft)" : L.F("Assinado · {0}", signer);
             }
         }
         catch { }

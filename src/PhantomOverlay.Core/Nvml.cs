@@ -80,10 +80,10 @@ internal static class Nvml
     public static string? Explain(int code) => code switch
     {
         0 => null,
-        3 => "o driver não permite este ajuste nesta placa",
-        4 => "sem permissão (abra o PhantomOverlay como administrador)",
-        2 => "valor fora da faixa aceita",
-        _ => $"erro NVML {code}"
+        3 => L.T("o driver não permite este ajuste nesta placa"),
+        4 => L.T("sem permissão (abra o PhantomOverlay como administrador)"),
+        2 => L.T("valor fora da faixa aceita"),
+        _ => L.F("erro NVML {0}", code)
     };
 
     public static int SetPowerLimitMw(IntPtr h, uint mw) => Raw(() => nvmlDeviceSetPowerManagementLimit(h, mw));

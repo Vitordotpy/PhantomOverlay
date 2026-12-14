@@ -7,7 +7,7 @@ public sealed class GameRow : INotifyPropertyChanged
 {
     public GameInfo Game { get; }
     public string Name => Game.Name;
-    public string Genre => Game.Genre;
+    public string Genre => L.T(Game.Genre); // o catálogo fica em português; traduz ao mostrar
 
     public GameRow(GameInfo game) => Game = game;
 
@@ -24,11 +24,11 @@ public sealed class GameRow : INotifyPropertyChanged
     public string Rating => _fps switch
     {
         <= 0 => "",
-        >= 144 => "EXCELENTE",
-        >= 90 => "ÓTIMO",
-        >= 60 => "JOGÁVEL",
-        >= 30 => "FRACO",
-        _ => "INJOGÁVEL"
+        >= 144 => L.T("EXCELENTE"),
+        >= 90 => L.T("ÓTIMO"),
+        >= 60 => L.T("JOGÁVEL"),
+        >= 30 => L.T("FRACO"),
+        _ => L.T("INJOGÁVEL")
     };
 
     /// <summary>Preenchimento da barra (escala até 240 FPS).</summary>

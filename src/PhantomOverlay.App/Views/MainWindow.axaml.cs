@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        UiTranslator.Apply(this);
         Hub.MainWindow = this;
         Hub.Navigate = ShowPage;
         SideVersion.Text = "v" + (Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "?");
@@ -65,7 +66,7 @@ public partial class MainWindow : Window
             ToggleButton? toggle = null;
             if (group.Title != null)
             {
-                toggle = new ToggleButton { Content = group.Title };
+                toggle = new ToggleButton { Content = L.T(group.Title) };
                 toggle.Classes.Add("navgroup");
                 var holder = new StackPanel { Margin = new Thickness(10, 0, 0, 4), IsVisible = false };
                 string groupTitle = group.Title;
@@ -93,7 +94,7 @@ public partial class MainWindow : Window
                         Children =
                         {
                             new MaterialIcon { Kind = item.Icon, Width = 16, Height = 16, Margin = new Thickness(0, 0, 12, 0) },
-                            new TextBlock { Text = item.Label, VerticalAlignment = VerticalAlignment.Center },
+                            new TextBlock { Text = L.T(item.Label), VerticalAlignment = VerticalAlignment.Center },
                         }
                     }
                 };
@@ -113,10 +114,10 @@ public partial class MainWindow : Window
         {
             PageBase page;
             var type = typeof(PageBase).Assembly.GetType($"PhantomOverlay.Views.Pages.{item.Page}Page");
-            try { page = type != null ? (PageBase)Activator.CreateInstance(type)! : new PlaceholderPage(item.Label); }
+            try { page = type != null ? (PageBase)Activator.CreateInstance(type)! : new PlaceholderPage(L.T(item.Label)); }
             catch (Exception ex)
             {
-                page = new PlaceholderPage(item.Label);
+                page = new PlaceholderPage(L.T(item.Label));
                 System.Diagnostics.Trace.WriteLine($"Falha ao criar a tela {item.Page}: {ex}");
             }
             page.IsVisible = false;
@@ -136,7 +137,7 @@ public partial class MainWindow : Window
         Hub.Settings.LastPage = name;
 
         var item = Nav.AllItems.First(i => i.Page == name);
-        string title = item.Label;
+        string title = L.T(item.Label);
         if (_groupOf.TryGetValue(name, out var group))
         {
             group.IsChecked = true;
@@ -154,11 +155,11 @@ public partial class MainWindow : Window
     {
         var m = Hub.Monitor;
         float? t = m.CpuTemperature, l = m.CpuLoad;
-        SideTemp.Text = t is float ft ? $"{ft:0.#} °C" : "—";
+        SideTemp.Text = t is float ft ? Units.FormatTemp(ft, "0.#") : "—";
         SideLoad.Text = l is float fl ? $"{fl:0} %" : "—";
-        SideGpuTemp.Text = Hub.MainGpuTemp() is float gt ? $"{gt:0.#} °C" : "—";
+        SideGpuTemp.Text = Hub.MainGpuTemp() is float gt ? Units.FormatTemp(gt, "0.#") : "—";
         SideGpuLoad.Text = Hub.MainGpuLoad() is float gl ? $"{gl:0} %" : "—";
-        SideStress.Text = Hub.TestStatus;
+        SideStress.Text = L.T(Hub.TestStatus);
         UpdateCpuSensorWarning();
     }
 
@@ -169,9 +170,9 @@ public partial class MainWindow : Window
         CpuSensorWarn.IsVisible = p != SensorMonitor.CpuSensorProblem.None;
         CpuSensorWarnText.Text = p switch
         {
-            SensorMonitor.CpuSensorProblem.NotElevated => "Sem permissão de administrador.",
-            SensorMonitor.CpuSensorProblem.PawnIOMissing => "Falta o driver PawnIO.",
-            SensorMonitor.CpuSensorProblem.ReadFailed => "O driver não respondeu.",
+            SensorMonitor.CpuSensorProblem.NotElevated => L.T("Sem permissão de administrador."),
+            SensorMonitor.CpuSensorProblem.PawnIOMissing => L.T("Falta o driver PawnIO."),
+            SensorMonitor.CpuSensorProblem.ReadFailed => L.T("O driver não respondeu."),
             _ => ""
         };
     }
@@ -186,16 +187,16 @@ public partial class MainWindow : Window
         string winget = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe");
         if (!File.Exists(winget))
         {
-            await Dialogs.Warn(why + "\n\nO instalador de pacotes do Windows (winget) não foi encontrado neste PC. " +
-                               "Atualize o \"Instalador de Aplicativo\" pela Microsoft Store e use o botão de novo, " +
-                               "ou instale o PawnIO (autor: namazso) manualmente.");
+            await Dialogs.Warn(why + "\n\n" + L.T(
+                "O instalador de pacotes do Windows (winget) não foi encontrado neste PC. Atualize o \"Instalador de Aplicativo\" pela Microsoft Store e use o botão de novo, ou instale o PawnIO (autor: namazso) manualmente."));
             return;
         }
-        if (!await Dialogs.Confirm(why + "\n\nInstalar o PawnIO agora? Vai abrir uma janela com o instalador do Windows (winget). " +
-                                   "Quando terminar, feche o PhantomOverlay e abra de novo.")) return;
+        if (!await Dialogs.Confirm(why + "\n\n" + L.T(
+                "Instalar o PawnIO agora? Vai abrir uma janela com o instalador do Windows (winget). Quando terminar, feche o PhantomOverlay e abra de novo."))) return;
+        // O texto traduzido do echo não pode ter & | < > ^ %.
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
             "/k winget install --id namazso.PawnIO -e --accept-package-agreements --accept-source-agreements" +
-            " && echo. && echo Pronto! Feche esta janela e reabra o PhantomOverlay.") { UseShellExecute = true });
+            " && echo. && echo " + L.T("Pronto! Feche esta janela e reabra o PhantomOverlay.")) { UseShellExecute = true });
     }
 
     // ---------------- Janela ----------------
@@ -226,7 +227,7 @@ public partial class MainWindow : Window
     private void UpdateThemeButton()
     {
         ThemeIcon.Kind = ThemeService.IsLight ? MaterialIconKind.WeatherNight : MaterialIconKind.WeatherSunny;
-        ToolTip.SetTip(BtnTheme, ThemeService.IsLight ? "Modo escuro" : "Modo claro");
+        ToolTip.SetTip(BtnTheme, ThemeService.IsLight ? L.T("Modo escuro") : L.T("Modo claro"));
         TitleLogo.Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(
             new Uri(ThemeService.IsLight ? "avares://PhantomOverlay/Assets/logo-dark.png" : "avares://PhantomOverlay/Assets/logo.png")));
     }

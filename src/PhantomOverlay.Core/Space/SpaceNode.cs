@@ -30,6 +30,7 @@ public enum SpaceGroup : byte
 /// </summary>
 public sealed class SpaceNode
 {
+    /// <summary>Nome do agregado de arquivos pequenos (traduzido com L.T ao criar o nó).</summary>
     public const string SmallFilesName = "<arquivos menores>";
     private static readonly SpaceNode[] Empty = Array.Empty<SpaceNode>();
 

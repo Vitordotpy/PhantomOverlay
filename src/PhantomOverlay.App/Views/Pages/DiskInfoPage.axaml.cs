@@ -20,7 +20,7 @@ namespace PhantomOverlay.Views.Pages;
 /// </summary>
 public partial class DiskInfoPage : PageBase
 {
-    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+    private static CultureInfo Pt => DiskInfoReader.Culture;
 
     private DiskInfoSnapshot? _snap;
     private string? _selectedKey;
@@ -54,7 +54,7 @@ public partial class DiskInfoPage : PageBase
         if (_loading) return;
         _loading = true;
         BtnRefresh.IsEnabled = false;
-        if (!silent || _snap == null) SubText.Text = "Lendo os discos…";
+        if (!silent || _snap == null) SubText.Text = L.T("Lendo os discos…");
         try
         {
             var sensors = Hub.SensorsReady ? Hub.Monitor.Rows.ToList() : null;
@@ -65,7 +65,7 @@ public partial class DiskInfoPage : PageBase
         }
         catch (Exception ex)
         {
-            SubText.Text = "Não foi possível ler os discos: " + ex.Message;
+            SubText.Text = L.F("Não foi possível ler os discos: {0}", ex.Message);
         }
         finally
         {
@@ -95,8 +95,9 @@ public partial class DiskInfoPage : PageBase
         var s = _snap;
         int n = s.Drives.Count;
         SubText.Text = n == 0
-            ? "Nenhum disco físico encontrado."
-            : $"{n} {(n == 1 ? "disco" : "discos")} · lido às {s.At:HH:mm:ss}" + (s.Elevated ? " · acesso direto (administrador)" : " · sem administrador");
+            ? L.T("Nenhum disco físico encontrado.")
+            : L.F(n == 1 ? "{0} disco · lido às {1:HH:mm:ss}" : "{0} discos · lido às {1:HH:mm:ss}", n, s.At)
+              + (s.Elevated ? L.T(" · acesso direto (administrador)") : L.T(" · sem administrador"));
 
         NoteBox.IsVisible = !string.IsNullOrEmpty(s.Note);
         NoteText.Text = s.Note ?? "";
@@ -157,7 +158,7 @@ public partial class DiskInfoPage : PageBase
         DockPanel.SetDock(temp, Dock.Right);
         top.Children.Add(temp);
 
-        string where = d.Mounts.Count > 0 ? string.Join(" ", d.Mounts.Take(3)) + (d.Mounts.Count > 3 ? " …" : "") : $"Disco {d.Index}";
+        string where = d.Mounts.Count > 0 ? string.Join(" ", d.Mounts.Take(3)) + (d.Mounts.Count > 3 ? " …" : "") : L.F("Disco {0}", d.Index);
         var sub = new TextBlock { Text = $"{where} · {ShortModel(d.Model)}", TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 230, Margin = new Thickness(0, 4, 0, 0) };
         sub.Classes.Add("pillsub");
         return new StackPanel { Children = { top, sub } };
@@ -175,7 +176,7 @@ public partial class DiskInfoPage : PageBase
         HealthRing.Fraction = (d.HealthPercent ?? 0) / 100.0;
         HealthRing.Opacity = d.HealthPercent != null ? 1 : 0.35;
         HealthPct.Text = d.HealthPercent is int hp ? $"{hp}%" : "—";
-        HealthPctLabel.Text = d.HealthPercent != null ? "vida útil" : (d.IsSsd == false ? "HDD: sem %" : "sem dado");
+        HealthPctLabel.Text = d.HealthPercent != null ? L.T("vida útil") : (d.IsSsd == false ? L.T("HDD: sem %") : L.T("sem dado"));
         HealthWord.Text = HealthText.Of(d.Status).ToUpper(Pt);
         SetBadge(HealthBadge, d.Status);
         HealthReasons.Text = string.Join(" ", d.Reasons);
@@ -183,20 +184,24 @@ public partial class DiskInfoPage : PageBase
         // ----- Temperatura -----
         TempValue.Text = DiskInfoReader.Temp(d.Temperature);
         var limits = new List<string>();
-        if (d.TempWarning is double w) limits.Add($"aviso do fabricante {w:0} °C");
-        if (d.TempCritical is double c) limits.Add($"crítico {c:0} °C");
-        TempLimits.Text = limits.Count > 0 ? string.Join(" · ", limits) : "O disco não informa limites.";
+        if (d.TempWarning is double w) limits.Add(L.F("aviso do fabricante {0}", Units.FormatTemp(w)));
+        if (d.TempCritical is double c) limits.Add(L.F("crítico {0}", Units.FormatTemp(c)));
+        TempLimits.Text = limits.Count > 0 ? string.Join(" · ", limits) : L.T("O disco não informa limites.");
         _suppressAlertEvents = true;
+        // Limite de alerta é guardado em °C; o campo mostra na unidade escolhida.
+        TempAlertValue.Minimum = (decimal)Math.Round(Units.Temp(30));
+        TempAlertValue.Maximum = (decimal)Math.Round(Units.Temp(100));
+        TempAlertUnit.Text = Units.TempUnit;
         var (on, limit) = AlertFor(d);
         ChkTempAlert.IsChecked = on;
-        TempAlertValue.Value = limit;
+        TempAlertValue.Value = Math.Clamp((decimal)Math.Round(Units.Temp((double)limit)), TempAlertValue.Minimum, TempAlertValue.Maximum);
         TempAlertValue.IsEnabled = on;
         _suppressAlertEvents = false;
         TempHotIcon.IsVisible = on && d.Temperature is double t && t >= (double)limit;
 
         // ----- Identificação -----
         DriveTitle.Text = d.Model;
-        DriveMeta.Text = string.Join(" · ", new[] { d.Device, d.Standard ?? "", string.Join(", ", d.Sources.Distinct()) }.Where(x => x.Length > 0));
+        DriveMeta.Text = string.Join(" · ", new[] { d.Device, d.Standard ?? "", DiskInfoReader.SourcesText(d) }.Where(x => x.Length > 0));
         DriveCapacity.Text = DiskInfoReader.Capacity(d.CapacityBytes);
         BuildInfoGrid(d);
         BuildFeatures(d);
@@ -204,20 +209,22 @@ public partial class DiskInfoPage : PageBase
         DriveNotes.IsVisible = d.Notes.Count > 0;
 
         // ----- Atributos -----
-        AttrTitle.Text = d.IsNvme ? "LOG DE SAÚDE NVMe" : "ATRIBUTOS S.M.A.R.T.";
-        AttrSource.Text = d.SmartRead ? $"{d.Attributes.Count} itens" : "";
+        AttrTitle.Text = d.IsNvme ? L.T("LOG DE SAÚDE NVMe") : L.T("ATRIBUTOS S.M.A.R.T.");
+        AttrSource.Text = d.SmartRead ? L.F("{0} itens", d.Attributes.Count) : "";
         // NVMe não tem atual/pior/limite
         foreach (int i in new[] { 3, 4, 5 }) AttrGrid.Columns[i].IsVisible = !d.IsNvme;
         // "Leitura" (valor interpretado): sempre no NVMe; no ATA só quando o smartctl interpretou cada bruto
         AttrGrid.Columns[8].IsVisible = d.IsNvme || d.Sources.Contains("smartctl");
+        // "LEITURA" aqui é o valor interpretado (no Disk Mark é a leitura do disco): chave própria nos outros idiomas.
+        if (L.Active) AttrGrid.Columns[8].Header = L.T("LEITURA (valor interpretado)");
         AttrGrid.ItemsSource = d.Attributes.ToList();
         AttrGrid.IsVisible = d.Attributes.Count > 0;
         AttrEmpty.IsVisible = d.Attributes.Count == 0;
         AttrEmpty.Text = OperatingSystem.IsWindows()
-            ? "A tabela de atributos não pôde ser lida neste disco. " + (_snap!.Elevated
-                ? "O controlador (ou a ponte USB) não repassa comandos S.M.A.R.T."
-                : "Abra o PhantomOverlay como administrador para tentar o acesso direto.")
-            : "A tabela de atributos vem do smartctl. " + (_snap!.Note ?? "");
+            ? L.T("A tabela de atributos não pôde ser lida neste disco.") + " " + (_snap!.Elevated
+                ? L.T("O controlador (ou a ponte USB) não repassa comandos S.M.A.R.T.")
+                : L.T("Abra o PhantomOverlay como administrador para tentar o acesso direto."))
+            : L.T("A tabela de atributos vem do smartctl.") + " " + (_snap!.Note ?? "");
     }
 
     private static void SetBadge(Border b, HealthStatus s)
@@ -230,13 +237,13 @@ public partial class DiskInfoPage : PageBase
     private void BuildInfoGrid(DriveReport d)
     {
         var rows = new List<(string Key, Control Value)>();
-        void Add(string k, string? v) { if (!string.IsNullOrEmpty(v)) rows.Add((k, Val(v))); }
+        void Add(string k, string? v) { if (!string.IsNullOrEmpty(v)) rows.Add((DiskInfoReader.Label(k), Val(v))); }
 
         Add("Firmware", d.Firmware.Length > 0 ? d.Firmware : "—");
-        rows.Add(("Número de série", SerialControl(d)));
-        Add("Interface", string.Join(" · ", new[] { d.Interface, d.Protocol != d.Interface ? d.Protocol : "" }.Where(x => x.Length > 0)));
+        rows.Add((L.T("Número de série"), SerialControl(d)));
+        Add("Interface", DiskInfoReader.InterfaceText(d));
         string transfer = DiskInfoReader.Transfer(d);
-        if (transfer == "—" && !_snap!.Elevated && OperatingSystem.IsWindows() && !d.IsNvme) transfer = "requer administrador";
+        if (transfer == "—" && !_snap!.Elevated && OperatingSystem.IsWindows() && !d.IsNvme) transfer = L.T("requer administrador");
         Add("Modo de transferência", transfer);
         Add("Unidades", d.Mounts.Count > 0 ? string.Join("  ", d.Mounts) : "—");
         Add("Rotação", DiskInfoReader.Rotation(d));
@@ -288,7 +295,7 @@ public partial class DiskInfoPage : PageBase
             FontFamily = (FontFamily)Application.Current!.FindResource("Mono")!,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var btn = new Button { Content = _showSerial ? "ocultar" : "mostrar", FontSize = 12, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var btn = new Button { Content = _showSerial ? L.T("ocultar") : L.T("mostrar"), FontSize = 12, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         btn.Classes.Add("link");
         btn.Click += (_, _) => { _showSerial = !_showSerial; ShowDrive(); };
         return new StackPanel { Orientation = Orientation.Horizontal, Children = { text, btn } };
@@ -299,18 +306,18 @@ public partial class DiskInfoPage : PageBase
         FeatureChips.Children.Clear();
         if (d.Features.Count == 0)
         {
-            FeatureChips.Children.Add(new TextBlock { Text = "Não informado.", Classes = { "muted" }, FontSize = 12 });
+            FeatureChips.Children.Add(new TextBlock { Text = L.T("Não informado."), Classes = { "muted" }, FontSize = 12 });
             return;
         }
         foreach (var f in d.Features)
         {
-            var chip = new Border { Child = new TextBlock { Text = f.Name } };
+            var chip = new Border { Child = new TextBlock { Text = L.T(f.Name) } };
             chip.Classes.Add("feat");
             string state;
-            if (f.Supported == false) { chip.Classes.Add("off"); state = "não suportado"; }
-            else if (f.Supported == null) { chip.Classes.Add("disabled"); state = "não informado"; }
-            else if (f.Enabled == false) { chip.Classes.Add("disabled"); state = "suportado, desligado"; }
-            else state = f.Enabled == true ? "suportado e ligado" : "suportado";
+            if (f.Supported == false) { chip.Classes.Add("off"); state = L.T("não suportado"); }
+            else if (f.Supported == null) { chip.Classes.Add("disabled"); state = L.T("não informado"); }
+            else if (f.Enabled == false) { chip.Classes.Add("disabled"); state = L.T("suportado, desligado"); }
+            else state = f.Enabled == true ? L.T("suportado e ligado") : L.T("suportado");
             ToolTip.SetTip(chip, (f.Tip != null ? f.Tip + "\n" : "") + state);
             FeatureChips.Children.Add(chip);
         }
@@ -349,7 +356,7 @@ public partial class DiskInfoPage : PageBase
         if (_suppressAlertEvents || Selected is not { } d) return;
         bool on = ChkTempAlert.IsChecked == true;
         TempAlertValue.IsEnabled = on;
-        SaveAlert(d, on, TempAlertValue.Value ?? (decimal)DefaultLimit(d));
+        SaveAlert(d, on, TempAlertValue.Value is decimal shown ? ShownToCelsius(shown) : (decimal)DefaultLimit(d));
         CheckAlerts();
         ShowDrive();
     }
@@ -357,9 +364,13 @@ public partial class DiskInfoPage : PageBase
     private void TempAlertValue_Changed(object? sender, NumericUpDownValueChangedEventArgs e)
     {
         if (_suppressAlertEvents || Selected is not { } d || e.NewValue is not decimal v) return;
-        SaveAlert(d, ChkTempAlert.IsChecked == true, v);
-        TempHotIcon.IsVisible = ChkTempAlert.IsChecked == true && d.Temperature is double t && t >= (double)v;
+        decimal limit = ShownToCelsius(v);
+        SaveAlert(d, ChkTempAlert.IsChecked == true, limit);
+        TempHotIcon.IsVisible = ChkTempAlert.IsChecked == true && d.Temperature is double t && t >= (double)limit;
     }
+
+    /// <summary>Valor digitado no campo (unidade escolhida) → °C para guardar.</summary>
+    private static decimal ShownToCelsius(decimal shown) => (decimal)Math.Round(Units.ToCelsius((double)shown), 1);
 
     private void CheckAlerts()
     {
@@ -372,7 +383,8 @@ public partial class DiskInfoPage : PageBase
             if (_lastAlert.TryGetValue(d.Key, out var last) && DateTime.Now - last < TimeSpan.FromMinutes(15)) continue;
             _lastAlert[d.Key] = DateTime.Now;
             string where = d.Mounts.Count > 0 ? $" ({string.Join(" ", d.Mounts)})" : "";
-            Hub.Toast("Disco quente", $"{d.Model}{where}: {t:0} °C, acima do limite de {limit:0} °C.\nMelhore a ventilação ou pause tarefas pesadas.", "ThermometerAlert");
+            Hub.Toast(L.T("Disco quente"), L.F("{0}: {1}, acima do limite de {2}.\nMelhore a ventilação ou pause tarefas pesadas.",
+                d.Model + where, Units.FormatTemp(t), Units.FormatTemp((double)limit)), "ThermometerAlert");
         }
     }
 
@@ -386,15 +398,15 @@ public partial class DiskInfoPage : PageBase
         try
         {
             var cb = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (cb == null) throw new InvalidOperationException("área de transferência indisponível");
+            if (cb == null) throw new InvalidOperationException(L.T("área de transferência indisponível"));
             await cb.SetTextAsync(text);
-            BtnCopyText.Text = "COPIADO";
+            BtnCopyText.Text = L.T("COPIADO");
             await Task.Delay(1500);
         }
         catch (Exception ex)
         {
-            await Dialogs.Warn("Não foi possível copiar o relatório: " + ex.Message);
+            await Dialogs.Warn(L.F("Não foi possível copiar o relatório: {0}", ex.Message));
         }
-        finally { BtnCopyText.Text = "COPIAR RELATÓRIO"; }
+        finally { BtnCopyText.Text = L.T("COPIAR RELATÓRIO"); }
     }
 }

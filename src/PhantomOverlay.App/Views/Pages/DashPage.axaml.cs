@@ -17,7 +17,7 @@ public partial class DashPage : PageBase
     public sealed record DashComponent(MaterialIconKind Icon, string Name, string Model, string Temp, string Load, string Clock, string Power, string Target);
     public sealed record DashEventRow(MaterialIconKind Icon, string Title, string Detail, string Value, DateTime At)
     {
-        public string When => At.Date == DateTime.Today ? $"hoje {At:HH:mm}" : $"{At:dd/MM HH:mm}";
+        public string When => At.Date == DateTime.Today ? L.F("hoje {0:HH:mm}", At) : $"{At:dd/MM HH:mm}";
     }
     public sealed record DashRingItem(IBrush Swatch, string Label, string Value);
     public sealed record DashCheck(string Title, string Detail, bool Ok);
@@ -119,21 +119,22 @@ public partial class DashPage : PageBase
     {
         foreach (var r in Hub.Settings.BenchRuns)
         {
-            if (r.Multi is double m) yield return new DashEventRow(MaterialIconKind.Speedometer, "PHANTOM BENCH", "Render · multi-core", $"{m:N0} pts", r.Date);
-            else if (r.Single is double s) yield return new DashEventRow(MaterialIconKind.Speedometer, "PHANTOM BENCH", "Render · single-core", $"{s:N0} pts", r.Date);
+            if (r.Multi is double m) yield return new DashEventRow(MaterialIconKind.Speedometer, "PHANTOM BENCH", L.T("Render · multi-core"), $"{m:N0} pts", r.Date);
+            else if (r.Single is double s) yield return new DashEventRow(MaterialIconKind.Speedometer, "PHANTOM BENCH", L.T("Render · single-core"), $"{s:N0} pts", r.Date);
         }
         foreach (var r in Hub.Settings.BenchRecords)
         {
             var (icon, title) = r.Test switch
             {
-                "gpu" => (MaterialIconKind.Monitor, "Cena de jogo (GPU)"),
-                "sim" => (MaterialIconKind.GamepadVariantOutline, "Simulação de jogo"),
-                "mem" => (MaterialIconKind.Memory, "Memória e carregamento"),
-                "oc" => (MaterialIconKind.FlashOutline, "Verificação de estabilidade"),
-                "disk" => (MaterialIconKind.Harddisk, "Benchmark de disco"),
+                "gpu" => (MaterialIconKind.Monitor, L.T("Cena de jogo (GPU)")),
+                "sim" => (MaterialIconKind.GamepadVariantOutline, L.T("Simulação de jogo")),
+                "mem" => (MaterialIconKind.Memory, L.T("Memória e carregamento")),
+                "oc" => (MaterialIconKind.FlashOutline, L.T("Verificação de estabilidade")),
+                "disk" => (MaterialIconKind.Harddisk, L.T("Benchmark de disco")),
                 _ => (MaterialIconKind.ChartBar, r.Test)
             };
-            string first = r.Summary.Split('·')[0].Trim();
+            // Resumos salvos podem estar em português (versões antigas): traduz o que for chave conhecida (ex.: "estável").
+            string first = L.T(r.Summary.Split('·')[0].Trim());
             string rest = r.Summary.Contains('·') ? r.Summary[(r.Summary.IndexOf('·') + 1)..].Trim() : "";
             yield return new DashEventRow(icon, title, rest, first, r.Date);
         }
@@ -141,7 +142,8 @@ public partial class DashPage : PageBase
 
     private void ShowEvents()
     {
-        var list = Hub.Events.Select(e => new DashEventRow(Kind(e.Icon), e.Title, e.Detail, e.Value, e.At))
+        // L.T: eventos criados com texto fixo em português aparecem traduzidos (texto sem tradução fica como está).
+        var list = Hub.Events.Select(e => new DashEventRow(Kind(e.Icon), L.T(e.Title), L.T(e.Detail), L.T(e.Value), e.At))
                              .Concat(SavedEvents()).OrderByDescending(e => e.At).Take(4).ToList();
         DashEvents.ItemsSource = list;
         DashEventsEmpty.IsVisible = list.Count == 0;
@@ -180,6 +182,8 @@ public partial class DashPage : PageBase
     }
 
     private static string F(float? v, string fmt, string unit) => v is float x ? x.ToString(fmt) + unit : "—";
+    /// <summary>Temperatura (lida em °C) na unidade escolhida.</summary>
+    private static string Temp(float? c) => c is float x ? Units.FormatTemp(x) : "—";
 
     private void UpdateDashComponents()
     {
@@ -187,27 +191,27 @@ public partial class DashPage : PageBase
         var gpus = Hub.Gpus;
         var rows = new List<DashComponent>
         {
-            new(MaterialIconKind.Cpu64Bit, "Processador", GameCatalog.ShortCpuName(Hub.CpuName),
-                F(m.CpuTemperature, "0", " °C"), F(m.CpuLoad, "0", " %"), F(CpuClockAvg(), "0", " MHz"),
+            new(MaterialIconKind.Cpu64Bit, L.T("Processador"), GameCatalog.ShortCpuName(Hub.CpuName),
+                Temp(m.CpuTemperature), F(m.CpuLoad, "0", " %"), F(CpuClockAvg(), "0", " MHz"),
                 F(m.CpuPower, "0", " W"), "Sensors"),
         };
         if (gpus.Count > 0)
         {
             uint? clk = gpus[0].NvmlHandle != IntPtr.Zero ? Nvml.Clock(gpus[0].NvmlHandle, Nvml.ClockGraphics) : null;
-            rows.Add(new(MaterialIconKind.Monitor, "Placa de vídeo", GameCatalog.ShortGpuName(gpus[0].Name),
-                         F(Hub.MainGpuTemp(), "0", " °C"), F(Hub.MainGpuLoad(), "0", " %"), clk is uint c ? $"{c} MHz" : "—",
+            rows.Add(new(MaterialIconKind.Monitor, L.T("Placa de vídeo"), GameCatalog.ShortGpuName(gpus[0].Name),
+                         Temp(Hub.MainGpuTemp()), F(Hub.MainGpuLoad(), "0", " %"), clk is uint c ? $"{c} MHz" : "—",
                          F(Hub.MainGpuPower(), "0", " W"), "Gpu"));
         }
         var (total, avail) = MemoryStatus();
         if (total > 0)
         {
             double used = total - avail;
-            rows.Add(new(MaterialIconKind.Memory, "Memória RAM", $"{total / 1073741824.0:0} GB instalados", "—", $"{used / total:P0}", "—",
+            rows.Add(new(MaterialIconKind.Memory, L.T("Memória RAM"), L.F("{0:0} GB instalados", total / 1073741824.0), "—", $"{used / total:P0}", "—",
                          $"{used / 1073741824.0:0.0} GB", "System"));
         }
         if (SystemDrive() is { } c0)
-            rows.Add(new(MaterialIconKind.Harddisk, $"Disco {c0.Letter}", c0.Disk.Length > 0 ? c0.Disk : c0.Kind, "—", c0.UsedPercent, "—",
-                         $"{DriveCard.Fmt(c0.Free)} livres", "Disks"));
+            rows.Add(new(MaterialIconKind.Harddisk, L.F("Disco {0}", c0.Letter), c0.Disk.Length > 0 ? c0.Disk : c0.Kind, "—", c0.UsedPercent, "—",
+                         L.F("{0} livres", DriveCard.Fmt(c0.Free)), "Disks"));
         DashComponents.ItemsSource = rows;
     }
 
@@ -218,7 +222,7 @@ public partial class DashPage : PageBase
         if (runs.Count > 0)
         {
             DashScore.Text = $"{runs[0].Multi:N0}";
-            DashScoreSub.Text = $"pts · render multi-core · {runs[0].Date:dd/MM HH:mm}";
+            DashScoreSub.Text = L.F("pts · render multi-core · {0:dd/MM HH:mm}", runs[0].Date);
             if (runs.Count > 1)
             {
                 double d = runs[0].Multi!.Value - runs[1].Multi!.Value;
@@ -226,15 +230,15 @@ public partial class DashPage : PageBase
             }
             else DashScoreDelta.Text = "";
         }
-        else { DashScore.Text = "—"; DashScoreDelta.Text = ""; DashScoreSub.Text = "rode o PHANTOM BENCH para ter uma nota"; }
+        else { DashScore.Text = "—"; DashScoreDelta.Text = ""; DashScoreSub.Text = L.T("rode o PHANTOM BENCH para ter uma nota"); }
 
         string Last(string test) => s.BenchRecords.FirstOrDefault(r => r.Test == test)?.Summary.Split('·')[0].Trim() ?? "—";
         var single = s.BenchRuns.FirstOrDefault(r => r.Single != null)?.Single;
         DashScores.ItemsSource = new[]
         {
-            new KeyValuePair<string, string>("Render single-core", single is double sc ? $"{sc:N0} pts" : "—"),
-            new KeyValuePair<string, string>("Cena de jogo (GPU)", Last("gpu")),
-            new KeyValuePair<string, string>("Simulação de jogo", Last("sim")),
+            new KeyValuePair<string, string>(L.T("Render single-core"), single is double sc ? $"{sc:N0} pts" : "—"),
+            new KeyValuePair<string, string>(L.T("Cena de jogo (GPU)"), Last("gpu")),
+            new KeyValuePair<string, string>(L.T("Simulação de jogo"), Last("sim")),
         };
         DashCpuName.Text = GameCatalog.ShortCpuName(Hub.CpuName);
         DashGpuName.Text = Hub.Gpus.Count > 0 ? GameCatalog.ShortGpuName(Hub.Gpus[0].Name) : "—";
@@ -246,10 +250,12 @@ public partial class DashPage : PageBase
     {
         int range = int.Parse(CheckedTag(DashRangePanel) ?? "300");
         string metric = CheckedTag(DashMetricPanel) ?? "temp";
-        Func<DashSample, float?> cpu = metric switch { "load" => s => s.CpuL, "power" => s => s.CpuW, _ => s => s.CpuT };
-        Func<DashSample, float?> gpu = metric switch { "load" => s => s.GpuL, "power" => s => s.GpuW, _ => s => s.GpuT };
-        string unit = metric switch { "load" => " %", "power" => " W", _ => " °C" };
-        string name = metric switch { "load" => "CARGA", "power" => "CONSUMO", _ => "TEMPERATURA" };
+        // Temperaturas: amostras em °C, convertidas aqui para a unidade escolhida (gráfico, escala e variação).
+        static float? T(float? c) => c is float x ? (float)Units.Temp(x) : null;
+        Func<DashSample, float?> cpu = metric switch { "load" => s => s.CpuL, "power" => s => s.CpuW, _ => s => T(s.CpuT) };
+        Func<DashSample, float?> gpu = metric switch { "load" => s => s.GpuL, "power" => s => s.GpuW, _ => s => T(s.GpuT) };
+        string unit = metric switch { "load" => " %", "power" => " W", _ => " " + Units.TempUnit };
+        string name = metric switch { "load" => L.T("CARGA"), "power" => L.T("CONSUMO"), _ => L.T("TEMPERATURA") };
         var data = _dash.Skip(Math.Max(0, _dash.Count - range)).ToList();
 
         // Cabeçalho: valor atual grande + variação no período.
@@ -259,16 +265,16 @@ public partial class DashPage : PageBase
         DashChartValue2.Text = gNow is float gv ? $"{gv:0.#}{unit}" : "—";
         var firstC = data.Select(cpu).FirstOrDefault(v => v != null);
         DashChartDelta.Text = cNow is float a && firstC is float b
-            ? $"{(a - b >= 0 ? "+" : "")}{a - b:0.#}{unit} em {(range >= 60 ? $"{range / 60} min" : $"{range} s")}"
-            : cNow == null && metric != "load" ? "sem leitura da CPU (veja o aviso no menu)" : "coletando…";
+            ? L.F("{0} em {1}", $"{(a - b >= 0 ? "+" : "")}{a - b:0.#}{unit}", range >= 60 ? $"{range / 60} min" : $"{range} s")
+            : cNow == null && metric != "load" ? L.T("sem leitura da CPU (veja o aviso no menu)") : L.T("coletando…");
 
         var all = data.SelectMany(s => new[] { cpu(s), gpu(s) }).Where(v => v != null).Select(v => (double)v!.Value).ToList();
-        double yMin = metric == "temp" ? 20 : 0;
+        double yMin = metric == "temp" ? Units.Temp(20) : 0;
         double yMax = metric switch
         {
             "load" => 100,
             "power" => Math.Max(50, all.Count > 0 ? all.Max() * 1.2 : 50),
-            _ => Math.Max(90, all.Count > 0 ? all.Max() + 5 : 90)
+            _ => Math.Max(Units.Temp(90), all.Count > 0 ? all.Max() + Units.TempDelta(5) : Units.Temp(90))
         };
 
         DashChart.SetData(data.Select(s => (cpu(s), gpu(s))).ToList(), range, unit, yMin, yMax, DashChartValue.Text ?? "—");
@@ -287,11 +293,11 @@ public partial class DashPage : PageBase
         var c0 = SystemDrive();
 
         DashMemHero.Text = total > 0 ? $"{(total - avail) / 1073741824.0:0.0} GB" : "—";
-        DashMemSub.Text = total > 0 ? $"de RAM em uso · {total / 1073741824.0:0} GB instalados" : "";
+        DashMemSub.Text = total > 0 ? L.F("de RAM em uso · {0:0} GB instalados", total / 1073741824.0) : "";
 
         var rings = new List<(double Frac, string Brush, string Label)> { (ram, "Fg", "RAM") };
         if (vram is double v) rings.Add((v, "Muted", "VRAM"));
-        if (c0 != null) rings.Add((c0.UsedFraction, "Faint", $"Disco {c0.Letter}"));
+        if (c0 != null) rings.Add((c0.UsedFraction, "Faint", L.F("Disco {0}", c0.Letter)));
 
         DashRings.SetRings(rings.Select(r => (r.Frac, r.Brush)).ToList(), $"{ram:P0}");
         DashRingLegend.ItemsSource = rings.Select(r => new DashRingItem(ThemeService.Brush(r.Brush), r.Label, $"{r.Frac:P0}")).ToList();
@@ -308,32 +314,32 @@ public partial class DashPage : PageBase
         if (Hub.Monitor.IsOpen && OperatingSystem.IsWindows()) // enquanto detecta o hardware, ainda não dá para saber
         {
             var sensors = Hub.Monitor.DiagnoseCpuSensors();
-            list.Add(Item(sensors == SensorMonitor.CpuSensorProblem.None, "Sensores da CPU",
-                          "Temperatura e consumo disponíveis.", SensorMonitor.Explain(sensors).Split('.')[0] + "."));
+            list.Add(Item(sensors == SensorMonitor.CpuSensorProblem.None, L.T("Sensores da CPU"),
+                          L.T("Temperatura e consumo disponíveis."), SensorMonitor.Explain(sensors).Split('.')[0] + "."));
         }
 
         if (OperatingSystem.IsWindows())
         {
             var errs = OcCheck.ErrorsSince(DateTime.Now.AddDays(-7));
-            list.Add(Item(errs.Error == null && errs.Total == 0, "Sem erros de hardware",
-                          "Nenhum WHEA ou reinício do driver de vídeo em 7 dias.",
-                          errs.Error != null ? "Não foi possível ler o registro do Windows."
-                                             : $"{errs.Whea} WHEA · {errs.GpuResets} reinícios do driver em 7 dias."));
+            list.Add(Item(errs.Error == null && errs.Total == 0, L.T("Sem erros de hardware"),
+                          L.T("Nenhum WHEA ou reinício do driver de vídeo em 7 dias."),
+                          errs.Error != null ? L.T("Não foi possível ler o registro do Windows.")
+                                             : L.F("{0} WHEA · {1} reinícios do driver em 7 dias.", errs.Whea, errs.GpuResets)));
 
             _tweaks ??= WindowsTweaks.All();
             var gm = _tweaks.FirstOrDefault(t => t.Id == "gamemode");
             var dvr = _tweaks.FirstOrDefault(t => t.Id == "gamedvr");
             try { gm?.Refresh(); dvr?.Refresh(); } catch { }
-            if (gm != null) list.Add(Item(gm.IsOn, "Modo de Jogo ligado", "O Windows prioriza o jogo.", "Desligado: ligue em OTIMIZAÇÃO."));
-            if (dvr != null) list.Add(Item(dvr.IsOn, "Gravação em segundo plano desligada", "O Game Bar não grava o tempo todo.",
-                                           "O Game DVR está gravando: custa FPS."));
+            if (gm != null) list.Add(Item(gm.IsOn, L.T("Modo de Jogo ligado"), L.T("O Windows prioriza o jogo."), L.T("Desligado: ligue em OTIMIZAÇÃO.")));
+            if (dvr != null) list.Add(Item(dvr.IsOn, L.T("Gravação em segundo plano desligada"), L.T("O Game Bar não grava o tempo todo."),
+                                           L.T("O Game DVR está gravando: custa FPS.")));
 
             try
             {
                 var (reserved, inUse) = UsbCleaner.ComStatus();
                 int stuck = reserved.Except(inUse).Count();
-                list.Add(Item(stuck == 0, "Portas COM livres", "Nenhum número COM preso.",
-                              $"{stuck} números presos por dispositivos antigos."));
+                list.Add(Item(stuck == 0, L.T("Portas COM livres"), L.T("Nenhum número COM preso."),
+                              L.F("{0} números presos por dispositivos antigos.", stuck)));
             }
             catch { }
         }

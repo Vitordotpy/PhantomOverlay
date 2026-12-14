@@ -18,7 +18,7 @@ public sealed class StartupEntry
     internal string Kind { get; init; } = "";          // Run | Run32 | Folder
     internal string? FilePath { get; init; }           // só para Folder
 
-    public string State => FileMissing ? "ARQUIVO NÃO EXISTE" : Enabled ? "ATIVADO" : "DESATIVADO";
+    public string State => FileMissing ? L.T("ARQUIVO NÃO EXISTE") : Enabled ? L.T("ATIVADO") : L.T("DESATIVADO");
 }
 
 /// <summary>Item removido, guardado para "Restaurar removidos".</summary>
@@ -45,11 +45,11 @@ public static class StartupManager
     public static List<StartupEntry> List()
     {
         var list = new List<StartupEntry>();
-        ReadRun(list, RegistryHive.CurrentUser, RegistryView.Default, "Run", false, "Registro · usuário");
-        ReadRun(list, RegistryHive.LocalMachine, RegistryView.Registry64, "Run", true, "Registro · todos os usuários");
-        ReadRun(list, RegistryHive.LocalMachine, RegistryView.Registry32, "Run32", true, "Registro · todos os usuários (32 bits)");
-        ReadFolder(list, Environment.GetFolderPath(Environment.SpecialFolder.Startup), false, "Pasta Inicializar · usuário");
-        ReadFolder(list, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), true, "Pasta Inicializar · todos os usuários");
+        ReadRun(list, RegistryHive.CurrentUser, RegistryView.Default, "Run", false, L.T("Registro · usuário"));
+        ReadRun(list, RegistryHive.LocalMachine, RegistryView.Registry64, "Run", true, L.T("Registro · todos os usuários"));
+        ReadRun(list, RegistryHive.LocalMachine, RegistryView.Registry32, "Run32", true, L.T("Registro · todos os usuários (32 bits)"));
+        ReadFolder(list, Environment.GetFolderPath(Environment.SpecialFolder.Startup), false, L.T("Pasta Inicializar · usuário"));
+        ReadFolder(list, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), true, L.T("Pasta Inicializar · todos os usuários"));
         return list.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
@@ -141,7 +141,7 @@ public static class StartupManager
             using var key = RegistryKey.OpenBaseKey(e.Machine ? RegistryHive.LocalMachine : RegistryHive.CurrentUser,
                                                     e.Kind == "Run32" ? RegistryView.Registry32 : e.Machine ? RegistryView.Registry64 : RegistryView.Default)
                                        .OpenSubKey(RunPath, writable: true)
-                            ?? throw new InvalidOperationException("Chave Run não encontrada.");
+                            ?? throw new InvalidOperationException(L.T("Chave Run não encontrada."));
             key.DeleteValue(e.Name);
             b = new StartupBackup { Kind = e.Kind, Machine = e.Machine, Name = e.Name, Command = e.Command };
         }

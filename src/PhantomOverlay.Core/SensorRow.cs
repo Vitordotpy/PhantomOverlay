@@ -40,7 +40,7 @@ public class SensorRow : INotifyPropertyChanged
         if (v == null) return "—";
         return Type switch
         {
-            SensorType.Temperature => $"{v:0.#} °C",
+            SensorType.Temperature => Units.FormatTemp(v, "0.#"),
             SensorType.Load or SensorType.Control or SensorType.Level or SensorType.Humidity => $"{v:0.#} %",
             SensorType.Clock => $"{v:0} MHz",
             SensorType.Power => $"{v:0.#} W",
@@ -57,24 +57,25 @@ public class SensorRow : INotifyPropertyChanged
         };
     }
 
+    /// <summary>Nome da categoria já traduzido (as linhas são criadas depois de L.Init).</summary>
     public static string CategoryName(SensorType t) => t switch
     {
-        SensorType.Temperature => "Temperatura",
-        SensorType.Load => "Carga",
-        SensorType.Clock => "Clock",
-        SensorType.Power => "Consumo",
-        SensorType.Voltage => "Tensão",
-        SensorType.Current => "Corrente",
-        SensorType.Fan => "Ventoinhas",
-        SensorType.Control => "Controle",
-        SensorType.Level => "Nível",
-        SensorType.Data or SensorType.SmallData => "Dados",
-        SensorType.Throughput => "Taxa",
-        SensorType.Frequency => "Frequência",
-        SensorType.Energy => "Energia",
-        SensorType.Flow => "Fluxo",
-        SensorType.Humidity => "Umidade",
-        SensorType.Factor => "Fator",
+        SensorType.Temperature => L.T("Temperatura"),
+        SensorType.Load => L.T("Carga"),
+        SensorType.Clock => L.T("Clock"),
+        SensorType.Power => L.T("Consumo"),
+        SensorType.Voltage => L.T("Tensão"),
+        SensorType.Current => L.T("Corrente"),
+        SensorType.Fan => L.T("Ventoinhas"),
+        SensorType.Control => L.T("Controle"),
+        SensorType.Level => L.T("Nível"),
+        SensorType.Data or SensorType.SmallData => L.T("Dados"),
+        SensorType.Throughput => L.T("Taxa"),
+        SensorType.Frequency => L.T("Frequência"),
+        SensorType.Energy => L.T("Energia"),
+        SensorType.Flow => L.T("Fluxo"),
+        SensorType.Humidity => L.T("Umidade"),
+        SensorType.Factor => L.T("Fator"),
         _ => t.ToString()
     };
 

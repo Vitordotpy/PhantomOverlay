@@ -88,8 +88,8 @@ public static class Optimizer
 
             string title = name, detail;
             try { title = procs[0].MainModule?.FileVersionInfo.FileDescription is { Length: > 0 } d ? d : name; } catch { }
-            detail = suggested ? SuggestedApps[name] : hasWindow ? "Programa aberto" : "";
-            if (procs.Count > 1) detail += $" · {procs.Count} processos";
+            detail = suggested ? L.T(SuggestedApps[name]) : hasWindow ? L.T("Programa aberto") : "";
+            if (procs.Count > 1) detail += " · " + L.F("{0} processos", procs.Count);
             long mem = procs.Sum(p => { try { return p.WorkingSet64; } catch { return 0L; } });
 
             result.Add(new BackgroundApp
@@ -160,7 +160,7 @@ public static class Optimizer
             int command = 4; // MemoryPurgeStandbyList
             int status = NtSetSystemInformation(80 /* SystemMemoryListInformation */, ref command, sizeof(int));
             purged = status == 0;
-            if (!purged) error = $"o Windows recusou (0x{status:X8}); é preciso rodar como administrador";
+            if (!purged) error = L.F("o Windows recusou (0x{0:X8}); é preciso rodar como administrador", status);
         }
         catch (Exception ex) { error = ex.Message; }
 

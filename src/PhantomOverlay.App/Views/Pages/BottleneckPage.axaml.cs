@@ -66,19 +66,19 @@ public partial class BottleneckPage : PageBase
         BnLiveAdvice.Text = BottleneckAnalyzer.Advice(lim);
         BnLiveGame.Text = frames != null
             ? $"{frames.ProcessName} · {frames.Fps:0} FPS · 1% low {frames.Low1Fps:0}"
-            : "Nenhum jogo em primeiro plano (o FPS aparece quando o jogo estiver na tela)";
+            : L.T("Nenhum jogo em primeiro plano (o FPS aparece quando o jogo estiver na tela)");
         bool alert = lim is Limiter.Cpu or Limiter.Vram or Limiter.Ram or Limiter.Thermal;
         BnLiveCard.Classes.Set("alert", alert);
 
         BnMeters.ItemsSource = new[]
         {
-            Meter("Carga da GPU", s.GpuLoad),
-            Meter("Carga total da CPU", s.CpuTotal),
-            Meter(s.BusiestCore != null ? $"Núcleo mais ocupado ({s.BusiestCore})" : "Núcleo mais ocupado", s.CpuMaxCore),
-            Meter("VRAM em uso", s.VramPct),
-            Meter("RAM em uso", s.RamPct),
-            new MeterItem("Temperaturas (GPU / CPU)",
-                          $"{(s.GpuTemp is float g ? $"{g:0} °C" : "—")} / {(s.CpuTemp is float c ? $"{c:0} °C" : "—")}",
+            Meter(L.T("Carga da GPU"), s.GpuLoad),
+            Meter(L.T("Carga total da CPU"), s.CpuTotal),
+            Meter(s.BusiestCore != null ? L.F("Núcleo mais ocupado ({0})", s.BusiestCore) : L.T("Núcleo mais ocupado"), s.CpuMaxCore),
+            Meter(L.T("VRAM em uso"), s.VramPct),
+            Meter(L.T("RAM em uso"), s.RamPct),
+            new MeterItem(L.T("Temperaturas (GPU / CPU)"),
+                          $"{(s.GpuTemp is float g ? Units.FormatTemp(g) : "—")} / {(s.CpuTemp is float c ? Units.FormatTemp(c) : "—")}",
                           Math.Clamp(Math.Max(s.GpuTemp ?? 0, s.CpuTemp ?? 0) / 100.0, 0, 1)),
         };
 
@@ -86,15 +86,16 @@ public partial class BottleneckPage : PageBase
         {
             _bnSession.Add(s);
             var el = DateTime.Now - _bnSession.Start;
-            BnSessionStatus.Text = $"Coletando… {el:m\\:ss} de {_bnSession.Duration:m\\:ss} · {_bnSession.Count} amostras · " +
-                                   (frames != null ? $"jogo detectado: {frames.ProcessName}" : "abra o jogo agora");
+            BnSessionStatus.Text = frames != null
+                ? L.F("Coletando… {0:m\\:ss} de {1:m\\:ss} · {2} amostras · jogo detectado: {3}", el, _bnSession.Duration, _bnSession.Count, frames.ProcessName)
+                : L.F("Coletando… {0:m\\:ss} de {1:m\\:ss} · {2} amostras · abra o jogo agora", el, _bnSession.Duration, _bnSession.Count);
             if (_bnSession.Done) FinishBottleneckSession();
         }
     }
 
     private void SetSessionButton(bool running)
     {
-        BtnBnSession.Content = running ? "CANCELAR" : "INICIAR ANÁLISE";
+        BtnBnSession.Content = running ? L.T("CANCELAR") : L.T("INICIAR ANÁLISE");
         BtnBnSession.Classes.Set("primary", !running);
         BtnBnSession.Classes.Set("outline", running);
     }
@@ -108,14 +109,14 @@ public partial class BottleneckPage : PageBase
         {
             _bnSession = null;
             SetSessionButton(false);
-            BnSessionStatus.Text = "Análise cancelada.";
+            BnSessionStatus.Text = L.T("Análise cancelada.");
             return;
         }
         int minutes = int.Parse(CheckedTag(BnDurationPanel) ?? "1");
         _bnSession = new BottleneckSession { Duration = TimeSpan.FromMinutes(minutes) };
         BnResult.IsVisible = false;
         SetSessionButton(true);
-        BnSessionStatus.Text = "Coletando… abra o jogo agora.";
+        BnSessionStatus.Text = L.T("Coletando… abra o jogo agora.");
     }
 
     private void FinishBottleneckSession()
@@ -123,20 +124,20 @@ public partial class BottleneckPage : PageBase
         var sess = _bnSession!;
         _bnSession = null;
         SetSessionButton(false);
-        BnSessionStatus.Text = $"Análise concluída às {DateTime.Now:HH:mm} ({sess.Count} amostras).";
+        BnSessionStatus.Text = L.F("Análise concluída às {0:HH:mm} ({1} amostras).", DateTime.Now, sess.Count);
 
         var main = sess.Main ?? Limiter.Capped;
-        BnResultTitle.Text = $"Resultado: {BottleneckAnalyzer.Title(main)}";
+        BnResultTitle.Text = L.F("Resultado: {0}", BottleneckAnalyzer.Title(main));
         var parts = new List<string>();
-        if (sess.AvgFps is double fps) parts.Add($"FPS médio {fps:0}");
-        if (sess.Avg(x => x.GpuLoad) is double g) parts.Add($"GPU média {g:0} %");
-        if (sess.Avg(x => x.CpuTotal) is double c) parts.Add($"CPU média {c:0} %");
-        if (sess.Avg(x => x.CpuMaxCore) is double k) parts.Add($"núcleo mais ocupado {k:0} %");
-        if (sess.Max(x => x.VramPct) is double v) parts.Add($"VRAM máx. {v:0} %");
-        if (sess.Max(x => x.GpuTemp) is double gt) parts.Add($"GPU máx. {gt:0} °C");
+        if (sess.AvgFps is double fps) parts.Add(L.F("FPS médio {0:0}", fps));
+        if (sess.Avg(x => x.GpuLoad) is double g) parts.Add(L.F("GPU média {0:0} %", g));
+        if (sess.Avg(x => x.CpuTotal) is double c) parts.Add(L.F("CPU média {0:0} %", c));
+        if (sess.Avg(x => x.CpuMaxCore) is double k) parts.Add(L.F("núcleo mais ocupado {0:0} %", k));
+        if (sess.Max(x => x.VramPct) is double v) parts.Add(L.F("VRAM máx. {0:0} %", v));
+        if (sess.Max(x => x.GpuTemp) is double gt) parts.Add(L.F("GPU máx. {0}", Units.FormatTemp(gt)));
         BnResultSummary.Text = string.Join(" · ", parts);
         BnDistribution.ItemsSource = sess.Distribution()
-            .Select(d => new MeterItem($"{BottleneckAnalyzer.Title(d.Limiter)} — % do tempo", $"{d.Pct:0} %", d.Pct / 100)).ToList();
+            .Select(d => new MeterItem(L.F("{0} — % do tempo", BottleneckAnalyzer.Title(d.Limiter)), $"{d.Pct:0} %", d.Pct / 100)).ToList();
         BnResultAdvice.Text = BottleneckAnalyzer.Advice(main);
         BnResult.IsVisible = true;
     }

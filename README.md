@@ -60,8 +60,9 @@ um botão **CORRIGIR** que instala com um clique. Se o Windows mostrar "O Window
 
 **Configurações**
 - Iniciar com o sistema (abrindo só na bandeja), fechar para a bandeja, tema claro/escuro.
-- **Leituras fixas na bandeja**: um ícone com o número ao lado do relógio para cada item escolhido (temperatura, uso e consumo de CPU e GPU,
-  VRAM, RAM, FPS), com cor por item. No Windows os ícones novos começam escondidos na seta ^ da barra: arraste-os para a barra.
+- **Idioma**: português, inglês ou espanhol (ou o do sistema); **temperatura** em °C ou °F.
+- **Leituras ao lado da bandeja** (temperatura, uso e consumo de CPU e GPU, VRAM, RAM, FPS): como texto dentro da barra de tarefas
+  ("CPU: 56%", "GPU: 61°C") ou como um ícone com o número por item na bandeja, com cor por item e cores de atenção/crítico.
 - **Atualizações**: verifica as releases do GitHub ao abrir e a cada 12 h; avisa ou instala sozinho, conferindo o SHA-256.
 - Tudo o que você muda fica salvo em `%AppData%\PhantomOverlay` (Windows) ou `~/.config/PhantomOverlay` (Linux).
 
@@ -86,6 +87,9 @@ Estrutura:
 - `src/PhantomOverlay.App`: interface em [Avalonia](https://avaloniaui.net/) (`Views/Pages/*Page.axaml` = uma tela cada), serviços
   (`Services/`: bandeja, atualização, iniciar com o sistema) e o overlay (`Views/OverlayWindow`, `Views/OverlayView`).
 - `src/PhantomOverlay.Installer`: instalador (gera `PhantomOverlay-Setup`), com o app compactado dentro.
+- Traduções: o texto em português é a chave (`L.T("...")`, `L.F("... {0}", x)` em `src/PhantomOverlay.Core/L.cs`); os dicionários ficam em
+  `src/PhantomOverlay.Core/i18n/<área>.en.json` / `.es.json`. Textos das telas `.axaml` são traduzidos sozinhos se estiverem no dicionário.
+  `python tools/i18n_check.py` aponta o que falta traduzir.
 
 `PhantomOverlay.exe --screenshot arquivo.png [Tela]` abre o app, vai para a tela e salva uma imagem dela, sem gravar nas configurações
 (útil para conferir mudanças de layout). Variáveis: `PHANTOM_SHOT_SCROLL=<px>` rola a tela antes; `PHANTOM_SHOT_OVERLAY=x,y,v|h` liga o overlay
@@ -94,7 +98,7 @@ nessa posição e salva também a imagem dele.
 ### Gerar os instaladores
 - `publicar.bat` (Windows) ou `./publicar.sh` (Linux): publica o app, empacota e gera o instalador e a versão portátil em
   `..\PhantomOverlay-dist\` (ou na pasta de `PHANTOM_DIST`).
-- **Release:** crie e envie uma tag (`git tag v0.19.0 && git push origin v0.19.0`) ou rode o workflow *Publicar release* com a versão.
+- **Release:** crie e envie uma tag (`git tag v0.20.0 && git push origin v0.20.0`) ou rode o workflow *Publicar release* com a versão.
   O GitHub Actions compila Windows e Linux, gera instaladores, versões portáteis e `SHA256SUMS.txt` e publica a release com o
   [NOVIDADES.md](NOVIDADES.md) como notas. A versão vem da tag. Cada push e PR na `main` também é compilado (workflow *Compilar*).
 

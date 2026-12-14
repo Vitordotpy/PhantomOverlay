@@ -148,21 +148,21 @@ public static class SmartParser
 
         // Recursos
         r.Features.Clear();
-        r.Features.Add(new("S.M.A.R.T.", Bit(w82, 0), Bit(w85, 0), "Autodiagnóstico do disco"));
-        r.Features.Add(new("48-bit LBA", w83Valid && Bit(w83, 10), null, "Endereçamento de discos acima de 128 GB"));
-        r.Features.Add(new("NCQ", sata && Bit(w76, 8), null, "Native Command Queuing: várias requisições em fila"));
-        r.Features.Add(new("TRIM", ValidWord(w169) && Bit(w169, 0), null, "Avisa o SSD sobre blocos apagados"));
-        r.Features.Add(new("APM", w83Valid && Bit(w83, 3), Bit(w86, 3), "Gerenciamento avançado de energia"));
-        r.Features.Add(new("AAM", w83Valid && Bit(w83, 9), Bit(w86, 9), "Gerenciamento acústico"));
-        r.Features.Add(new("DevSleep", sata && ValidWord(w78) && Bit(w78, 8), ValidWord(w79) && Bit(w79, 8), "Modo de sono profundo do SATA"));
-        r.Features.Add(new("Cache de gravação", Bit(w82, 5), Bit(w85, 5), "Cache volátil de gravação"));
+        r.Features.Add(new("S.M.A.R.T.", Bit(w82, 0), Bit(w85, 0), L.T("Autodiagnóstico do disco")));
+        r.Features.Add(new("48-bit LBA", w83Valid && Bit(w83, 10), null, L.T("Endereçamento de discos acima de 128 GB")));
+        r.Features.Add(new("NCQ", sata && Bit(w76, 8), null, L.T("Native Command Queuing: várias requisições em fila")));
+        r.Features.Add(new("TRIM", ValidWord(w169) && Bit(w169, 0), null, L.T("Avisa o SSD sobre blocos apagados")));
+        r.Features.Add(new("APM", w83Valid && Bit(w83, 3), Bit(w86, 3), L.T("Gerenciamento avançado de energia")));
+        r.Features.Add(new("AAM", w83Valid && Bit(w83, 9), Bit(w86, 9), L.T("Gerenciamento acústico")));
+        r.Features.Add(new("DevSleep", sata && ValidWord(w78) && Bit(w78, 8), ValidWord(w79) && Bit(w79, 8), L.T("Modo de sono profundo do SATA")));
+        r.Features.Add(new("Cache de gravação", Bit(w82, 5), Bit(w85, 5), L.T("Cache volátil de gravação")));
     }
 
     public static string SataGen(int gen) => gen switch
     {
-        1 => "SATA I · 1,5 Gb/s",
-        2 => "SATA II · 3,0 Gb/s",
-        3 => "SATA III · 6,0 Gb/s",
+        1 => L.T("SATA I · 1,5 Gb/s"),
+        2 => L.T("SATA II · 3,0 Gb/s"),
+        3 => L.T("SATA III · 6,0 Gb/s"),
         _ => "SATA",
     };
 
@@ -209,7 +209,7 @@ public static class SmartParser
     private static string? Friendly(int id, ulong raw) => id switch
     {
         0x09 => $"{raw & 0xFFFFFFFF:N0} h",
-        0xC2 or 0xBE => (raw & 0xFF) is > 0 and < 128 ? $"{raw & 0xFF} °C" : null,
+        0xC2 or 0xBE => (raw & 0xFF) is > 0 and < 128 ? Units.FormatTemp(raw & 0xFF) : null,
         _ => null,
     };
 
@@ -291,10 +291,10 @@ public static class SmartParser
         byte vwc = id[525];
         byte apsta = id[265];
         r.Features.Clear();
-        r.Features.Add(new("S.M.A.R.T.", true, true, "Log de saúde NVMe"));
-        r.Features.Add(new("TRIM", (oncs & 0x4) != 0, null, "Dataset Management (desalocação)"));
-        r.Features.Add(new("Cache de gravação", (vwc & 1) != 0, null, "Cache volátil de gravação"));
-        r.Features.Add(new("APST", (apsta & 1) != 0, null, "Transição autônoma de estados de energia"));
+        r.Features.Add(new("S.M.A.R.T.", true, true, L.T("Log de saúde NVMe")));
+        r.Features.Add(new("TRIM", (oncs & 0x4) != 0, null, L.T("Dataset Management (desalocação)")));
+        r.Features.Add(new("Cache de gravação", (vwc & 1) != 0, null, L.T("Cache volátil de gravação")));
+        r.Features.Add(new("APST", (apsta & 1) != 0, null, L.T("Transição autônoma de estados de energia")));
         r.Features.Add(new("Gravação sem cópia", (oncs & 0x8) != 0, null, "Write Zeroes"));
     }
 
@@ -305,11 +305,11 @@ public static class SmartParser
         r.IsSsd = true;
         r.Attributes.Clear();
         void Row(int id, UInt128 raw, int bytes, string? friendly = null)
-            => r.Attributes.Add(new SmartRow { Id = id, Name = SmartNames.Nvme[id], Raw = raw, RawBytes = bytes, Friendly = friendly });
+            => r.Attributes.Add(new SmartRow { Id = id, Name = L.T(SmartNames.Nvme[id]), Raw = raw, RawBytes = bytes, Friendly = friendly });
 
         int tC = h.TemperatureK > 0 ? h.TemperatureK - 273 : 0;
-        Row(0x01, h.CriticalWarning, 1, h.CriticalWarning == 0 ? "nenhum" : CriticalWarningText(h.CriticalWarning));
-        Row(0x02, (UInt128)h.TemperatureK, 2, h.TemperatureK > 0 ? $"{tC} °C" : null);
+        Row(0x01, h.CriticalWarning, 1, h.CriticalWarning == 0 ? L.T("nenhum") : CriticalWarningText(h.CriticalWarning));
+        Row(0x02, (UInt128)h.TemperatureK, 2, h.TemperatureK > 0 ? Units.FormatTemp(tC) : null);
         Row(0x03, h.AvailableSpare, 1, $"{h.AvailableSpare}%");
         Row(0x04, h.SpareThreshold, 1, $"{h.SpareThreshold}%");
         Row(0x05, h.PercentageUsed, 1, $"{h.PercentageUsed}%");
@@ -319,7 +319,7 @@ public static class SmartParser
         Row(0x09, h.HostWrites, 16);
         Row(0x0A, h.BusyMinutes, 16);
         Row(0x0B, h.PowerCycles, 16);
-        Row(0x0C, h.PowerOnHours, 16, $"{(double)h.PowerOnHours:N0} h");
+        Row(0x0C, h.PowerOnHours, 16, ((double)h.PowerOnHours).ToString("N0", DiskInfoReader.Culture) + " h");
         Row(0x0D, h.UnsafeShutdowns, 16);
         Row(0x0E, h.MediaErrors, 16);
         Row(0x0F, h.ErrorLogEntries, 16);
@@ -338,12 +338,12 @@ public static class SmartParser
     public static string CriticalWarningText(byte cw)
     {
         var parts = new List<string>();
-        if ((cw & 0x01) != 0) parts.Add("reserva abaixo do limite");
-        if ((cw & 0x02) != 0) parts.Add("temperatura fora do limite");
-        if ((cw & 0x04) != 0) parts.Add("confiabilidade degradada");
-        if ((cw & 0x08) != 0) parts.Add("mídia somente leitura");
-        if ((cw & 0x10) != 0) parts.Add("falha no backup do cache");
-        if ((cw & 0x20) != 0) parts.Add("memória persistente somente leitura");
+        if ((cw & 0x01) != 0) parts.Add(L.T("reserva abaixo do limite"));
+        if ((cw & 0x02) != 0) parts.Add(L.T("temperatura fora do limite"));
+        if ((cw & 0x04) != 0) parts.Add(L.T("confiabilidade degradada"));
+        if ((cw & 0x08) != 0) parts.Add(L.T("mídia somente leitura"));
+        if ((cw & 0x10) != 0) parts.Add(L.T("falha no backup do cache"));
+        if ((cw & 0x20) != 0) parts.Add(L.T("memória persistente somente leitura"));
         return string.Join(", ", parts);
     }
 
@@ -374,19 +374,19 @@ public static class SmartParser
                 if (a.Threshold is int t && t is > 0 and < 0xFE && a.Current is int c && c < t)
                 {
                     a.Status = HealthStatus.Bad;
-                    r.Reasons.Add($"{a.Name} ({a.IdHex}) abaixo do limite: {c} < {t}.");
+                    r.Reasons.Add(L.F("{0} ({1}) abaixo do limite: {2} < {3}.", a.Name, a.IdHex, c, t));
                 }
                 else if (a.Id is 0x05 or 0xC5 or 0xC6 && low > 0)
                 {
                     a.Status = HealthStatus.Caution;
-                    r.Reasons.Add($"{a.Name} ({a.IdHex}): {low:N0}.");
+                    r.Reasons.Add($"{a.Name} ({a.IdHex}): {low.ToString("N0", DiskInfoReader.Culture)}.");
                 }
                 status = HealthText.Worst(status, a.Status);
             }
             if (r.HealthPercent is int life && life <= LifeCaution)
             {
                 status = HealthText.Worst(status, HealthStatus.Caution);
-                r.Reasons.Add($"Vida útil restante de {life}%: planeje a troca do SSD.");
+                r.Reasons.Add(L.F("Vida útil restante de {0}%: planeje a troca do SSD.", life));
             }
         }
         else if (r.SmartRead && r.IsNvme)
@@ -402,42 +402,42 @@ public static class SmartParser
                 var s = (cw & ~0x02) != 0 ? HealthStatus.Bad : HealthStatus.Caution;
                 if (Row(0x01) is { } row) row.Status = s;
                 status = HealthText.Worst(status, s);
-                r.Reasons.Add("Aviso crítico do controlador: " + CriticalWarningText(cw) + ".");
+                r.Reasons.Add(L.F("Aviso crítico do controlador: {0}.", CriticalWarningText(cw)));
             }
             if (spareTh > 0 && spareTh <= 100 && spare < spareTh)
             {
                 if (Row(0x03) is { } row) row.Status = HealthStatus.Bad;
                 status = HealthText.Worst(status, HealthStatus.Bad);
-                r.Reasons.Add($"Reserva disponível ({spare}%) abaixo do limite ({spareTh}%).");
+                r.Reasons.Add(L.F("Reserva disponível ({0}%) abaixo do limite ({1}%).", spare, spareTh));
             }
             int life = Math.Max(0, 100 - Math.Min(100, used));
             if (life <= LifeCaution)
             {
                 if (Row(0x05) is { } row) row.Status = HealthStatus.Caution;
                 status = HealthText.Worst(status, HealthStatus.Caution);
-                r.Reasons.Add($"Porcentagem usada de {used}%: o SSD está perto do fim da vida útil estimada.");
+                r.Reasons.Add(L.F("Porcentagem usada de {0}%: o SSD está perto do fim da vida útil estimada.", used));
             }
         }
 
         if (predictFailure == true)
         {
             status = HealthStatus.Bad;
-            r.Reasons.Add("O disco informa falha prevista (S.M.A.R.T.). Faça backup agora.");
+            r.Reasons.Add(L.T("O disco informa falha prevista (S.M.A.R.T.). Faça backup agora."));
         }
         if (!r.SmartRead && windowsHealth is int wh)
         {
             var s = wh switch { 0 => HealthStatus.Good, 1 => HealthStatus.Caution, 2 => HealthStatus.Bad, _ => HealthStatus.Unknown };
             status = HealthText.Worst(status, s);
             if (s != HealthStatus.Unknown)
-                r.Reasons.Add($"Avaliação do Windows: {HealthText.Of(s).ToLowerInvariant()} (sem a tabela de atributos).");
+                r.Reasons.Add(L.F("Avaliação do Windows: {0} (sem a tabela de atributos).", HealthText.Of(s).ToLowerInvariant()));
         }
 
         r.Status = status;
         if (r.Reasons.Count == 0)
             r.Reasons.Add(status switch
             {
-                HealthStatus.Good => "Nenhum problema nos atributos lidos.",
-                _ => "Sem dados de saúde para este disco.",
+                HealthStatus.Good => L.T("Nenhum problema nos atributos lidos."),
+                _ => L.T("Sem dados de saúde para este disco."),
             });
     }
 
@@ -446,7 +446,6 @@ public static class SmartParser
         string[] u = { "B", "KB", "MB", "GB", "TB", "PB" };
         int i = 0;
         while (bytes >= 1000 && i < u.Length - 1) { bytes /= 1000; i++; }
-        var pt = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-        return bytes.ToString(i >= 3 ? "0.##" : "0.#", pt) + " " + u[i];
+        return bytes.ToString(i >= 3 ? "0.##" : "0.#", DiskInfoReader.Culture) + " " + u[i];
     }
 }

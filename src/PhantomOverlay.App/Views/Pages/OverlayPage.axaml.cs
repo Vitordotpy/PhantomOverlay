@@ -64,6 +64,13 @@ public partial class OverlayPage : PageBase
 
     public override void OnShown()
     {
+        if (_rulesFahrenheit != Units.Fahrenheit) // a unidade mudou em Configurações: refaz a tabela de limites
+        {
+            bool was = _loading;
+            _loading = true;
+            BuildRules();
+            _loading = was;
+        }
         FillMonitors();
         UpdatePad();
         UpdateOverlay();
@@ -169,10 +176,10 @@ public partial class OverlayPage : PageBase
 
     private void UpdateOverlayStatus(FrameStats? f)
     {
-        if (!OperatingSystem.IsWindows()) OvStatus.Text = "Detecção de FPS indisponível: só funciona no Windows (ETW)";
-        else if (Hub.Frames.Error != null) OvStatus.Text = $"Detecção de FPS indisponível: {Hub.Frames.Error}";
-        else if (f != null) OvStatus.Text = $"Ativa · {f.ProcessName}: {f.Fps:0} FPS ({f.FrameTimeMs:0.0} ms) · 1% low {f.Low1Fps:0}";
-        else OvStatus.Text = "Ativa · aguardando um jogo em primeiro plano";
+        if (!OperatingSystem.IsWindows()) OvStatus.Text = L.T("Detecção de FPS indisponível: só funciona no Windows (ETW)");
+        else if (Hub.Frames.Error != null) OvStatus.Text = L.F("Detecção de FPS indisponível: {0}", Hub.Frames.Error);
+        else if (f != null) OvStatus.Text = L.F("Ativa · {0}: {1:0} FPS ({2:0.0} ms) · 1% low {3:0}", f.ProcessName, f.Fps, f.FrameTimeMs, f.Low1Fps);
+        else OvStatus.Text = L.T("Ativa · aguardando um jogo em primeiro plano");
     }
 
     // ---------------- Opções ----------------
@@ -200,6 +207,8 @@ public partial class OverlayPage : PageBase
         SldScale.Value = Math.Round(S.OverlayScale * 100);
         ChkAutoScale.IsChecked = S.OverlayAutoScale;
         SldOpacity.Value = S.OverlayOpacity;
+        SldTextSize.Value = S.OverlayTextSize;
+        SldFpsSize.Value = S.OverlayFpsSize;
         ChkColorize.IsChecked = S.OverlayColorize;
         PickLabel.Color = ParseColor(S.OverlayLabelColor, "#8C8C8C");
         PickValue.Color = ParseColor(S.OverlayValueColor, "#F5F5F5");
@@ -216,6 +225,8 @@ public partial class OverlayPage : PageBase
             rb.IsCheckedChanged += (_, _) => QueueSave();
         SldScale.ValueChanged += (_, _) => QueueSave();
         SldOpacity.ValueChanged += (_, _) => QueueSave();
+        SldTextSize.ValueChanged += (_, _) => QueueSave();
+        SldFpsSize.ValueChanged += (_, _) => QueueSave();
         ChkAutoScale.IsCheckedChanged += (_, _) => QueueSave();
         ChkColorize.IsCheckedChanged += (_, _) => QueueSave();
         CmbMonitor.SelectionChanged += (_, _) => QueueSave();
@@ -238,6 +249,12 @@ public partial class OverlayPage : PageBase
         Dispatcher.UIThread.Post(SaveOptions);
     }
 
+    private void BtnFontReset_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        SldTextSize.Value = 12;
+        SldFpsSize.Value = 24;
+    }
+
     private void SaveOptions()
     {
         _queued = false;
@@ -246,6 +263,8 @@ public partial class OverlayPage : PageBase
         S.OverlayScale = Math.Round(SldScale.Value) / 100.0;
         S.OverlayAutoScale = ChkAutoScale.IsChecked == true;
         S.OverlayOpacity = (int)Math.Round(SldOpacity.Value);
+        S.OverlayTextSize = Math.Round(SldTextSize.Value);
+        S.OverlayFpsSize = Math.Round(SldFpsSize.Value);
         S.OverlayColorize = ChkColorize.IsChecked == true;
         S.OverlayLabelColor = Hex(PickLabel.Color);
         S.OverlayValueColor = Hex(PickValue.Color);
@@ -267,17 +286,19 @@ public partial class OverlayPage : PageBase
 
     private void UpdateTexts()
     {
-        ScaleText.Text = S.OverlayAutoScale ? $"{S.OverlayScale * 100:0}% × resolução" : $"{S.OverlayScale * 100:0}%";
-        OpacityText.Text = S.OverlayOpacity == 0 ? "sem fundo" : $"{S.OverlayOpacity}%";
+        ScaleText.Text = S.OverlayAutoScale ? L.F("{0:0}% × resolução", S.OverlayScale * 100) : $"{S.OverlayScale * 100:0}%";
+        TextSizeText.Text = $"{S.OverlayTextSize:0} pt";
+        FpsSizeText.Text = $"{S.OverlayFpsSize:0} pt";
+        OpacityText.Text = S.OverlayOpacity == 0 ? L.T("sem fundo") : $"{S.OverlayOpacity}%";
         ShowModeHint.Text = S.OverlayShowMode switch
         {
             "games" => OperatingSystem.IsWindows()
-                ? "Aparece só quando um jogo (ou outro programa que desenha quadros) está em primeiro plano."
-                : "Fora do Windows não há detecção de jogo: com esta opção o overlay não aparece.",
+                ? L.T("Aparece só quando um jogo (ou outro programa que desenha quadros) está em primeiro plano.")
+                : L.T("Fora do Windows não há detecção de jogo: com esta opção o overlay não aparece."),
             "nodesktop" => OperatingSystem.IsWindows()
-                ? "Some quando você clica na área de trabalho ou na barra de tarefas; volta ao abrir qualquer janela."
-                : "Fora do Windows o overlay não detecta a área de trabalho e fica sempre visível.",
-            _ => "Fica na tela o tempo todo enquanto estiver ligado.",
+                ? L.T("Some quando você clica na área de trabalho ou na barra de tarefas; volta ao abrir qualquer janela.")
+                : L.T("Fora do Windows o overlay não detecta a área de trabalho e fica sempre visível."),
+            _ => L.T("Fica na tela o tempo todo enquanto estiver ligado."),
         };
     }
 
@@ -303,12 +324,15 @@ public partial class OverlayPage : PageBase
         var screens = Screens?.All ?? (IReadOnlyList<Avalonia.Platform.Screen>)Array.Empty<Avalonia.Platform.Screen>();
         bool was = _loading;
         _loading = true;
-        var items = new List<ComboBoxItem> { new() { Content = "Segue o monitor do jogo", Tag = -1 } };
+        var items = new List<ComboBoxItem> { new() { Content = L.T("Segue o monitor do jogo"), Tag = -1 } };
         for (int i = 0; i < screens.Count; i++)
         {
             var sc = screens[i];
-            string name = string.IsNullOrWhiteSpace(sc.DisplayName) ? $"Monitor {i + 1}" : $"Monitor {i + 1} · {sc.DisplayName}";
-            items.Add(new ComboBoxItem { Content = $"{name} ({sc.Bounds.Width}×{sc.Bounds.Height}{(sc.IsPrimary ? ", principal" : "")})", Tag = i });
+            string name = string.IsNullOrWhiteSpace(sc.DisplayName) ? L.F("Monitor {0}", i + 1) : L.F("Monitor {0} · {1}", i + 1, sc.DisplayName);
+            string text = sc.IsPrimary
+                ? L.F("{0} ({1}×{2}, principal)", name, sc.Bounds.Width, sc.Bounds.Height)
+                : $"{name} ({sc.Bounds.Width}×{sc.Bounds.Height})";
+            items.Add(new ComboBoxItem { Content = text, Tag = i });
         }
         CmbMonitor.ItemsSource = items;
         CmbMonitor.SelectedItem = items.FirstOrDefault(x => (int)x.Tag! == S.OverlayMonitor) ?? items[0];
@@ -361,7 +385,7 @@ public partial class OverlayPage : PageBase
     {
         var w = EnsureWindow();
         w.SetEditMode(on);
-        EditOnScreenText.Text = on ? "CONCLUIR" : "POSICIONAR NA TELA";
+        EditOnScreenText.Text = on ? L.T("CONCLUIR") : L.T("POSICIONAR NA TELA");
         EditHint.IsVisible = on;
         UpdateOverlay();
         if (on) { w.Show(); w.Reposition(); }
@@ -369,8 +393,11 @@ public partial class OverlayPage : PageBase
 
     // ---------------- Cores e limites por item ----------------
 
+    private bool _rulesFahrenheit;
+
     private void BuildRules()
     {
+        _rulesFahrenheit = Units.Fahrenheit;
         RulesPanel.Children.Clear();
         foreach (var info in OverlayMetrics.Rules)
         {
@@ -382,7 +409,7 @@ public partial class OverlayPage : PageBase
             var picker = new ColorPicker { IsAlphaEnabled = false, Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
             picker.Classes.Add("nopersist");
             picker.Color = ParseColor(rule?.Color ?? S.OverlayValueColor, "#F5F5F5");
-            ToolTip.SetTip(picker, "Cor normal deste item");
+            ToolTip.SetTip(picker, L.T("Cor normal deste item"));
             picker.ColorChanged += (_, e) =>
             {
                 if (_loading) return;
@@ -393,15 +420,18 @@ public partial class OverlayPage : PageBase
             row.Children.Add(picker);
 
             string op = info.LowerIsWorse ? "≤" : "≥";
+            // Limites de temperatura ficam guardados em °C; aqui aparecem (e são digitados) na unidade escolhida.
+            bool temp = info.Unit == "°C";
             NumericUpDown Limit(double? value, Action<double?> set)
             {
-                var n = new NumericUpDown { Value = value is double v ? (decimal)v : null, VerticalAlignment = VerticalAlignment.Center };
+                double? shown = value is double c && temp ? Math.Round(Units.Temp(c), 1) : value;
+                var n = new NumericUpDown { Value = shown is double v ? (decimal)v : null, Watermark = L.T("sem"), VerticalAlignment = VerticalAlignment.Center };
                 n.Classes.Add("limit");
                 n.Classes.Add("nopersist");
                 n.ValueChanged += (_, _) =>
                 {
                     if (_loading) return;
-                    set(n.Value is decimal d ? (double)d : null);
+                    set(n.Value is decimal d ? (temp ? Math.Round(Units.ToCelsius((double)d), 2) : (double)d) : null);
                     RulesChanged();
                 };
                 return n;
@@ -413,7 +443,7 @@ public partial class OverlayPage : PageBase
             Grid.SetColumn(warnBox, 3); Grid.SetColumn(critBox, 5);
             row.Children.Add(warnBox); row.Children.Add(critBox);
 
-            var unit = new TextBlock { Text = info.Unit, Foreground = ThemeService.Brush("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            var unit = new TextBlock { Text = OverlayMetrics.ShownUnit(info), Foreground = ThemeService.Brush("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             Grid.SetColumn(unit, 6);
             row.Children.Add(unit);
             RulesPanel.Children.Add(row);
@@ -458,13 +488,13 @@ public partial class OverlayPage : PageBase
         OvItemsPanel.Children.Clear();
         foreach (var group in OverlayMetrics.All.GroupBy(m => m.Group))
         {
-            var label = new TextBlock { Text = group.Key.ToUpperInvariant(), Margin = new Thickness(0, 10, 0, 4) };
+            var label = new TextBlock { Text = L.T(group.Key).ToUpperInvariant(), Margin = new Thickness(0, 10, 0, 4) };
             label.Classes.Add("label");
             OvItemsPanel.Children.Add(label);
             var wrap = new WrapPanel();
             foreach (var m in group)
             {
-                var cb = new CheckBox { Content = m.Label, Tag = m.Key, IsChecked = OvShow.Contains(m.Key), Margin = new Thickness(0, 0, 18, 6) };
+                var cb = new CheckBox { Content = L.T(m.Label), Tag = m.Key, IsChecked = OvShow.Contains(m.Key), Margin = new Thickness(0, 0, 18, 6) };
                 cb.Click += (_, _) =>
                 {
                     if (cb.IsChecked == true) OvShow.Add(m.Key); else OvShow.Remove(m.Key);
@@ -551,7 +581,8 @@ public partial class OverlayPage : PageBase
         var show = OvShow;
         var s = BottleneckAnalyzer.Sample(Hub.Monitor, Hub.Gpus.FirstOrDefault(), f);
         var lines = new List<OverlayLine>();
-        OverlaySegment T(string k, float? v) => new(k, v is float x ? $"{x:0} °C" : "—", v);
+        // Temperaturas: texto na unidade escolhida; o valor (para as cores) continua em °C, como os limites.
+        OverlaySegment T(string k, float? v) => new(k, v is float x ? Units.FormatTemp(x, "0") : "—", v);
         OverlaySegment P(string k, double? v) => new(k, v is double x ? $"{x:0}%" : "—", v);
         OverlaySegment Seg(string k, string text, double? v = null) => new(k, text, v);
         void Line(string label, List<OverlaySegment> parts) { if (parts.Count > 0) lines.Add(new OverlayLine(label, parts)); }
@@ -562,7 +593,7 @@ public partial class OverlayPage : PageBase
         if (show.Contains("gpu_hotspot"))
         {
             var hs = GpuRow(SensorType.Temperature, "GPU Hot Spot")?.RawValue;
-            gpu.Add(Seg("gpu_hotspot", "HS " + (hs is float h ? $"{h:0} °C" : "—"), hs));
+            gpu.Add(Seg("gpu_hotspot", "HS " + (hs is float h ? Units.FormatTemp(h, "0") : "—"), hs));
         }
         if (show.Contains("gpu_clock")) { var c = MainGpuClock(Nvml.ClockGraphics, "GPU Core"); gpu.Add(Seg("gpu_clock", c is uint cc ? $"{cc} MHz" : "— MHz", c)); }
         if (show.Contains("gpu_memclock")) { var mc = MainGpuClock(Nvml.ClockMem, "GPU Memory"); gpu.Add(Seg("gpu_memclock", mc is uint m ? $"mem {m} MHz" : "mem —", mc)); }
@@ -584,10 +615,10 @@ public partial class OverlayPage : PageBase
         var cpu = new List<OverlaySegment>();
         var (avg, max) = CpuClocks();
         if (show.Contains("cpu_load")) cpu.Add(P("cpu_load", s.CpuTotal));
-        if (show.Contains("cpu_maxcore")) cpu.Add(Seg("cpu_maxcore", s.CpuMaxCore is float mx ? $"núcleo {mx:0}%" : "núcleo —", s.CpuMaxCore));
+        if (show.Contains("cpu_maxcore")) cpu.Add(Seg("cpu_maxcore", s.CpuMaxCore is float mx ? L.F("núcleo {0:0}%", mx) : L.T("núcleo —"), s.CpuMaxCore));
         if (show.Contains("cpu_temp")) cpu.Add(T("cpu_temp", s.CpuTemp));
         if (show.Contains("cpu_clock")) cpu.Add(Seg("cpu_clock", avg is float ca ? $"{ca / 1000:0.00} GHz" : "— GHz", avg / 1000));
-        if (show.Contains("cpu_clockmax")) cpu.Add(Seg("cpu_clockmax", max is float cm ? $"pico {cm / 1000:0.00} GHz" : "pico —", max / 1000));
+        if (show.Contains("cpu_clockmax")) cpu.Add(Seg("cpu_clockmax", max is float cm ? L.F("pico {0:0.00} GHz", cm / 1000) : L.T("pico —"), max / 1000));
         if (show.Contains("cpu_power"))
         {
             float? cw = Hub.Monitor.CpuPower is float p && p > 0 ? p : null; // 0 = sem leitura (precisa de administrador)

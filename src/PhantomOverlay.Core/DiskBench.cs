@@ -47,7 +47,7 @@ public static class DiskBench
         long fileBytes = fileMb << 20;
         var di = new DriveInfo(driveRoot);
         if (di.TotalFreeSpace < fileBytes + (512L << 20))
-            throw new IOException($"Pouco espaço livre em {driveRoot} (precisa de {fileMb + 512} MB).");
+            throw new IOException(L.F("Pouco espaço livre em {0} (precisa de {1} MB).", driveRoot, fileMb + 512));
 
         string dir = Path.Combine(driveRoot, "PhantomOverlayBench");
         string path = Path.Combine(dir, "bench.tmp");
@@ -68,7 +68,7 @@ public static class DiskBench
             {
                 ct.ThrowIfCancellationRequested();
                 RandomAccess.Write(h, seq, off);
-                progress("Escrita sequencial (1 MB)", 0.00 + 0.25 * off / fileBytes);
+                progress(L.T("Escrita sequencial (1 MB)"), 0.00 + 0.25 * off / fileBytes);
             }
             double seqWrite = fileMb / sw.Elapsed.TotalSeconds;
 
@@ -78,7 +78,7 @@ public static class DiskBench
             {
                 ct.ThrowIfCancellationRequested();
                 RandomAccess.Read(h, seq, off);
-                progress("Leitura sequencial (1 MB)", 0.25 + 0.25 * off / fileBytes);
+                progress(L.T("Leitura sequencial (1 MB)"), 0.25 + 0.25 * off / fileBytes);
             }
             double seqRead = fileMb / sw.Elapsed.TotalSeconds;
 
@@ -86,16 +86,16 @@ public static class DiskBench
 
             // ---------- 4 KB aleatório, 1 requisição por vez: leitura ----------
             var small = new Span<byte>(seqMem, Small);
-            double readIops = RandomLoop(h, small, slots, write: false, progress, "Leitura 4 KB aleatória (1 por vez)", 0.50, 0.15, ct, out double readLat);
+            double readIops = RandomLoop(h, small, slots, write: false, progress, L.T("Leitura 4 KB aleatória (1 por vez)"), 0.50, 0.15, ct, out double readLat);
 
             // ---------- 4 KB aleatório, 1 requisição por vez: escrita ----------
-            double writeIops = RandomLoop(h, small, slots, write: true, progress, "Escrita 4 KB aleatória (1 por vez)", 0.65, 0.15, ct, out double writeLat);
+            double writeIops = RandomLoop(h, small, slots, write: true, progress, L.T("Escrita 4 KB aleatória (1 por vez)"), 0.65, 0.15, ct, out double writeLat);
 
             // ---------- 4 KB aleatório, 8 requisições em paralelo: leitura ----------
-            progress("Leitura 4 KB aleatória (8 em paralelo)", 0.80);
+            progress(L.T("Leitura 4 KB aleatória (8 em paralelo)"), 0.80);
             double q8 = ParallelRead(h, slots, 8, ct, progress);
 
-            progress("Concluído", 1.0);
+            progress(L.T("Concluído"), 1.0);
             return new DiskBenchResult(driveRoot.TrimEnd('\\'), fileMb, seqRead, seqWrite, readIops, writeIops, readLat, writeLat, q8);
         }
         finally
@@ -161,7 +161,7 @@ public static class DiskBench
             }, TaskCreationOptions.LongRunning);
         }
         while (!Task.WaitAll(tasks, 150))
-            progress("Leitura 4 KB aleatória (8 em paralelo)", 0.80 + 0.19 * Math.Min(1, sw.Elapsed.TotalSeconds / RandomSeconds));
+            progress(L.T("Leitura 4 KB aleatória (8 em paralelo)"), 0.80 + 0.19 * Math.Min(1, sw.Elapsed.TotalSeconds / RandomSeconds));
         ct.ThrowIfCancellationRequested();
         return total / sw.Elapsed.TotalSeconds;
     }

@@ -20,7 +20,7 @@ namespace PhantomOverlay.Views.Pages;
 /// </summary>
 public partial class DiskMarkPage : PageBase
 {
-    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+    private static CultureInfo Pt => DmMeasure.Culture;
     private static readonly double[] Durations = { 2, 5, 10, 20 };
     private static readonly double[] Intervals = { 0, 1, 3, 5, 10, 30 };
 
@@ -38,6 +38,7 @@ public partial class DiskMarkPage : PageBase
     public DiskMarkPage()
     {
         InitializeComponent();
+        if (L.Active) LblUnit.Text = L.T("UNIDADE (medida)"); // aqui é unidade de medida, não o disco
         foreach (long s in DiskMarkRunner.Sizes) SizeBox.Items.Add(new ComboBoxItem { Content = DiskMarkRunner.SizeText(s) });
         SizeBox.SelectedIndex = Array.IndexOf(DiskMarkRunner.Sizes, 1L << 30);
         LoadTargets();
@@ -72,7 +73,7 @@ public partial class DiskMarkPage : PageBase
                     {
                         if (!d.IsReady || d.DriveType is not (DriveType.Fixed or DriveType.Removable)) continue;
                         string label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? "" : $" {d.VolumeLabel}";
-                        list.Add(new Target(d.Name, $"{d.Name.TrimEnd('\\')}{label} · {Gb(d.AvailableFreeSpace)} livres de {Gb(d.TotalSize)}"));
+                        list.Add(new Target(d.Name, $"{d.Name.TrimEnd('\\')}{label} · " + L.F("{0} livres de {1}", Gb(d.AvailableFreeSpace), Gb(d.TotalSize))));
                     }
                     catch { }
                 }
@@ -80,7 +81,7 @@ public partial class DiskMarkPage : PageBase
             else
             {
                 string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                if (Directory.Exists(home)) list.Add(new Target(home, $"{home} (pasta pessoal)"));
+                if (Directory.Exists(home)) list.Add(new Target(home, L.F("{0} (pasta pessoal)", home)));
                 foreach (var line in File.ReadLines("/proc/mounts"))
                 {
                     var p = line.Split(' ');
@@ -90,7 +91,7 @@ public partial class DiskMarkPage : PageBase
                     try
                     {
                         var di = new DriveInfo(mnt);
-                        list.Add(new Target(mnt, $"{mnt} · {Gb(di.AvailableFreeSpace)} livres de {Gb(di.TotalSize)}"));
+                        list.Add(new Target(mnt, $"{mnt} · " + L.F("{0} livres de {1}", Gb(di.AvailableFreeSpace), Gb(di.TotalSize))));
                     }
                     catch { }
                 }
@@ -99,7 +100,7 @@ public partial class DiskMarkPage : PageBase
         catch { }
         // Pasta escolhida pelo usuário (que não seja a raiz de uma unidade listada)
         if (saved != null && Directory.Exists(saved) && list.All(x => !SamePath(x.Folder, saved)))
-            list.Add(new Target(saved, $"Pasta: {saved}"));
+            list.Add(new Target(saved, L.F("Pasta: {0}", saved)));
 
         TargetBox.Items.Clear();
         foreach (var t in list) TargetBox.Items.Add(new ComboBoxItem { Content = t.Text, Tag = t });
@@ -127,7 +128,7 @@ public partial class DiskMarkPage : PageBase
 
     private async void BtnFolder_Click(object? sender, RoutedEventArgs e)
     {
-        string? folder = await Dialogs.PickFolder("Pasta para o arquivo de teste");
+        string? folder = await Dialogs.PickFolder(L.T("Pasta para o arquivo de teste"));
         if (folder == null) return;
         Hub.Settings.UiState["DiskMark.Target"] = folder;
         try { Hub.Settings.Save(); } catch { }
@@ -182,7 +183,7 @@ public partial class DiskMarkPage : PageBase
     private void BuildRows()
     {
         if (TestGrid == null) return;
-        ProfileText.Text = _profile.Description;
+        ProfileText.Text = L.T(_profile.Description);
         // Mantém a linha 0 (TUDO + cabeçalhos) e recria o resto
         foreach (var c in TestGrid.Children.Where(c => Grid.GetRow(c) > 0).ToList()) TestGrid.Children.Remove(c);
         while (TestGrid.RowDefinitions.Count > 1) TestGrid.RowDefinitions.RemoveAt(1);
@@ -199,8 +200,9 @@ public partial class DiskMarkPage : PageBase
             var btn = new Button { Content = new StackPanel { Children = { name, queue } } };
             btn.Classes.Add("outline");
             btn.Classes.Add("dmtest");
-            ToolTip.SetTip(btn, $"Rodar só este teste: {(t.Sequential ? "sequencial" : "aleatório")}, blocos de {t.BlockText}iB, " +
-                                $"{t.Queue} {(t.Queue == 1 ? "requisição" : "requisições")} na fila × {t.Threads} {(t.Threads == 1 ? "thread" : "threads")}");
+            ToolTip.SetTip(btn, L.F(t.Sequential ? "Rodar só este teste: sequencial, blocos de {0}iB" : "Rodar só este teste: aleatório, blocos de {0}iB", t.BlockText) + ", " +
+                                L.F(t.Queue == 1 ? "{0} requisição na fila" : "{0} requisições na fila", t.Queue) + " × " +
+                                L.F(t.Threads == 1 ? "{0} thread" : "{0} threads", t.Threads));
             btn.Click += async (_, _) => await RunFromUi(new List<int> { index });
             Grid.SetRow(btn, row);
             TestGrid.Children.Add(btn);
@@ -232,7 +234,7 @@ public partial class DiskMarkPage : PageBase
     {
         if (ReadUnit == null) return;
         var u = Unit;
-        ReadUnit.Text = WriteUnit.Text = DmMeasure.UnitText(u) + (u == DmUnit.LatencyUs ? " · menor é melhor" : "");
+        ReadUnit.Text = WriteUnit.Text = DmMeasure.UnitText(u) + (u == DmUnit.LatencyUs ? L.T(" · menor é melhor") : "");
         var all = _readCells.Concat(_writeCells).Select(c => c.Result).Where(m => m != null).Select(m => m!.Value(u)).ToList();
         double best = all.Count == 0 ? 0 : u == DmUnit.LatencyUs ? all.Min() : all.Max();
         foreach (var c in _readCells.Concat(_writeCells)) c.Render(u, best);
@@ -246,14 +248,14 @@ public partial class DiskMarkPage : PageBase
     private void BtnStop_Click(object? sender, RoutedEventArgs e)
     {
         _cts?.Cancel();
-        StatusText.Text = "Parando…";
+        StatusText.Text = L.T("Parando…");
         BtnStop.IsEnabled = false;
     }
 
     private async Task RunFromUi(List<int> indexes)
     {
         if (_running) return;
-        if (SelectedTarget is not { } t) { await Dialogs.Warn("Escolha a unidade ou pasta do teste."); return; }
+        if (SelectedTarget is not { } t) { await Dialogs.Warn(L.T("Escolha a unidade ou pasta do teste.")); return; }
         var opt = new DmOptions
         {
             Folder = t.Folder,
@@ -273,7 +275,7 @@ public partial class DiskMarkPage : PageBase
     private async Task Run(List<int> indexes, DmOptions opt, string targetLabel)
     {
         if (_running) return;
-        if (Hub.BenchBusy) { await Dialogs.Warn("Termine o outro teste antes."); return; }
+        if (Hub.BenchBusy) { await Dialogs.Warn(L.T("Termine o outro teste antes.")); return; }
         var blocking = DiskMarkRunner.Check(opt.Folder, opt.SizeBytes).Where(w => w.Blocking).ToList();
         if (blocking.Count > 0) { RefreshWarnings(); await Dialogs.Warn(blocking[0].Text); return; }
 
@@ -331,15 +333,15 @@ public partial class DiskMarkPage : PageBase
             BtnCopy.IsEnabled = true;
 
             bool any = run.Results.Any(r => r.Read != null || r.Write != null);
-            StatusText.Text = run.Cancelled ? "Interrompido. Os números mostrados são parciais."
-                            : $"Concluído às {DateTime.Now:HH:mm:ss}." + (run.Note != null ? " " + run.Note : "");
+            StatusText.Text = run.Cancelled ? L.T("Interrompido. Os números mostrados são parciais.")
+                            : L.F("Concluído às {0:HH:mm:ss}.", DateTime.Now) + (run.Note != null ? " " + run.Note : "");
             if (any && !run.Cancelled) SaveRecord(run, targetLabel);
         }
         catch (Exception ex)
         {
             lastRunning?.SetRunning(false);
-            StatusText.Text = "Falhou: " + ex.Message;
-            await Dialogs.Warn("Não foi possível concluir o teste de disco:\n" + ex.Message);
+            StatusText.Text = L.F("Falhou: {0}", ex.Message);
+            await Dialogs.Warn(L.F("Não foi possível concluir o teste de disco:\n{0}", ex.Message));
         }
         finally
         {
@@ -369,7 +371,7 @@ public partial class DiskMarkPage : PageBase
         OptionsCard.IsEnabled = !on;
         BtnStop.IsEnabled = on;
         Progress.IsVisible = on;
-        if (on) { Progress.Value = 0; StatusText.Text = "Preparando…"; }
+        if (on) { Progress.Value = 0; StatusText.Text = L.T("Preparando…"); }
     }
 
     private void SaveRecord(DmRun run, string target)
@@ -384,9 +386,9 @@ public partial class DiskMarkPage : PageBase
             foreach (var old in mine) Hub.Settings.BenchRecords.Remove(old);
             Hub.Settings.Save();
             var first = run.Results.FirstOrDefault(r => r.Read != null || r.Write != null);
-            string headline = first?.Read != null ? $"{first.Test.Full} leitura {first.Read.MBps.ToString("N0", Pt)} MB/s"
-                            : first?.Write != null ? $"{first.Test.Full} escrita {first.Write.MBps.ToString("N0", Pt)} MB/s" : "";
-            Hub.AddEvent("SpeedometerMedium", "Disk Mark concluído", $"{target} · {run.ProfileName} · {headline}",
+            string headline = first?.Read != null ? L.F("{0} leitura {1} MB/s", first.Test.Full, first.Read.MBps.ToString("N0", Pt))
+                            : first?.Write != null ? L.F("{0} escrita {1} MB/s", first.Test.Full, first.Write.MBps.ToString("N0", Pt)) : "";
+            Hub.AddEvent("SpeedometerMedium", L.T("Disk Mark concluído"), $"{target} · {L.T(run.ProfileName)} · {headline}",
                          $"{score.ToString("N0", Pt)} MB/s");
         }
         catch { }
@@ -396,11 +398,11 @@ public partial class DiskMarkPage : PageBase
     private void LoadHistory()
     {
         var items = Hub.Settings.BenchRecords.Where(r => r.Test == "diskmark").OrderByDescending(r => r.Date).Take(15)
-            .Select(r => new HistoryItem(r.Date.ToString("dd/MM/yyyy HH:mm"), r.Summary, $"{r.Score.ToString("N0", Pt)} MB/s")).ToList();
+            .Select(r => new HistoryItem(r.Date.ToString("dd/MM/yyyy HH:mm"), DiskMarkText.LocalizeLine(r.Summary), $"{r.Score.ToString("N0", Pt)} MB/s")).ToList();
         HistoryList.ItemsSource = items;
         HistoryEmpty.IsVisible = items.Count == 0;
         int total = Hub.Settings.BenchRecords.Count(r => r.Test == "diskmark");
-        HistoryCount.Text = total > 0 ? $"{total} {(total == 1 ? "resultado" : "resultados")}" : "";
+        HistoryCount.Text = total > 0 ? L.F(total == 1 ? "{0} resultado" : "{0} resultados", total) : "";
     }
 
     // ======================= Copiar =======================
@@ -418,15 +420,15 @@ public partial class DiskMarkPage : PageBase
             }
             string version = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "";
             string text = DiskMarkText.Summary(_lastRun, _lastTarget, model, version);
-            var cb = TopLevel.GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException("área de transferência indisponível");
+            var cb = TopLevel.GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException(L.T("área de transferência indisponível"));
             await cb.SetTextAsync(text);
-            BtnCopyText.Text = "COPIADO";
+            BtnCopyText.Text = L.T("COPIADO");
             await Task.Delay(1500);
         }
         catch (Exception ex)
         {
-            await Dialogs.Warn("Não foi possível copiar o resultado: " + ex.Message);
+            await Dialogs.Warn(L.F("Não foi possível copiar o resultado: {0}", ex.Message));
         }
-        finally { BtnCopyText.Text = "COPIAR RESULTADO"; }
+        finally { BtnCopyText.Text = L.T("COPIAR RESULTADO"); }
     }
 }

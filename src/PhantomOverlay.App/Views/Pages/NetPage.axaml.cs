@@ -23,12 +23,12 @@ public partial class NetPage : PageBase
     private async void BtnNetTest_Click(object? sender, RoutedEventArgs e)
     {
         if (_netRunning) { _netCts?.Cancel(); return; }
-        if (Hub.BenchBusy) { NetStatus.Text = "Termine o outro teste antes."; return; }
+        if (Hub.BenchBusy) { NetStatus.Text = L.T("Termine o outro teste antes."); return; }
 
         _netRunning = true;
         _netCts = new CancellationTokenSource();
         var ct = _netCts.Token;
-        BtnNetTest.Content = "CANCELAR";
+        BtnNetTest.Content = L.T("CANCELAR");
         NetCards.ItemsSource = null;
         SetProgress(0);
         try
@@ -41,17 +41,17 @@ public partial class NetPage : PageBase
             }), ct);
             Hub.LastNet = cards;
             NetCards.ItemsSource = cards;
-            NetStatus.Text = $"Concluído às {DateTime.Now:HH:mm:ss}. O resultado entra no relatório exportado.";
+            NetStatus.Text = L.F("Concluído às {0:HH:mm:ss}. O resultado entra no relatório exportado.", DateTime.Now);
             SetProgress(1);
         }
-        catch (OperationCanceledException) { NetStatus.Text = "Teste cancelado."; SetProgress(0); }
-        catch (Exception ex) { NetStatus.Text = "Falhou: " + ex.Message; SetProgress(0); }
+        catch (OperationCanceledException) { NetStatus.Text = L.T("Teste cancelado."); SetProgress(0); }
+        catch (Exception ex) { NetStatus.Text = L.F("Falhou: {0}", ex.Message); SetProgress(0); }
         finally
         {
             _netRunning = false;
             _netCts?.Dispose();
             _netCts = null;
-            BtnNetTest.Content = "TESTAR";
+            BtnNetTest.Content = L.T("TESTAR");
         }
     }
 }

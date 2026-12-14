@@ -51,19 +51,19 @@ public static class LinuxIntegration
                "Type=Application\n" +
                "Version=1.0\n" +
                "Name=PhantomOverlay\n" +
-               "GenericName=Monitor de hardware\n" +
-               "Comment=Monitor de hardware, overlay de FPS e benchmarks\n" +
+               $"GenericName={L.T("Monitor de hardware")}\n" +
+               $"Comment={L.T("Monitor de hardware, overlay de FPS e benchmarks")}\n" +
                $"Exec={Quote(exe)}\n" +
                $"Path={dir}\n" +
                "Icon=phantomoverlay\n" +
                "Terminal=false\n" +
                "Categories=System;Monitor;\n" +
-               "Keywords=hardware;sensores;temperatura;fps;overlay;benchmark;\n" +
+               $"Keywords={L.T("hardware;sensores;temperatura;fps;overlay;benchmark;")}\n" +
                "StartupWMClass=PhantomOverlay\n" +
                "Actions=Desinstalar;\n" +
                "\n" +
                "[Desktop Action Desinstalar]\n" +
-               "Name=Desinstalar o PhantomOverlay\n" +
+               $"Name={L.T("Desinstalar o PhantomOverlay")}\n" +
                $"Exec={Quote(setup)} --uninstall\n";
     }
 
@@ -76,7 +76,7 @@ public static class LinuxIntegration
         var link = new FileInfo(Platform.LinuxBinLink);
         if (link.Exists || link.LinkTarget != null) link.Delete();
         File.CreateSymbolicLink(Platform.LinuxBinLink, exe);
-        log($"Link criado: {Platform.LinuxBinLink} -> {exe}");
+        log(L.F("Link criado: {0} -> {1}", Platform.LinuxBinLink, exe));
 
         // Ícone (hicolor 256x256)
         Directory.CreateDirectory(Path.GetDirectoryName(Platform.LinuxIcon)!);
@@ -86,7 +86,7 @@ public static class LinuxIntegration
             {
                 using var dst = File.Create(Platform.LinuxIcon);
                 src.CopyTo(dst);
-                log($"Ícone: {Platform.LinuxIcon}");
+                log(L.F("Ícone: {0}", Platform.LinuxIcon));
             }
         }
 
@@ -104,7 +104,7 @@ public static class LinuxIntegration
                 File.WriteAllText(shortcut, entry);
                 MakeExecutable(shortcut);
                 Platform.Run("gio", new[] { "set", shortcut, "metadata::trusted", "true" }, 5000); // GNOME: "permitir executar"
-                log($"Atalho: {shortcut}");
+                log(L.F("Atalho: {0}", shortcut));
             }
             else if (File.Exists(shortcut)) File.Delete(shortcut);
         }
@@ -130,9 +130,9 @@ public static class LinuxIntegration
                 string want = $"Exec=\"{exe}\"{(minimized ? " --minimized" : "")}";
                 if (lines[i] != want) { lines[i] = want; changed = true; }
             }
-            if (changed) { File.WriteAllLines(f, lines); log($"Início automático atualizado: {f}"); }
+            if (changed) { File.WriteAllLines(f, lines); log(L.F("Início automático atualizado: {0}", f)); }
         }
-        catch (Exception ex) { log($"Aviso: início automático: {ex.Message}"); }
+        catch (Exception ex) { log(L.F("Aviso: início automático: {0}", ex.Message)); }
     }
 
     public static void Uninstall(Action<string> log)
@@ -144,9 +144,9 @@ public static class LinuxIntegration
             try
             {
                 var fi = new FileInfo(f);
-                if (fi.Exists || fi.LinkTarget != null) { fi.Delete(); log($"Removido: {f}"); }
+                if (fi.Exists || fi.LinkTarget != null) { fi.Delete(); log(L.F("Removido: {0}", f)); }
             }
-            catch (Exception ex) { log($"Aviso: não consegui remover {f}: {ex.Message}"); }
+            catch (Exception ex) { log(L.F("Aviso: não consegui remover {0}: {1}", f, ex.Message)); }
         }
         RefreshDesktopDatabase();
     }

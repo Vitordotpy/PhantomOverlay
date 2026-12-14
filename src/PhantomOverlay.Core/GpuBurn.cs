@@ -175,7 +175,7 @@ float4 PS(PSIn i) : SV_TARGET
             }
             hwnd = CreateWindowExW(0, cls, "PhantomOverlay · GPU burn", style, x, y, w, h,
                                    IntPtr.Zero, IntPtr.Zero, hInst, IntPtr.Zero);
-            if (hwnd == IntPtr.Zero) throw new InvalidOperationException("Não foi possível criar a janela de renderização.");
+            if (hwnd == IntPtr.Zero) throw new InvalidOperationException(L.T("Não foi possível criar a janela de renderização."));
 
             // ---- Dispositivo na GPU escolhida (por nome; senão a com mais VRAM) ----
             var factory = Keep(DXGI.CreateDXGIFactory1<IDXGIFactory2>());
@@ -188,7 +188,7 @@ float4 PS(PSIn i) : SV_TARGET
             var adapter = candidates.FirstOrDefault(a => s.AdapterName.Length > 0 &&
                               a.Description1.Description.Contains(s.AdapterName, StringComparison.OrdinalIgnoreCase))
                           ?? candidates.OrderByDescending(a => a.Description1.DedicatedVideoMemory).FirstOrDefault()
-                          ?? throw new InvalidOperationException("Nenhuma GPU compatível com Direct3D 11.");
+                          ?? throw new InvalidOperationException(L.T("Nenhuma GPU compatível com Direct3D 11."));
             AdapterUsed = adapter.Description1.Description;
 
             D3D11.D3D11CreateDevice(adapter, DriverType.Unknown, DeviceCreationFlags.BgraSupport,

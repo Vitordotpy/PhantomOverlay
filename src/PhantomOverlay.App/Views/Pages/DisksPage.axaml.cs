@@ -27,14 +27,14 @@ public partial class DisksPage : PageBase
     {
         if (!OperatingSystem.IsWindows())
         {
-            DiskHealthStatus.Text = "Saúde dos discos disponível só no Windows por enquanto.";
+            DiskHealthStatus.Text = L.T("Saúde dos discos disponível só no Windows por enquanto.");
             BtnDiskRefresh.IsEnabled = false;
             return;
         }
         if (_diskHealthBusy) return;
         _diskHealthBusy = true;
         BtnDiskRefresh.IsEnabled = false;
-        DiskHealthStatus.Text = "Lendo os discos…";
+        DiskHealthStatus.Text = L.T("Lendo os discos…");
         try
         {
             var sensors = Hub.Monitor.Rows.ToList();
@@ -42,12 +42,12 @@ public partial class DisksPage : PageBase
             DiskCards.ItemsSource = cards;
             int bad = cards.Count(c => c.Verdict is DiskVerdict.Warning or DiskVerdict.Critical);
             DiskHealthStatus.Text = cards.Count == 0
-                ? "Nenhum disco encontrado."
+                ? L.T("Nenhum disco encontrado.")
                 : bad == 0
-                    ? $"{cards.Count} disco(s) · nenhum problema encontrado · lido às {DateTime.Now:HH:mm:ss}"
-                    : $"{cards.Count} disco(s) · {bad} precisa(m) de atenção · lido às {DateTime.Now:HH:mm:ss}";
+                    ? L.F("{0} disco(s) · nenhum problema encontrado · lido às {1:HH:mm:ss}", cards.Count, DateTime.Now)
+                    : L.F("{0} disco(s) · {1} precisa(m) de atenção · lido às {2:HH:mm:ss}", cards.Count, bad, DateTime.Now);
         }
-        catch (Exception ex) { DiskHealthStatus.Text = "Falhou: " + ex.Message; }
+        catch (Exception ex) { DiskHealthStatus.Text = L.F("Falhou: {0}", ex.Message); }
         finally
         {
             _diskHealthBusy = false;

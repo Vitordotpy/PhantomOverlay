@@ -18,10 +18,10 @@ public sealed class DiskHealthCard
     public string? Label { get; init; }
     public string VerdictText => Label ?? Verdict switch
     {
-        DiskVerdict.Good => "SAUDÁVEL",
-        DiskVerdict.Warning => "ATENÇÃO",
-        DiskVerdict.Critical => "CRÍTICO",
-        _ => "SEM DADOS"
+        DiskVerdict.Good => L.T("SAUDÁVEL"),
+        DiskVerdict.Warning => L.T("ATENÇÃO"),
+        DiskVerdict.Critical => L.T("CRÍTICO"),
+        _ => L.T("SEM DADOS")
     };
     /// <summary>Atenção, crítico e "sem dados" ganham destaque (selo preenchido); saudável fica só com contorno.</summary>
     public bool IsAlert => Verdict != DiskVerdict.Good;
@@ -67,7 +67,7 @@ public static class DiskHealth
                 raws[idx] = new Raw
                 {
                     Index = idx,
-                    Model = d["Model"]?.ToString()?.Trim() ?? $"Disco {idx}",
+                    Model = d["Model"]?.ToString()?.Trim() ?? L.F("Disco {0}", idx),
                     Serial = d["SerialNumber"]?.ToString()?.Trim() ?? "",
                     Firmware = d["FirmwareRevision"]?.ToString()?.Trim() ?? "",
                     Bus = pnp.StartsWith("USBSTOR", StringComparison.OrdinalIgnoreCase) ? "USB" : (d["InterfaceType"]?.ToString() ?? ""),
@@ -175,7 +175,7 @@ public static class DiskHealth
 
     private static DiskHealthCard ErrorCard(string msg) => new()
     {
-        Title = "Não foi possível ler os discos",
+        Title = L.T("Não foi possível ler os discos"),
         Verdict = DiskVerdict.Unknown,
         Reasons = msg,
     };
@@ -217,23 +217,23 @@ public static class DiskHealth
         var warn = new List<string>();
         bool anyData = r.Health != 5 || r.PredictFail != null || r.Wear != null || r.Temp != null || r.PowerOnHours != null;
 
-        if (r.PredictFail == true) crit.Add("O próprio disco avisa (S.M.A.R.T.) que deve falhar em breve. Faça backup agora.");
-        if (r.Health == 2) crit.Add("O Windows classifica o disco como NÃO saudável.");
-        else if (r.Health == 1) warn.Add("O Windows classifica a saúde do disco como \"atenção\".");
+        if (r.PredictFail == true) crit.Add(L.T("O próprio disco avisa (S.M.A.R.T.) que deve falhar em breve. Faça backup agora."));
+        if (r.Health == 2) crit.Add(L.T("O Windows classifica o disco como NÃO saudável."));
+        else if (r.Health == 1) warn.Add(L.T("O Windows classifica a saúde do disco como \"atenção\"."));
 
         if (r.Wear is double w)
         {
-            if (w >= 95) crit.Add($"Desgaste de {w:0}%: o SSD está no fim da vida útil. Troque e faça backup.");
-            else if (w >= 80) warn.Add($"Desgaste de {w:0}%: o SSD já gastou boa parte da vida útil. Planeje a troca.");
+            if (w >= 95) crit.Add(L.F("Desgaste de {0:0}%: o SSD está no fim da vida útil. Troque e faça backup.", w));
+            else if (w >= 80) warn.Add(L.F("Desgaste de {0:0}%: o SSD já gastou boa parte da vida útil. Planeje a troca.", w));
         }
         if (r.Temp is double t)
         {
             double okMax = isSsd ? 70 : 55, critMax = isSsd ? 85 : 65;
-            if (t >= critMax) crit.Add($"Temperatura de {t:0} °C é muito alta para este disco.");
-            else if (t >= okMax) warn.Add($"Temperatura de {t:0} °C está alta. Melhore a ventilação.");
+            if (t >= critMax) crit.Add(L.F("Temperatura de {0} é muito alta para este disco.", Units.FormatTemp(t)));
+            else if (t >= okMax) warn.Add(L.F("Temperatura de {0} está alta. Melhore a ventilação.", Units.FormatTemp(t)));
         }
         if (r.ReadErrUncorrected > 0 || r.WriteErrUncorrected > 0)
-            warn.Add($"Erros não corrigidos: {r.ReadErrUncorrected ?? 0} de leitura e {r.WriteErrUncorrected ?? 0} de escrita.");
+            warn.Add(L.F("Erros não corrigidos: {0} de leitura e {1} de escrita.", r.ReadErrUncorrected ?? 0, r.WriteErrUncorrected ?? 0));
 
         DiskVerdict v = crit.Count > 0 ? DiskVerdict.Critical
                       : warn.Count > 0 ? DiskVerdict.Warning
@@ -242,25 +242,25 @@ public static class DiskHealth
         var reasons = crit.Concat(warn).ToList();
         if (reasons.Count == 0)
             reasons.Add(v == DiskVerdict.Good
-                ? "Nenhum problema encontrado nas leituras disponíveis."
-                : "Este disco não informa dados de saúde (comum em pendrives e alguns HDs externos).");
+                ? L.T("Nenhum problema encontrado nas leituras disponíveis.")
+                : L.T("Este disco não informa dados de saúde (comum em pendrives e alguns HDs externos)."));
 
         string kind = r.Media.Length > 0 ? r.Media : (isSsd ? "SSD" : "");
-        var meta = new[] { kind, r.Bus, FmtSize(r.Size), r.Letters.Length > 0 ? "Unidades: " + r.Letters : "" }
+        var meta = new[] { kind, r.Bus, FmtSize(r.Size), r.Letters.Length > 0 ? L.F("Unidades: {0}", r.Letters) : "" }
                    .Where(x => !string.IsNullOrEmpty(x));
 
         var metrics = new List<KeyValuePair<string, string>>();
-        void M(string k, string? val) { if (val != null) metrics.Add(new(k, val)); }
-        M("Temperatura", r.Temp is double tt ? $"{tt:0} °C" + (r.TempMax is double tm && tm > 0 ? $" (máx. registrado {tm:0})" : "") : null);
+        void M(string k, string? val) { if (val != null) metrics.Add(new(L.T(k), val)); }
+        M("Temperatura", r.Temp is double tt ? Units.FormatTemp(tt) + (r.TempMax is double tm && tm > 0 ? L.F(" (máx. registrado {0})", Units.Temp(tm).ToString("0")) : "") : null);
         if (r.Wear is double wr) { M("Desgaste", $"{wr:0}%"); M("Vida útil restante", $"{Math.Max(0, 100 - wr):0}%"); }
-        M("Horas ligado", r.PowerOnHours is long h ? $"{h:N0} h ({h / 24.0:N0} dias)" : null);
+        M("Horas ligado", r.PowerOnHours is long h ? L.F("{0:N0} h ({1:N0} dias)", h, h / 24.0) : null);
         M("Ciclos liga/desliga", r.StartStop is long ss ? $"{ss:N0}" : null);
-        M("Erros de leitura", r.ReadErr is long re ? $"{re:N0}" + (r.ReadErrUncorrected is long ru && ru > 0 ? $" ({ru:N0} não corrigidos)" : "") : null);
-        M("Erros de escrita", r.WriteErr is long we ? $"{we:N0}" + (r.WriteErrUncorrected is long wu && wu > 0 ? $" ({wu:N0} não corrigidos)" : "") : null);
+        M("Erros de leitura", r.ReadErr is long re ? $"{re:N0}" + (r.ReadErrUncorrected is long ru && ru > 0 ? L.F(" ({0:N0} não corrigidos)", ru) : "") : null);
+        M("Erros de escrita", r.WriteErr is long we ? $"{we:N0}" + (r.WriteErrUncorrected is long wu && wu > 0 ? L.F(" ({0:N0} não corrigidos)", wu) : "") : null);
         M("Total gravado", r.WrittenGb is double wg && wg > 0 ? $"{wg:N0} GB" : null);
         M("Total lido", r.ReadGb is double rg && rg > 0 ? $"{rg:N0} GB" : null);
-        M("Falha prevista (S.M.A.R.T.)", r.PredictFail is bool pf ? (pf ? "SIM" : "Não") : null);
-        M("Saúde segundo o Windows", r.Health switch { 0 => "Saudável", 1 => "Atenção", 2 => "Não saudável", _ => null });
+        M("Falha prevista (S.M.A.R.T.)", r.PredictFail is bool pf ? (pf ? L.T("SIM") : L.T("Não")) : null);
+        M("Saúde segundo o Windows", r.Health switch { 0 => L.T("Saudável"), 1 => L.T("Atenção"), 2 => L.T("Não saudável"), _ => null });
         M("Firmware", r.Firmware.Length > 0 ? r.Firmware : null);
 
         return new DiskHealthCard

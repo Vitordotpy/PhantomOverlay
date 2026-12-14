@@ -25,25 +25,25 @@ public partial class MakerPortsPage : PageBase
         {
             _usb = UsbCleaner.List();
         }
-        catch (Exception ex) { UsbResult.Text = $"Não foi possível listar os dispositivos: {ex.Message}"; return; }
+        catch (Exception ex) { UsbResult.Text = L.F("Não foi possível listar os dispositivos: {0}", ex.Message); return; }
 
         static bool Relevant(UsbDevice d) => d.Port != null || d.Maker != null;
         var connected = _usb.Where(d => d.Present && Relevant(d)).ToList();
-        UsbConnected.Text = connected.Count == 0 ? "Nenhuma placa ou porta serial conectada."
+        UsbConnected.Text = connected.Count == 0 ? L.T("Nenhuma placa ou porta serial conectada.")
                           : string.Join("\n", connected.Select(d => $"{d.Port ?? "—"} · {d.Name}"));
 
         var shown = _usb.Where(d => !d.Present && (UsbShowAll.IsChecked == true || Relevant(d))).ToList();
         UsbList.ItemsSource = shown;
         int ghosts = _usb.Count(d => !d.Present);
         UsbSummary.Text = shown.Count == 0
-            ? "Nenhum registro antigo encontrado."
-            : $"{shown.Count} registros antigos na lista ({ghosts} dispositivos ausentes no total).";
+            ? L.T("Nenhum registro antigo encontrado.")
+            : L.F("{0} registros antigos na lista ({1} dispositivos ausentes no total).", shown.Count, ghosts);
 
         try
         {
             var (reserved, inUse) = UsbCleaner.ComStatus();
-            string R(IEnumerable<int> l) => l.Any() ? string.Join(", ", l.Select(n => $"COM{n}")) : "nenhum";
-            UsbComDb.Text = $"{reserved.Count} reservados: {R(reserved)}\nEm uso agora: {R(inUse)}";
+            string R(IEnumerable<int> l) => l.Any() ? string.Join(", ", l.Select(n => $"COM{n}")) : L.T("nenhum");
+            UsbComDb.Text = L.F("{0} reservados: {1}\nEm uso agora: {2}", reserved.Count, R(reserved), R(inUse));
         }
         catch (Exception ex) { UsbComDb.Text = ex.Message; }
         BtnComDbRestore.IsEnabled = Hub.Settings.ComDbBackup != null;
@@ -55,27 +55,26 @@ public partial class MakerPortsPage : PageBase
     private static async Task<bool> RequireAdmin()
     {
         if (SensorMonitor.IsElevated) return true;
-        await Dialogs.Warn("Esta ação precisa do PhantomOverlay aberto como administrador.");
+        await Dialogs.Warn(L.T("Esta ação precisa do PhantomOverlay aberto como administrador."));
         return false;
     }
 
     private async void BtnUsbRemove_Click(object? sender, RoutedEventArgs e)
     {
         var sel = _usb.Where(d => d.Selected && !d.Present).ToList();
-        if (sel.Count == 0) { UsbResult.Text = "Nenhum registro selecionado."; return; }
+        if (sel.Count == 0) { UsbResult.Text = L.T("Nenhum registro selecionado."); return; }
         if (!await RequireAdmin()) return;
         string names = string.Join("\n", sel.Take(12).Select(d => $"  • {d.Name}{(d.Port != null ? "" : $" ({d.Class})")}"))
-                       + (sel.Count > 12 ? $"\n  … e mais {sel.Count - 12}" : "");
-        if (!await Dialogs.Confirm($"Remover {sel.Count} registros de dispositivos que não estão conectados?\n\n{names}\n\n" +
-                                   "Se plugar algum deles de novo, o Windows reinstala automaticamente.", "MAKER")) return;
+                       + (sel.Count > 12 ? "\n  " + L.F("… e mais {0}", sel.Count - 12) : "");
+        if (!await Dialogs.Confirm(L.F("Remover {0} registros de dispositivos que não estão conectados?\n\n{1}\n\nSe plugar algum deles de novo, o Windows reinstala automaticamente.", sel.Count, names), L.T("MAKER"))) return;
 
         BtnUsbRemove.IsEnabled = false;
-        UsbResult.Text = "Removendo…";
+        UsbResult.Text = L.T("Removendo…");
         var (removed, failed) = await Task.Run(() => UsbCleaner.Remove(sel.Select(d => d.InstanceId)));
         BtnUsbRemove.IsEnabled = true;
-        UsbResult.Text = $"{removed} registros removidos." +
-                         (failed.Count > 0 ? $" Não removidos: {string.Join("; ", failed.Take(5))}" : "") +
-                         " Para liberar os números COM que eles prendiam, use \"Liberar números COM presos\".";
+        UsbResult.Text = L.F("{0} registros removidos.", removed) +
+                         (failed.Count > 0 ? " " + L.F("Não removidos: {0}", string.Join("; ", failed.Take(5))) : "") +
+                         " " + L.T("Para liberar os números COM que eles prendiam, use \"Liberar números COM presos\".");
         ScanUsb();
     }
 
@@ -84,20 +83,18 @@ public partial class MakerPortsPage : PageBase
         if (!await RequireAdmin()) return;
         var (reserved, inUse) = UsbCleaner.ComStatus();
         var freed = reserved.Except(inUse).ToList();
-        if (freed.Count == 0) { UsbResult.Text = "Nenhum número COM preso: todos os reservados estão em uso."; return; }
-        if (!await Dialogs.Confirm($"Liberar {freed.Count} números COM presos por dispositivos que não estão conectados?\n\n" +
-                                   $"Liberados: {string.Join(", ", freed.Select(n => $"COM{n}"))}\n" +
-                                   $"Mantidos (em uso): {(inUse.Count > 0 ? string.Join(", ", inUse.Select(n => $"COM{n}")) : "nenhum")}\n\n" +
-                                   "A próxima placa plugada vai receber um número baixo (COM3, COM4…). " +
-                                   "O valor atual fica guardado para \"Desfazer liberação\".", "MAKER")) return;
+        if (freed.Count == 0) { UsbResult.Text = L.T("Nenhum número COM preso: todos os reservados estão em uso."); return; }
+        if (!await Dialogs.Confirm(L.F("Liberar {0} números COM presos por dispositivos que não estão conectados?\n\nLiberados: {1}\nMantidos (em uso): {2}\n\nA próxima placa plugada vai receber um número baixo (COM3, COM4…). O valor atual fica guardado para \"Desfazer liberação\".",
+                                       freed.Count, string.Join(", ", freed.Select(n => $"COM{n}")),
+                                       inUse.Count > 0 ? string.Join(", ", inUse.Select(n => $"COM{n}")) : L.T("nenhum")), L.T("MAKER"))) return;
         try
         {
             var old = UsbCleaner.RebuildComDb();
             Hub.Settings.ComDbBackup ??= old; // guarda o original da primeira vez
             Hub.Settings.Save();
-            UsbResult.Text = $"Liberados: {string.Join(", ", freed.Select(n => $"COM{n}"))}. Plugue a placa de novo para ela pegar um número baixo.";
+            UsbResult.Text = L.F("Liberados: {0}. Plugue a placa de novo para ela pegar um número baixo.", string.Join(", ", freed.Select(n => $"COM{n}")));
         }
-        catch (Exception ex) { UsbResult.Text = $"Falhou: {ex.Message}"; }
+        catch (Exception ex) { UsbResult.Text = L.F("Falhou: {0}", ex.Message); }
         ScanUsb();
     }
 
@@ -109,9 +106,9 @@ public partial class MakerPortsPage : PageBase
             UsbCleaner.RestoreComDb(Hub.Settings.ComDbBackup);
             Hub.Settings.ComDbBackup = null;
             Hub.Settings.Save();
-            UsbResult.Text = "Reservas de números COM restauradas para como estavam.";
+            UsbResult.Text = L.T("Reservas de números COM restauradas para como estavam.");
         }
-        catch (Exception ex) { UsbResult.Text = $"Falhou: {ex.Message}"; }
+        catch (Exception ex) { UsbResult.Text = L.F("Falhou: {0}", ex.Message); }
         ScanUsb();
     }
 }

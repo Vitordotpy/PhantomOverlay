@@ -32,7 +32,7 @@ internal static class WinDiskReader
             for (int i = 0; i < 32; i++)
             {
                 using var h = WinStorage.Open($@"\\.\PhysicalDrive{i}", 0, out _);
-                if (h != null) wmi[i] = new WmiDisk { Index = i, Model = $"Disco {i}" };
+                if (h != null) wmi[i] = new WmiDisk { Index = i, Model = L.F("Disco {0}", i) };
             }
 
         var mounts = VolumeMap();
@@ -50,7 +50,7 @@ internal static class WinDiskReader
                 CapacityBytes = w.Size,
             };
             try { ReadDrive(r, w, snap.Elevated); }
-            catch (Exception ex) { r.Notes.Add("Falha na leitura: " + ex.Message); }
+            catch (Exception ex) { r.Notes.Add(L.F("Falha na leitura: {0}", ex.Message)); }
 
             if (mounts.TryGetValue(w.Index, out var letters)) r.Mounts.AddRange(letters);
             FillFromWindows(r, w);
@@ -60,15 +60,14 @@ internal static class WinDiskReader
         }
 
         if (!snap.Elevated)
-            snap.Note = "Sem administrador: os atributos vêm pelo Windows, sem os limites (thresholds), o modo SATA e os recursos ATA. " +
-                        "Abra o PhantomOverlay como administrador para a leitura completa direto do disco.";
+            snap.Note = L.T("Sem administrador: os atributos vêm pelo Windows, sem os limites (thresholds), o modo SATA e os recursos ATA. Abra o PhantomOverlay como administrador para a leitura completa direto do disco.");
         return snap;
     }
 
     private static void ReadDrive(DriveReport r, WmiDisk w, bool elevated)
     {
         using var q = WinStorage.Open(r.Device, 0, out int openErr);
-        if (q == null) { r.Notes.Add("Não foi possível abrir o disco: " + WinStorage.ErrorText(openErr)); return; }
+        if (q == null) { r.Notes.Add(L.F("Não foi possível abrir o disco: {0}", WinStorage.ErrorText(openErr))); return; }
 
         var dev = WinStorage.GetDevice(q);
         int bus = dev?.BusType ?? 0;
@@ -98,7 +97,7 @@ internal static class WinDiskReader
 
         // Comandos com handle de leitura/gravação (exigem administrador)
         using var rw = WinStorage.Open(r.Device, WinStorage.GENERIC_READ | WinStorage.GENERIC_WRITE, out int rwErr);
-        if (rw == null && rwErr != 5) r.Notes.Add("Acesso direto: " + WinStorage.ErrorText(rwErr));
+        if (rw == null && rwErr != 5) r.Notes.Add(L.F("Acesso direto: {0}", WinStorage.ErrorText(rwErr)));
 
         if (bus == 17) ReadNvme(r, q, rw, w);
         else ReadAta(r, q, rw, bus, elevated);
@@ -106,10 +105,10 @@ internal static class WinDiskReader
         // Recursos informados pelo Windows quando o IDENTIFY não veio
         if (r.Features.Count == 0)
         {
-            r.Features.Add(new("S.M.A.R.T.", r.SmartRead ? true : null, null, "Autodiagnóstico do disco"));
-            if (dev != null) r.Features.Add(new("NCQ", dev.CommandQueueing, null, "Fila de comandos"));
-            r.Features.Add(new("TRIM", trim, trim, "Avisa o SSD sobre blocos apagados"));
-            if (cache is { } c) r.Features.Add(new("Cache de gravação", c.Present, c.Enabled, "Cache volátil de gravação"));
+            r.Features.Add(new("S.M.A.R.T.", r.SmartRead ? true : null, null, L.T("Autodiagnóstico do disco")));
+            if (dev != null) r.Features.Add(new("NCQ", dev.CommandQueueing, null, L.T("Fila de comandos")));
+            r.Features.Add(new("TRIM", trim, trim, L.T("Avisa o SSD sobre blocos apagados")));
+            if (cache is { } c) r.Features.Add(new("Cache de gravação", c.Present, c.Enabled, L.T("Cache volátil de gravação")));
         }
         else
         {
@@ -149,7 +148,7 @@ internal static class WinDiskReader
 
         var id = Try(1, 1, 0, 4096, out int idErr);
         if (id != null) { SmartParser.ParseNvmeIdentify(id, r); r.Sources.Add("NVMe Identify"); }
-        else r.Notes.Add("NVMe Identify: " + WinStorage.ErrorText(idErr));
+        else r.Notes.Add(L.F("NVMe Identify: {0}", WinStorage.ErrorText(idErr)));
 
         var log = Try(2, 2, 0, 512, out int logErr);
         if (log == null) log = Try(2, 2, unchecked((int)0xFFFFFFFF), 512, out logErr);
@@ -158,7 +157,7 @@ internal static class WinDiskReader
             SmartParser.ApplyNvmeHealth(NvmeHealth.FromLog(log), r);
             r.Sources.Add("log de saúde NVMe");
         }
-        else r.Notes.Add("Log de saúde NVMe: " + WinStorage.ErrorText(logErr));
+        else r.Notes.Add(L.F("Log de saúde NVMe: {0}", WinStorage.ErrorText(logErr)));
 
         if (w.Pnp.Length > 0 && WinStorage.PcieLink(w.Pnp) is { } link)
         {
@@ -223,7 +222,7 @@ internal static class WinDiskReader
         if (smart != null)
         {
             SmartParser.ParseAtaSmart(smart, thresholds, r);
-            if (thresholds == null) r.Notes.Add("Os limites (thresholds) não puderam ser lidos.");
+            if (thresholds == null) r.Notes.Add(L.T("Os limites (thresholds) não puderam ser lidos."));
         }
         if (path != null) r.Sources.Add(path);
 
@@ -239,14 +238,14 @@ internal static class WinDiskReader
                     r.Sources.Add("IOCTL_STORAGE_PREDICT_FAILURE");
                     var wmiTh = WmiThresholds(r.Index);
                     if (wmiTh != null) { SmartParser.ParseAtaSmart(p.Data, wmiTh, r); r.Sources.Add("limites via WMI"); }
-                    else r.Notes.Add("Atributos lidos sem os limites (thresholds): o estado \"Ruim\" por limite não pode ser avaliado.");
+                    else r.Notes.Add(L.T("Atributos lidos sem os limites (thresholds): o estado \"Ruim\" por limite não pode ser avaliado."));
                 }
             }
             if (!r.SmartRead)
             {
-                if (rw == null && !elevated) r.Notes.Add("Tabela S.M.A.R.T.: precisa de administrador.");
-                else if (rw != null) r.Notes.Add($"Tabela S.M.A.R.T.: {WinStorage.ErrorText(lastErr != 0 ? lastErr : pfErr)}" +
-                                                 (usb ? " (muitas pontes USB não repassam comandos ATA)" : ""));
+                if (rw == null && !elevated) r.Notes.Add(L.T("Tabela S.M.A.R.T.: precisa de administrador."));
+                else if (rw != null) r.Notes.Add(L.F("Tabela S.M.A.R.T.: {0}", WinStorage.ErrorText(lastErr != 0 ? lastErr : pfErr)) +
+                                                 (usb ? L.T(" (muitas pontes USB não repassam comandos ATA)") : ""));
             }
         }
     }
@@ -279,7 +278,7 @@ internal static class WinDiskReader
                 map[idx] = new WmiDisk
                 {
                     Index = idx,
-                    Model = d["Model"]?.ToString()?.Trim() ?? $"Disco {idx}",
+                    Model = d["Model"]?.ToString()?.Trim() ?? L.F("Disco {0}", idx),
                     Serial = d["SerialNumber"]?.ToString()?.Trim() ?? "",
                     Firmware = d["FirmwareRevision"]?.ToString()?.Trim() ?? "",
                     Interface = pnp.StartsWith("USBSTOR", StringComparison.OrdinalIgnoreCase) ? "USB" : d["InterfaceType"]?.ToString() ?? "",

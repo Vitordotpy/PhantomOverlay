@@ -16,7 +16,7 @@ public static class DiskMarkText
         sb.AppendLine("------------------------------------------------------------------------------");
         sb.AppendLine($" PhantomOverlay · Disk Mark {appVersion}".TrimEnd());
         sb.AppendLine("------------------------------------------------------------------------------");
-        sb.AppendLine(" * MB/s = 1.000.000 bytes/s · E/S sem cache, fila assíncrona real");
+        sb.AppendLine(" " + L.T("* MB/s = 1.000.000 bytes/s · E/S sem cache, fila assíncrona real"));
         sb.AppendLine();
         void Block(string title, Func<DmResult, DmMeasure?> pick)
         {
@@ -29,16 +29,16 @@ public static class DiskMarkText
             }
             sb.AppendLine();
         }
-        Block("Leitura", r => r.Read);
-        Block("Escrita", r => r.Write);
-        sb.AppendLine($"  Perfil: {run.ProfileName}");
-        sb.AppendLine($"  Teste: {DiskMarkRunner.SizeText(o.SizeBytes)} (x{o.Passes}) · {o.MeasureSeconds:0} s por passada · intervalo {o.IntervalSeconds:0} s");
-        sb.AppendLine($"  Dados: {(o.ZeroFill ? "zerados" : "aleatórios")}");
-        sb.AppendLine($"  Destino: {target}" + (string.IsNullOrEmpty(diskModel) ? "" : $" · {diskModel}"));
-        sb.AppendLine($"  Data: {run.At:dd/MM/yyyy HH:mm:ss}");
-        sb.AppendLine($"  Sistema: {RuntimeInfo()}");
-        if (!run.DirectIo || run.Note != null) sb.AppendLine($"  Obs.: {run.Note}");
-        if (run.Cancelled) sb.AppendLine("  Obs.: teste interrompido; os números são parciais.");
+        Block(L.T("Leitura"), r => r.Read);
+        Block(L.T("Escrita"), r => r.Write);
+        sb.AppendLine("  " + L.F("Perfil: {0}", L.T(run.ProfileName)));
+        sb.AppendLine("  " + L.F("Teste: {0} (x{1}) · {2:0} s por passada · intervalo {3:0} s", DiskMarkRunner.SizeText(o.SizeBytes), o.Passes, o.MeasureSeconds, o.IntervalSeconds));
+        sb.AppendLine("  " + L.F("Dados: {0}", o.ZeroFill ? L.T("zerados") : L.T("aleatórios")));
+        sb.AppendLine("  " + L.F("Destino: {0}", target) + (string.IsNullOrEmpty(diskModel) ? "" : $" · {diskModel}"));
+        sb.AppendLine("  " + L.F("Data: {0:dd/MM/yyyy HH:mm:ss}", run.At));
+        sb.AppendLine("  " + L.F("Sistema: {0}", RuntimeInfo()));
+        if (!run.DirectIo || run.Note != null) sb.AppendLine("  " + L.F("Obs.: {0}", run.Note));
+        if (run.Cancelled) sb.AppendLine("  " + L.T("Obs.: teste interrompido; os números são parciais."));
         return sb.ToString();
     }
 
@@ -48,7 +48,24 @@ public static class DiskMarkText
         catch { return Environment.OSVersion.ToString(); }
     }
 
-    /// <summary>Uma linha para o histórico (Settings.BenchRecords, Test = "diskmark").</summary>
+    /// <summary>
+    /// Linha do histórico (gravada em português por OneLine) no idioma da tela: "L x / E y" e o nome do perfil.
+    /// </summary>
+    public static string LocalizeLine(string line)
+    {
+        if (!L.Active || string.IsNullOrEmpty(line)) return line;
+        line = System.Text.RegularExpressions.Regex.Replace(line, @"(?<=Q\d+T\d+ )L (\S+) / E (\S+)",
+            m => L.F("L {0} / E {1}", m.Groups[1].Value, m.Groups[2].Value));
+        int cut = line.LastIndexOf(" · ", StringComparison.Ordinal);
+        if (cut >= 0)
+        {
+            string last = line[(cut + 3)..];
+            if (DmProfiles.All.Any(p => p.Name == last)) line = line[..(cut + 3)] + L.T(last);
+        }
+        return line;
+    }
+
+    /// <summary>Uma linha para o histórico (Settings.BenchRecords, Test = "diskmark"). Fica em português (LocalizeLine ao mostrar).</summary>
     public static string OneLine(DmRun run, string target)
     {
         var parts = new List<string> { target };

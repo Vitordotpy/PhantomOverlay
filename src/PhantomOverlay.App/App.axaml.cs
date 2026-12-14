@@ -26,6 +26,11 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // Captura de desenvolvimento: PHANTOM_SHOT_LANG=en|es|pt e PHANTOM_SHOT_FAHRENHEIT=1 (sem salvar).
+            bool dev = AppSettings.ReadOnly;
+            L.Init(dev && Environment.GetEnvironmentVariable("PHANTOM_SHOT_LANG") is { Length: > 0 } lang ? lang : Hub.Settings.Language);
+            Units.Fahrenheit = dev && Environment.GetEnvironmentVariable("PHANTOM_SHOT_FAHRENHEIT") == "1" || Hub.Settings.Fahrenheit;
+            UiTranslator.Install(); // traduz também itens de listas e o que aparece depois
             ThemeService.Apply(Hub.Settings.LightTheme);
             Resources["Mono"] = new Avalonia.Media.FontFamily(OperatingSystem.IsWindows() ? "Consolas" : "DejaVu Sans Mono");
             Hub.Start();
@@ -34,6 +39,9 @@ public partial class App : Application
             desktop.MainWindow = _main;
             CreateTray();
             DeviceWatcher.Start();
+            // Captura de desenvolvimento: PHANTOM_SHOT_TRAY=cpu.load,gpu.temp liga essas leituras (sem salvar).
+            if (AppSettings.ReadOnly && Environment.GetEnvironmentVariable("PHANTOM_SHOT_TRAY") is { Length: > 0 } tr)
+                Hub.Settings.TrayReadouts = tr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
             TrayReadouts.Start();
             UpdateService.Start();
 
@@ -58,9 +66,9 @@ public partial class App : Application
         try
         {
             var menu = new NativeMenu();
-            var open = new NativeMenuItem("Abrir o PhantomOverlay");
+            var open = new NativeMenuItem(L.T("Abrir o PhantomOverlay"));
             open.Click += (_, _) => ShowMain();
-            var exit = new NativeMenuItem("Sair");
+            var exit = new NativeMenuItem(L.T("Sair"));
             exit.Click += (_, _) => Exit();
             menu.Items.Add(open);
             menu.Items.Add(new NativeMenuItemSeparator());
@@ -171,6 +179,9 @@ public partial class App : Application
             }
         }
         catch (Exception ex) { File.WriteAllText(path + ".err.txt", ex.ToString()); }
+        // PHANTOM_SHOT_HOLD=<s>: fica aberto mais um pouco (para conferir a faixa da barra de tarefas, a bandeja...).
+        if (double.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHOT_HOLD"), out double hold))
+            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(hold, 0, 120)));
         Exit();
     }
 }

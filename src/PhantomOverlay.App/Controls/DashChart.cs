@@ -64,7 +64,7 @@ public sealed class DashChart : Control
         }
 
         // Eixo de tempo
-        string[] xs = { range >= 60 ? $"-{range / 60} min" : $"-{range} s", range >= 120 ? $"-{range / 120} min" : $"-{range / 2} s", "agora" };
+        string[] xs = { range >= 60 ? $"-{range / 60} min" : $"-{range} s", range >= 120 ? $"-{range / 120} min" : $"-{range / 2} s", L.T("agora") };
         for (int k = 0; k < 3; k++)
         {
             var t = Text(xs[k], 11, faint);

@@ -40,7 +40,7 @@ public static class AutoStart
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(LinuxFile)!);
                 File.WriteAllText(LinuxFile,
-                    "[Desktop Entry]\nType=Application\nName=PhantomOverlay\nComment=Monitor de hardware e overlay\n" +
+                    "[Desktop Entry]\nType=Application\nName=PhantomOverlay\nComment=" + L.T("Monitor de hardware e overlay") + "\n" +
                     $"Exec=\"{ExePath}\"{(minimized ? " --minimized" : "")}\nIcon=phantomoverlay\nTerminal=false\n" +
                     "X-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=5\n");
             }
@@ -58,7 +58,7 @@ public static class AutoStart
             return del.Code == 0 || !IsEnabled() ? null : del.Output.Trim();
         }
         if (!SensorMonitor.IsElevated)
-            return "Para iniciar com o Windows, abra o PhantomOverlay como administrador uma vez e ligue esta opção de novo.";
+            return L.T("Para iniciar com o Windows, abra o PhantomOverlay como administrador uma vez e ligue esta opção de novo.");
 
         // XML da tarefa: logon do usuário atual, privilégio máximo, sem limite de tempo, funciona na bateria, atraso de 10 s.
         string user = $"{Environment.UserDomainName}\\{Environment.UserName}";
@@ -66,7 +66,7 @@ public static class AutoStart
         string xml = $"""
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-              <RegistrationInfo><Description>Abre o PhantomOverlay ao entrar no Windows.</Description></RegistrationInfo>
+              <RegistrationInfo><Description>{Escape(L.T("Abre o PhantomOverlay ao entrar no Windows."))}</Description></RegistrationInfo>
               <Triggers>
                 <LogonTrigger><Enabled>true</Enabled><UserId>{Escape(user)}</UserId><Delay>PT10S</Delay></LogonTrigger>
               </Triggers>

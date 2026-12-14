@@ -23,7 +23,7 @@ public sealed class SerialDeviceRow
     public string? Inf { get; init; }               // oemXX.inf em uso
     public string Detail => string.Join(" · ", new[] { Device.Port, Chip?.Name ?? Device.Maker, $"VID {Device.Vid} PID {Device.Pid}" }
                                                   .Where(s => !string.IsNullOrEmpty(s)));
-    public string State => Ok ? "FUNCIONANDO" : "COM PROBLEMA";
+    public string State => Ok ? L.T("FUNCIONANDO") : L.T("COM PROBLEMA");
 }
 
 /// <summary>Driver oficial que vem dentro do PhantomOverlay (pasta Drivers\ do projeto).</summary>
@@ -34,9 +34,11 @@ public sealed class BundledDriver
     public string Date { get; init; } = "";
     public string Files { get; init; } = "";
     public bool Installed { get; init; }
-    public string Title => Version.EndsWith("pacotes") ? $"{Chip.Name} · {Version}" : $"{Chip.Name} · versão {Version}";
+    /// <summary>Mais de um pacote com versões diferentes: Version traz "N pacotes" em vez de um número de versão.</summary>
+    public bool Multiple { get; init; }
+    public string Title => Multiple ? $"{Chip.Name} · {Version}" : L.F("{0} · versão {1}", Chip.Name, Version);
     public string Detail => $"{Files} · {Date}";
-    public string State => Installed ? "JÁ INSTALADO" : "";
+    public string State => Installed ? L.T("JÁ INSTALADO") : "";
 }
 
 /// <summary>Pacote de driver de chip serial guardado no Windows (driver store).</summary>
@@ -50,7 +52,7 @@ public sealed class SerialDriverPackage
     public SerialChip Chip { get; init; } = null!;
     public bool InUse { get; set; }
     public string Title => $"{Chip.Name} · {Provider} {Version}";
-    public string Detail => $"{OriginalName} → {PublishedName} · {Date}" + (InUse ? " · EM USO" : "");
+    public string Detail => $"{OriginalName} → {PublishedName} · {Date}" + (InUse ? " · " + L.T("EM USO") : "");
 }
 
 /// <summary>
@@ -94,7 +96,7 @@ public static class MakerDrivers
             rows.Add(new SerialDeviceRow
             {
                 Device = d, Chip = chip, Ok = ok, Verdict = verdict, Advice = advice, Inf = inf,
-                Driver = inf == null ? "sem driver" : $"{provider} {version} · {inf}".Trim(),
+                Driver = inf == null ? L.T("sem driver") : $"{provider} {version} · {inf}".Trim(),
             });
         }
         return rows;
@@ -114,28 +116,24 @@ public static class MakerDrivers
     private static (bool Ok, string Verdict, string Advice) Diagnose(UsbDevice d, SerialChip chip)
     {
         if (chip.Name == "FTDI" && d.Pid == "0000")
-            return (false, "Chip FTDI falsificado travado (PID 0000)",
-                    "Um driver FTDI de 2014 zerou o identificador de chips FTDI falsificados. O Windows não reconhece mais a placa. " +
-                    "Dá para recuperar regravando o PID 6001 com o FT_Prog (programa gratuito da FTDI) ou trocar o conversor.");
+            return (false, L.T("Chip FTDI falsificado travado (PID 0000)"),
+                    L.T("Um driver FTDI de 2014 zerou o identificador de chips FTDI falsificados. O Windows não reconhece mais a placa. Dá para recuperar regravando o PID 6001 com o FT_Prog (programa gratuito da FTDI) ou trocar o conversor."));
         return d.Problem switch
         {
-            null => (true, d.Port != null ? $"Funcionando na {d.Port}" : "Funcionando", ""),
-            28 => (false, "Sem driver (código 28)",
-                   "Instale o driver em DRIVERS INCLUÍDOS, logo abaixo. Se o chip não estiver lá, use PÁGINA OFICIAL."),
-            10 => (false, "O dispositivo não inicia (código 10)", chip.Name switch
+            null => (true, d.Port != null ? L.F("Funcionando na {0}", d.Port) : L.T("Funcionando"), ""),
+            28 => (false, L.T("Sem driver (código 28)"),
+                   L.T("Instale o driver em DRIVERS INCLUÍDOS, logo abaixo. Se o chip não estiver lá, use PÁGINA OFICIAL.")),
+            10 => (false, L.T("O dispositivo não inicia (código 10)"), chip.Name switch
             {
-                "CH340/CH341" => "Comum em clones do CH340 com a versão mais nova do driver. Tente REINSTALAR. Se continuar, remova a " +
-                                 "versão mais nova do driver CH340 na lista abaixo para o Windows usar a anterior, ou instale a da página oficial.",
-                "FTDI" => "Pode ser um chip FTDI falsificado: os drivers FTDI recentes não funcionam com cópias. Remova a versão mais nova " +
-                          "do driver FTDI na lista abaixo para voltar a uma anterior, ou troque por um conversor original/CH340.",
-                "Prolific PL2303" => "Os drivers Prolific atuais recusam chips PL2303 antigos ou falsificados. Remova a versão mais nova " +
-                                     "do driver na lista abaixo para voltar a uma anterior.",
-                _ => "Tente REINSTALAR. Se continuar, troque o cabo e a porta USB (prefira portas traseiras, sem hub).",
+                "CH340/CH341" => L.T("Comum em clones do CH340 com a versão mais nova do driver. Tente REINSTALAR. Se continuar, remova a versão mais nova do driver CH340 na lista abaixo para o Windows usar a anterior, ou instale a da página oficial."),
+                "FTDI" => L.T("Pode ser um chip FTDI falsificado: os drivers FTDI recentes não funcionam com cópias. Remova a versão mais nova do driver FTDI na lista abaixo para voltar a uma anterior, ou troque por um conversor original/CH340."),
+                "Prolific PL2303" => L.T("Os drivers Prolific atuais recusam chips PL2303 antigos ou falsificados. Remova a versão mais nova do driver na lista abaixo para voltar a uma anterior."),
+                _ => L.T("Tente REINSTALAR. Se continuar, troque o cabo e a porta USB (prefira portas traseiras, sem hub)."),
             }),
-            43 => (false, "O Windows parou o dispositivo (código 43)",
-                   "Geralmente cabo ruim, só de carga, ou porta USB com pouca energia. Troque o cabo e a porta e clique em REINSTALAR."),
-            22 => (false, "Dispositivo desativado (código 22)", "Clique em REINSTALAR para ativar de novo."),
-            var p => (false, $"Problema no driver (código {p})", "Clique em REINSTALAR. Se não resolver, instale o driver incluído ou o da página oficial."),
+            43 => (false, L.T("O Windows parou o dispositivo (código 43)"),
+                   L.T("Geralmente cabo ruim, só de carga, ou porta USB com pouca energia. Troque o cabo e a porta e clique em REINSTALAR.")),
+            22 => (false, L.T("Dispositivo desativado (código 22)"), L.T("Clique em REINSTALAR para ativar de novo.")),
+            var p => (false, L.F("Problema no driver (código {0})", p), L.T("Clique em REINSTALAR. Se não resolver, instale o driver incluído ou o da página oficial.")),
         };
     }
 
@@ -145,7 +143,7 @@ public static class MakerDrivers
         var (c1, o1) = await RunAsync("pnputil.exe", $"/remove-device \"{d.InstanceId}\"");
         await Task.Delay(800);
         var (_, _) = await RunAsync("pnputil.exe", "/scan-devices");
-        return c1 == 0 ? "Reinstalado: o Windows detectou o dispositivo de novo." : $"pnputil não conseguiu remover: {LastLine(o1)}";
+        return c1 == 0 ? L.T("Reinstalado: o Windows detectou o dispositivo de novo.") : L.F("pnputil não conseguiu remover: {0}", LastLine(o1));
     }
 
     // ------------------------------------------------------------------ pacotes no driver store
@@ -179,10 +177,10 @@ public static class MakerDrivers
         string dir = Path.Combine(BackupFolder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileNameWithoutExtension(p.OriginalName)}-{p.Version}");
         Directory.CreateDirectory(dir);
         var (ce, oe) = await RunAsync("pnputil.exe", $"/export-driver {p.PublishedName} \"{dir}\"");
-        if (ce != 0) return $"Backup falhou, nada foi removido: {LastLine(oe)}";
+        if (ce != 0) return L.F("Backup falhou, nada foi removido: {0}", LastLine(oe));
         var (cd, od) = await RunAsync("pnputil.exe", $"/delete-driver {p.PublishedName} /uninstall /force");
         await RunAsync("pnputil.exe", "/scan-devices");
-        return cd == 0 ? $"{p.Title} removido (backup em {dir})." : $"Não foi possível remover: {LastLine(od)}";
+        return cd == 0 ? L.F("{0} removido (backup em {1}).", p.Title, dir) : L.F("Não foi possível remover: {0}", LastLine(od));
     }
 
     public static bool HasBackups => Directory.Exists(BackupFolder) && Directory.EnumerateFiles(BackupFolder, "*.inf", SearchOption.AllDirectories).Any();
@@ -191,7 +189,7 @@ public static class MakerDrivers
     public static async Task<string> RestoreBackupsAsync()
     {
         var (c, o) = await RunAsync("pnputil.exe", $"/add-driver \"{Path.Combine(BackupFolder, "*.inf")}\" /subdirs /install");
-        return c is 0 or 3010 ? "Drivers restaurados." + (c == 3010 ? " Reinicie o PC para finalizar." : "") : $"Falhou: {LastLine(o)}";
+        return c is 0 or 3010 ? L.T("Drivers restaurados.") + (c == 3010 ? " " + L.T("Reinicie o PC para finalizar.") : "") : L.F("Falhou: {0}", LastLine(o));
     }
 
     // ------------------------------------------------------------------ drivers oficiais embutidos no .exe
@@ -222,7 +220,8 @@ public static class MakerDrivers
             list.Add(new BundledDriver
             {
                 Chip = c, Installed = installed,
-                Version = versions.Select(v => v.Ver.Version).Distinct().Count() == 1 ? versions[0].Ver.Version : $"{versions.Count} pacotes",
+                Multiple = versions.Select(v => v.Ver.Version).Distinct().Count() != 1,
+                Version = versions.Select(v => v.Ver.Version).Distinct().Count() == 1 ? versions[0].Ver.Version : L.F("{0} pacotes", versions.Count),
                 Date = versions.Select(v => v.Ver.Date).Max() ?? "",
                 Files = string.Join(", ", versions.Select(v => v.Inf)),
             });
@@ -251,7 +250,7 @@ public static class MakerDrivers
     public static async Task<string> InstallBundledAsync(SerialChip c)
     {
         var res = BundleResources(c);
-        if (res.Count == 0) return $"O driver do {c.Name} não está incluído nesta versão.";
+        if (res.Count == 0) return L.F("O driver do {0} não está incluído nesta versão.", c.Name);
         string dir = Path.Combine(Path.GetTempPath(), "PhantomOverlay", "drivers-incluidos", c.Bundle!);
         if (Directory.Exists(dir)) Directory.Delete(dir, true);
         foreach (var n in res)
@@ -267,10 +266,10 @@ public static class MakerDrivers
         try { Directory.Delete(dir, true); } catch { }
         return code switch
         {
-            0 => $"Driver do {c.Name} instalado.",
-            3010 => $"Driver do {c.Name} instalado. Reinicie o PC para finalizar.",
-            259 => $"Driver do {c.Name} adicionado ao Windows: será usado quando a placa for plugada.",
-            _ => $"O Windows não aceitou o driver do {c.Name}: {LastLine(output)}",
+            0 => L.F("Driver do {0} instalado.", c.Name),
+            3010 => L.F("Driver do {0} instalado. Reinicie o PC para finalizar.", c.Name),
+            259 => L.F("Driver do {0} adicionado ao Windows: será usado quando a placa for plugada.", c.Name),
+            _ => L.F("O Windows não aceitou o driver do {0}: {1}", c.Name, LastLine(output)),
         };
     }
 
@@ -314,7 +313,7 @@ public static class MakerDrivers
     /// </summary>
     public static string ClearIdeCache()
     {
-        if (!Directory.Exists(Arduino15)) return "Pasta Arduino15 não encontrada (a IDE ainda não foi aberta neste usuário).";
+        if (!Directory.Exists(Arduino15)) return L.T("Pasta Arduino15 não encontrada (a IDE ainda não foi aberta neste usuário).");
         int n = 0;
         foreach (var f in Directory.GetFiles(Arduino15, "*_index*.json*"))
             try { File.Delete(f); n++; } catch { }
@@ -325,7 +324,7 @@ public static class MakerDrivers
             try { freed = new DirectoryInfo(staging).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); } catch { }
             try { Directory.Delete(staging, true); } catch { }
         }
-        return $"{n} índices apagados e {freed / 1048576.0:0} MB de downloads temporários liberados. A IDE baixa os índices de novo ao abrir.";
+        return L.F("{0} índices apagados e {1:0} MB de downloads temporários liberados. A IDE baixa os índices de novo ao abrir.", n, freed / 1048576.0);
     }
 
     // ------------------------------------------------------------------ utilidades
@@ -337,7 +336,7 @@ public static class MakerDrivers
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException($"Não foi possível iniciar {exe}.");
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException(L.F("Não foi possível iniciar {0}.", exe));
         var o = p.StandardOutput.ReadToEndAsync();
         var e = p.StandardError.ReadToEndAsync();
         await p.WaitForExitAsync();

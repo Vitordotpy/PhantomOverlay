@@ -25,6 +25,7 @@ public partial class OverlayView : UserControl
     public OverlayView()
     {
         InitializeComponent();
+        UiTranslator.Apply(this);
         ApplyStyle(Hub.Settings);
     }
 
@@ -58,13 +59,26 @@ public partial class OverlayView : UserControl
         ORows.Margin = _horizontal ? new Thickness(0) : new Thickness(0, 2, 0, 0);
         ORows.VerticalAlignment = VerticalAlignment.Center;
         OGraph.Margin = _horizontal ? new Thickness(0) : new Thickness(0, 6, 0, 4);
-        OGraph.Width = _horizontal ? 120 : 190;
         OGame.Margin = _horizontal ? new Thickness(0) : new Thickness(0, 5, 0, 0);
         OGame.VerticalAlignment = VerticalAlignment.Center;
         FpsBlock.VerticalAlignment = VerticalAlignment.Center;
 
         OFpsUnit.Foreground = OFrameTime.Foreground = OLow.Foreground = _label;
+
+        // Tamanhos de fonte: texto geral e número de FPS ajustáveis separadamente.
+        double text = Math.Clamp(s.OverlayTextSize, 8, 32), fpsSize = Math.Clamp(s.OverlayFpsSize, 10, 72);
+        FontSize = text;
+        OFps.FontSize = fpsSize;
+        OGame.FontSize = OEditHint.FontSize = Math.Max(8, text * 0.84);
+        // A unidade "FPS" e o frametime ficam na linha de base do número grande.
+        double baseline = Math.Max(0, (fpsSize - text) * 0.2);
+        OFpsUnit.Margin = new Thickness(0, 0, 0, baseline);
+        _fpsBaseline = baseline;
+        OGraph.Height = Math.Round(30 * text / 12);
+        OGraph.Width = Math.Round((_horizontal ? 120 : 190) * text / 12);
     }
+
+    private double _fpsBaseline = 4;
 
     public void SetEditMode(bool on)
     {
@@ -91,7 +105,7 @@ public partial class OverlayView : UserControl
         OFpsRow.IsVisible = fps || ft;
         OFps.IsVisible = OFpsUnit.IsVisible = fps;
         OFrameTime.IsVisible = ft;
-        OFrameTime.Margin = new Thickness(fps ? 12 : 0, 0, 0, fps ? 4 : 0);
+        OFrameTime.Margin = new Thickness(fps ? 12 : 0, 0, 0, fps ? _fpsBaseline : 0);
         OLow.IsVisible = low;
         FpsBlock.IsVisible = fps || ft || low;
         OGraph.IsVisible = show.Contains("graph");
@@ -116,7 +130,7 @@ public partial class OverlayView : UserControl
             OFrameTime.Text = fps ? "" : "— ms";
             OFrameTime.Foreground = _label;
             OLow.Inlines = null;
-            OLow.Text = "aguardando jogo";
+            OLow.Text = L.T("aguardando jogo");
         }
 
         // Rodapé: nome do jogo e/ou hora.

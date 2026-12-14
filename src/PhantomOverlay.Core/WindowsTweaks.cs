@@ -25,7 +25,7 @@ public sealed class Tweak : INotifyPropertyChanged
     public bool IsOn { get => _isOn; set { _isOn = value; Changed(nameof(IsOn)); } }
     private string _status = "";
     public string Status { get => _status; set { _status = value; Changed(nameof(Status)); } }
-    public string Badge => NeedsRestart ? "REQUER REINICIAR" : "";
+    public string Badge => NeedsRestart ? L.T("REQUER REINICIAR") : "";
 
     public void Refresh() => IsOn = Read() ?? false;
 
@@ -41,9 +41,9 @@ public static class WindowsTweaks
     {
         new Tweak
         {
-            Id = "power", Title = "Plano de energia: Alto desempenho",
-            Description = "Mantém a CPU pronta para subir o clock na hora, sem economia agressiva de energia.",
-            Effect = "Menos engasgos e 1% low melhor em alguns jogos. Em notebooks gasta mais bateria.",
+            Id = "power", Title = L.T("Plano de energia: Alto desempenho"),
+            Description = L.T("Mantém a CPU pronta para subir o clock na hora, sem economia agressiva de energia."),
+            Effect = L.T("Menos engasgos e 1% low melhor em alguns jogos. Em notebooks gasta mais bateria."),
             Read = () => ActiveScheme()?.Equals(HighPerformance, StringComparison.OrdinalIgnoreCase),
             Write = (on, s) =>
             {
@@ -61,15 +61,15 @@ public static class WindowsTweaks
             },
             Restore = s => { if (s.TweakBackup.GetValueOrDefault("power") is string prev) PowerCfg($"/setactive {prev}"); },
         },
-        RegTweak("gamemode", "Modo de Jogo",
-            "Dá prioridade ao jogo e evita que o Windows Update instale ou reinicie durante a partida.",
-            "Recomendado ligado (é o padrão do Windows 11).",
+        RegTweak("gamemode", L.T("Modo de Jogo"),
+            L.T("Dá prioridade ao jogo e evita que o Windows Update instale ou reinicie durante a partida."),
+            L.T("Recomendado ligado (é o padrão do Windows 11)."),
             Registry.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", on: 1, off: 0, absentMeansOn: true),
         new Tweak
         {
-            Id = "gamedvr", Title = "Desativar gravação em segundo plano (Game DVR)",
-            Description = "Desliga a captura contínua do Xbox Game Bar, que grava os últimos minutos de jogo o tempo todo.",
-            Effect = "Recupera alguns FPS e reduz uso de GPU/disco. Você perde o \"gravar o que aconteceu\" do Game Bar.",
+            Id = "gamedvr", Title = L.T("Desativar gravação em segundo plano (Game DVR)"),
+            Description = L.T("Desliga a captura contínua do Xbox Game Bar, que grava os últimos minutos de jogo o tempo todo."),
+            Effect = L.T("Recupera alguns FPS e reduz uso de GPU/disco. Você perde o \"gravar o que aconteceu\" do Game Bar."),
             Read = () => (ReadDword(Registry.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled") ?? 1) == 0 &&
                          (ReadDword(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled") ?? 1) == 0,
             Write = (on, s) =>
@@ -83,16 +83,16 @@ public static class WindowsTweaks
                 RestoreDword(s, "gamedvr.b", Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled");
             },
         },
-        RegTweak("hags", "Agendamento de GPU acelerado por hardware",
-            "A própria placa de vídeo gerencia sua fila de trabalho, em vez da CPU.",
-            "Necessário para o Frame Generation do DLSS 3/4. Pode reduzir latência. Requer GPU e driver compatíveis.",
+        RegTweak("hags", L.T("Agendamento de GPU acelerado por hardware"),
+            L.T("A própria placa de vídeo gerencia sua fila de trabalho, em vez da CPU."),
+            L.T("Necessário para o Frame Generation do DLSS 3/4. Pode reduzir latência. Requer GPU e driver compatíveis."),
             Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", on: 2, off: 1,
             absentMeansOn: false, needsRestart: true),
         new Tweak
         {
-            Id = "windowed", Title = "Otimizações para jogos em janela",
-            Description = "Faz jogos DirectX 10/11 em janela ou \"sem bordas\" usarem o modelo de apresentação moderno (flip).",
-            Effect = "Menor latência e suporte a VRR/G-Sync em janela. Recurso do Windows 11.",
+            Id = "windowed", Title = L.T("Otimizações para jogos em janela"),
+            Description = L.T("Faz jogos DirectX 10/11 em janela ou \"sem bordas\" usarem o modelo de apresentação moderno (flip)."),
+            Effect = L.T("Menor latência e suporte a VRR/G-Sync em janela. Recurso do Windows 11."),
             Read = () => DxSettings().GetValueOrDefault("SwapEffectUpgradeEnable") == "1",
             Write = (on, s) =>
             {
@@ -113,9 +113,9 @@ public static class WindowsTweaks
         },
         new Tweak
         {
-            Id = "mouse", Title = "Desligar aceleração do mouse",
-            Description = "Desmarca \"Aprimorar precisão do ponteiro\": o cursor anda sempre a mesma distância para o mesmo movimento.",
-            Effect = "Não muda FPS, mas deixa a mira consistente em jogos de tiro.",
+            Id = "mouse", Title = L.T("Desligar aceleração do mouse"),
+            Description = L.T("Desmarca \"Aprimorar precisão do ponteiro\": o cursor anda sempre a mesma distância para o mesmo movimento."),
+            Effect = L.T("Não muda FPS, mas deixa a mira consistente em jogos de tiro."),
             Read = () => ReadString(Registry.CurrentUser, @"Control Panel\Mouse", "MouseSpeed") == "0",
             Write = (on, s) =>
             {

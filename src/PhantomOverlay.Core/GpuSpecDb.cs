@@ -84,6 +84,6 @@ public static class GpuSpecDb
         "148C" => "PowerColor", "1849" => "ASRock", "7377" => "Colorful", "1569" => "Palit", "10B0" => "Gainward",
         "1B4C" => "Galax / KFA2", "8086" => "Intel", "1028" => "Dell", "103C" => "HP", "17AA" => "Lenovo",
         "1025" => "Acer", "144D" => "Samsung", "1D05" => "Tongfang",
-        _ => $"Desconhecido ({id})"
+        _ => L.F("Desconhecido ({0})", id)
     };
 }

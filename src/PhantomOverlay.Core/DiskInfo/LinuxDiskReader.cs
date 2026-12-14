@@ -9,9 +9,8 @@ namespace PhantomOverlay.DiskInfo;
 /// </summary>
 internal static class LinuxDiskReader
 {
-    public const string InstallHint =
-        "Para ler a tabela S.M.A.R.T. completa instale o smartmontools (Debian/Ubuntu: sudo apt install smartmontools; " +
-        "Fedora: sudo dnf install smartmontools; Arch: sudo pacman -S smartmontools) e abra o app como root (ou com sudo).";
+    public static string InstallHint => L.T(
+        "Para ler a tabela S.M.A.R.T. completa instale o smartmontools (Debian/Ubuntu: sudo apt install smartmontools; Fedora: sudo dnf install smartmontools; Arch: sudo pacman -S smartmontools) e abra o app como root (ou com sudo).");
 
     public static DiskInfoSnapshot Read()
     {
@@ -44,9 +43,9 @@ internal static class LinuxDiskReader
             snap.Drives.Add(r);
         }
 
-        if (smartctl == null) snap.Note = "smartctl não encontrado: mostrando só o que o kernel informa. " + InstallHint;
+        if (smartctl == null) snap.Note = L.T("smartctl não encontrado: mostrando só o que o kernel informa.") + " " + InstallHint;
         else if (anySmartFail && !snap.Elevated)
-            snap.Note = "O smartctl precisa de root para ler os atributos. Abra o app com sudo (ou como root) para ver a tabela S.M.A.R.T.";
+            snap.Note = L.T("O smartctl precisa de root para ler os atributos. Abra o app com sudo (ou como root) para ver a tabela S.M.A.R.T.");
         return snap;
     }
 
@@ -180,7 +179,7 @@ internal static class LinuxDiskReader
         using var p = Process.Start(psi)!;
         string json = p.StandardOutput.ReadToEnd();
         p.WaitForExit(15000);
-        if (string.IsNullOrWhiteSpace(json)) { r.Notes.Add("smartctl não devolveu dados."); return false; }
+        if (string.IsNullOrWhiteSpace(json)) { r.Notes.Add(L.T("smartctl não devolveu dados.")); return false; }
 
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -188,20 +187,20 @@ internal static class LinuxDiskReader
         if ((exit & 0x3) != 0)
         {
             string msg = root.TryGetProperty("smartctl", out var sc) && sc.TryGetProperty("messages", out var msgs) && msgs.GetArrayLength() > 0
-                ? msgs[0].GetProperty("string").GetString() ?? "" : $"código {exit}";
+                ? msgs[0].GetProperty("string").GetString() ?? "" : L.F("código {0}", exit);
             r.Notes.Add("smartctl: " + msg);
             if ((exit & 0x2) != 0 && !root.TryGetProperty("model_name", out _)) return false;
         }
         r.Sources.Add("smartctl");
 
         string? S(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-        long? L(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long x) ? x : null;
+        long? Lng(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long x) ? x : null;
         bool? B(JsonElement e, string name) => e.TryGetProperty(name, out var v) && (v.ValueKind is JsonValueKind.True or JsonValueKind.False) ? v.GetBoolean() : null;
 
         if (S(root, "model_name") is { Length: > 0 } model) r.Model = model;
         if (S(root, "serial_number") is { Length: > 0 } serial) r.Serial = serial;
         if (S(root, "firmware_version") is { Length: > 0 } fw) r.Firmware = fw;
-        if (root.TryGetProperty("user_capacity", out var cap) && L(cap, "bytes") is long bytes) r.CapacityBytes = bytes;
+        if (root.TryGetProperty("user_capacity", out var cap) && Lng(cap, "bytes") is long bytes) r.CapacityBytes = bytes;
         if (root.TryGetProperty("device", out var device))
         {
             string proto = S(device, "protocol") ?? "";
@@ -209,7 +208,7 @@ internal static class LinuxDiskReader
             string type = S(device, "type") ?? "";
             if (type.StartsWith("sat") && r.Interface == "USB") r.Sources.Add("SAT (ponte USB)");
         }
-        if (L(root, "rotation_rate") is long rpm)
+        if (Lng(root, "rotation_rate") is long rpm)
         {
             if (rpm == 0) { r.IsSsd = true; r.Rpm = null; } else if (rpm > 1) { r.IsSsd = false; r.Rpm = (int)rpm; }
         }
@@ -223,18 +222,18 @@ internal static class LinuxDiskReader
         if (root.TryGetProperty("sata_version", out var sv) && S(sv, "string") is string svs) std.Add(svs);
         if (root.TryGetProperty("nvme_version", out var nv) && S(nv, "string") is string nvs) std.Add("NVM Express " + nvs);
         if (std.Count > 0) r.Standard = string.Join(" · ", std);
-        if (root.TryGetProperty("temperature", out var temp) && L(temp, "current") is long tc && tc > 0) r.Temperature = tc;
-        if (root.TryGetProperty("power_on_time", out var pot) && L(pot, "hours") is long poh) r.PowerOnHours = poh;
-        if (L(root, "power_cycle_count") is long pcc) r.PowerOnCount = pcc;
+        if (root.TryGetProperty("temperature", out var temp) && Lng(temp, "current") is long tc && tc > 0) r.Temperature = tc;
+        if (root.TryGetProperty("power_on_time", out var pot) && Lng(pot, "hours") is long poh) r.PowerOnHours = poh;
+        if (Lng(root, "power_cycle_count") is long pcc) r.PowerOnCount = pcc;
 
         // Recursos (ATA)
         var feats = new List<DriveFeature>();
         if (root.TryGetProperty("smart_support", out var ss))
-            feats.Add(new("S.M.A.R.T.", B(ss, "available"), B(ss, "enabled"), "Autodiagnóstico do disco"));
-        if (root.TryGetProperty("trim", out var trim)) feats.Add(new("TRIM", B(trim, "supported"), null, "Avisa o SSD sobre blocos apagados"));
-        if (root.TryGetProperty("write_cache", out var wc)) feats.Add(new("Cache de gravação", B(wc, "enabled") != null ? true : null, B(wc, "enabled"), "Cache volátil de gravação"));
-        if (root.TryGetProperty("ata_apm", out var apm)) feats.Add(new("APM", true, B(apm, "enabled"), "Gerenciamento avançado de energia"));
-        if (root.TryGetProperty("ata_aam", out var aam)) feats.Add(new("AAM", true, B(aam, "enabled"), "Gerenciamento acústico"));
+            feats.Add(new("S.M.A.R.T.", B(ss, "available"), B(ss, "enabled"), L.T("Autodiagnóstico do disco")));
+        if (root.TryGetProperty("trim", out var trim)) feats.Add(new("TRIM", B(trim, "supported"), null, L.T("Avisa o SSD sobre blocos apagados")));
+        if (root.TryGetProperty("write_cache", out var wc)) feats.Add(new("Cache de gravação", B(wc, "enabled") != null ? true : null, B(wc, "enabled"), L.T("Cache volátil de gravação")));
+        if (root.TryGetProperty("ata_apm", out var apm)) feats.Add(new("APM", true, B(apm, "enabled"), L.T("Gerenciamento avançado de energia")));
+        if (root.TryGetProperty("ata_aam", out var aam)) feats.Add(new("AAM", true, B(aam, "enabled"), L.T("Gerenciamento acústico")));
         if (feats.Count > 0) { r.Features.Clear(); r.Features.AddRange(feats); }
 
         // Tabela ATA
@@ -243,16 +242,16 @@ internal static class LinuxDiskReader
             r.Attributes.Clear();
             foreach (var a in table.EnumerateArray())
             {
-                int id = (int)(L(a, "id") ?? 0);
+                int id = (int)(Lng(a, "id") ?? 0);
                 ulong raw = a.TryGetProperty("raw", out var rawEl) && rawEl.TryGetProperty("value", out var rv) && rv.TryGetUInt64(out ulong x) ? x : 0;
                 bool prefail = a.TryGetProperty("flags", out var fl) && B(fl, "prefailure") == true;
                 r.Attributes.Add(new SmartRow
                 {
                     Id = id,
                     Name = SmartNames.AtaName(id, S(a, "name")),
-                    Current = (int?)L(a, "value"),
-                    Worst = (int?)L(a, "worst"),
-                    Threshold = (int?)L(a, "thresh"),
+                    Current = (int?)Lng(a, "value"),
+                    Worst = (int?)Lng(a, "worst"),
+                    Threshold = (int?)Lng(a, "thresh"),
                     Raw = raw,
                     RawBytes = 6,
                     PreFail = prefail,
@@ -276,11 +275,11 @@ internal static class LinuxDiskReader
                 ? (v.TryGetUInt64(out ulong u) ? u : (UInt128)v.GetDouble()) : UInt128.Zero;
             var h = new NvmeHealth
             {
-                CriticalWarning = (byte)(L(nl, "critical_warning") ?? 0),
-                TemperatureK = L(nl, "temperature") is long t ? (int)t + 273 : 0,
-                AvailableSpare = (byte)(L(nl, "available_spare") ?? 100),
-                SpareThreshold = (byte)(L(nl, "available_spare_threshold") ?? 0),
-                PercentageUsed = (byte)Math.Min(255, L(nl, "percentage_used") ?? 0),
+                CriticalWarning = (byte)(Lng(nl, "critical_warning") ?? 0),
+                TemperatureK = Lng(nl, "temperature") is long t ? (int)t + 273 : 0,
+                AvailableSpare = (byte)(Lng(nl, "available_spare") ?? 100),
+                SpareThreshold = (byte)(Lng(nl, "available_spare_threshold") ?? 0),
+                PercentageUsed = (byte)Math.Min(255, Lng(nl, "percentage_used") ?? 0),
                 DataUnitsRead = U("data_units_read"),
                 DataUnitsWritten = U("data_units_written"),
                 HostReads = U("host_reads"),
@@ -291,14 +290,14 @@ internal static class LinuxDiskReader
                 UnsafeShutdowns = U("unsafe_shutdowns"),
                 MediaErrors = U("media_errors"),
                 ErrorLogEntries = U("num_err_log_entries"),
-                WarningTempMinutes = (uint)(L(nl, "warning_temp_time") ?? 0),
-                CriticalTempMinutes = (uint)(L(nl, "critical_comp_time") ?? 0),
+                WarningTempMinutes = (uint)(Lng(nl, "warning_temp_time") ?? 0),
+                CriticalTempMinutes = (uint)(Lng(nl, "critical_comp_time") ?? 0),
             };
             SmartParser.ApplyNvmeHealth(h, r);
             if (root.TryGetProperty("nvme_composite_temperature_threshold", out var th))
             {
-                if (L(th, "warning") is long w && w > 0) r.TempWarning = w;
-                if (L(th, "critical") is long c && c > 0) r.TempCritical = c;
+                if (Lng(th, "warning") is long w && w > 0) r.TempWarning = w;
+                if (Lng(th, "critical") is long c && c > 0) r.TempCritical = c;
             }
         }
         return r.SmartRead;

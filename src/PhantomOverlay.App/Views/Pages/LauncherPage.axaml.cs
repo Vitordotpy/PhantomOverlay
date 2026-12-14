@@ -17,13 +17,13 @@ public partial class LauncherPage : PageBase
     private CancellationTokenSource? _launchCts;
     private readonly Dictionary<string, string?> _exeGuess = new();
 
+    // Rótulos e dicas em português; traduzidos ao criar os botões (L.T).
     private static readonly (string Label, string Token, string? Hint)[] ExtraPresets =
     {
         ("Pular intro (-novid)", "-novid", null), ("Prioridade alta (-high)", "-high", null), ("Sem limite de FPS (+fps_max 0)", "+fps_max 0", null),
         ("Sem joystick (-nojoy)", "-nojoy", null), ("Abrir console (-console)", "-console", null),
         ("Programas de terceiros (-allow_third_party_software)", "-allow_third_party_software",
-         "CS2: libera programas que o modo confiável bloqueia, como a captura de jogo do OBS, ReShade e alguns overlays.\n" +
-         "Atenção: a Valve diz que usar esta opção pode reduzir o seu Fator de Confiança (Trust Factor) no matchmaking."),
+         "CS2: libera programas que o modo confiável bloqueia, como a captura de jogo do OBS, ReShade e alguns overlays.\nAtenção: a Valve diz que usar esta opção pode reduzir o seu Fator de Confiança (Trust Factor) no matchmaking."),
     };
 
     public LauncherPage()
@@ -45,11 +45,11 @@ public partial class LauncherPage : PageBase
         {
             var b = new Button
             {
-                Content = label, Tag = token,
+                Content = L.T(label), Tag = token,
                 Padding = new Thickness(10, 4, 10, 4), FontSize = 11, Margin = new Thickness(0, 0, 6, 6),
             };
             b.Classes.Add("outline");
-            if (hint != null) ToolTip.SetTip(b, hint);
+            if (hint != null) ToolTip.SetTip(b, L.T(hint));
             b.Click += (_, _) =>
             {
                 string t = (string)b.Tag!;
@@ -67,7 +67,7 @@ public partial class LauncherPage : PageBase
     private async Task ScanGamesAsync()
     {
         BtnScanGames.IsEnabled = false;
-        LGameCount.Text = "Procurando seus jogos…";
+        LGameCount.Text = L.T("Procurando seus jogos…");
         try
         {
             var custom = Hub.Settings.CustomGames.ToList();
@@ -75,10 +75,10 @@ public partial class LauncherPage : PageBase
             ApplyGameFilter();
             var byStore = _libGames.GroupBy(g => g.Store).Select(x => $"{x.Key} {x.Count()}");
             LGameCount.Text = _libGames.Count == 0
-                ? "Nenhum jogo encontrado. Use + ADICIONAR .EXE para incluir um à mão."
-                : $"{_libGames.Count} jogos · {string.Join(" · ", byStore)}";
+                ? L.T("Nenhum jogo encontrado. Use + ADICIONAR .EXE para incluir um à mão.")
+                : L.F("{0} jogos · {1}", _libGames.Count, string.Join(" · ", byStore));
         }
-        catch (Exception ex) { LGameCount.Text = "Falhou: " + ex.Message; }
+        catch (Exception ex) { LGameCount.Text = L.F("Falhou: {0}", ex.Message); }
         finally { BtnScanGames.IsEnabled = true; }
     }
 
@@ -101,7 +101,7 @@ public partial class LauncherPage : PageBase
 
     private async void BtnAddExe_Click(object? sender, RoutedEventArgs e)
     {
-        string? file = await Dialogs.OpenFile("Escolha o .exe do jogo", ("Programas (*.exe)", new[] { "*.exe" }));
+        string? file = await Dialogs.OpenFile(L.T("Escolha o .exe do jogo"), (L.T("Programas (*.exe)"), new[] { "*.exe" }));
         if (file == null) return;
         if (!Hub.Settings.CustomGames.Any(c => c.Exe.Equals(file, StringComparison.OrdinalIgnoreCase)))
         {
@@ -149,12 +149,12 @@ public partial class LauncherPage : PageBase
         LHelpers.ItemsSource = null;
         LHelpers.ItemsSource = p.Helpers;
         LSteamBox.IsVisible = g.IsSteam;
-        LSteamNow.Text = g.IsSteam ? "Opções atuais na Steam: " + (SteamInfo.GetLaunchOptions(g.Id) is { Length: > 0 } cur ? cur : "(nenhuma)") : "";
+        LSteamNow.Text = g.IsSteam ? SteamNowText(g) : "";
         LGfxNote.Text = g.IsSteam
-            ? "Os argumentos só passam a valer na Steam depois de APLICAR NAS OPÇÕES DA STEAM (a Steam é fechada nessa hora). Depois, o JOGAR abre pela Steam normalmente."
+            ? L.T("Os argumentos só passam a valer na Steam depois de APLICAR NAS OPÇÕES DA STEAM (a Steam é fechada nessa hora). Depois, o JOGAR abre pela Steam normalmente.")
             : g.LaunchUri != null
-                ? "Esta loja abre o jogo por um atalho que não aceita argumentos: use as opções de inicialização da própria loja. Desempenho e programas auxiliares funcionam normalmente."
-                : "Os argumentos são enviados direto ao .exe quando você clica em JOGAR.";
+                ? L.T("Esta loja abre o jogo por um atalho que não aceita argumentos: use as opções de inicialização da própria loja. Desempenho e programas auxiliares funcionam normalmente.")
+                : L.T("Os argumentos são enviados direto ao .exe quando você clica em JOGAR.");
         LStatus.Text = "";
         _lLoading = false;
         UpdateLauncherPreview();
@@ -166,7 +166,7 @@ public partial class LauncherPage : PageBase
         string? exe = p.ExePath ?? g.ExePath;
         if (exe == null)
         {
-            LExeText.Text = "Procurando o executável…";
+            LExeText.Text = L.T("Procurando o executável…");
             if (!_exeGuess.TryGetValue(g.Key, out exe))
             {
                 string dir = g.InstallDir, name = g.Name;
@@ -174,9 +174,9 @@ public partial class LauncherPage : PageBase
                 _exeGuess[g.Key] = exe;
             }
             if (_lg != g) return; // o usuário já trocou de jogo
-            LExeText.Text = exe != null ? $"Executável (detectado, confirme): {exe}" : "Executável não identificado. Ele é descoberto ao jogar, ou escolha manualmente.";
+            LExeText.Text = exe != null ? L.F("Executável (detectado, confirme): {0}", exe) : L.T("Executável não identificado. Ele é descoberto ao jogar, ou escolha manualmente.");
         }
-        else LExeText.Text = "Executável: " + exe;
+        else LExeText.Text = L.F("Executável: {0}", exe);
     }
 
     private void SaveProfileFromControls()
@@ -217,7 +217,7 @@ public partial class LauncherPage : PageBase
     {
         if (_lp == null || LPreview == null) return;
         string a = GameLauncher.BuildArgs(_lp);
-        LPreview.Text = a.Length > 0 ? a : "(nenhum argumento)";
+        LPreview.Text = a.Length > 0 ? a : L.T("(nenhum argumento)");
     }
 
     private void BtnRecommended_Click(object? sender, RoutedEventArgs e)
@@ -230,7 +230,7 @@ public partial class LauncherPage : PageBase
         LChkFso.IsChecked = true;
         _lLoading = false;
         SaveProfileFromControls();
-        LStatus.Text = "Perfil para mais FPS ligado: prioridade alta, Alto desempenho, GPU dedicada e sem otimizações de tela cheia.";
+        LStatus.Text = L.T("Perfil para mais FPS ligado: prioridade alta, Alto desempenho, GPU dedicada e sem otimizações de tela cheia.");
     }
 
     private async void BtnPickExe_Click(object? sender, RoutedEventArgs e)
@@ -238,8 +238,8 @@ public partial class LauncherPage : PageBase
         if (_lg == null || _lp == null) return;
         var g = _lg;
         var p = _lp;
-        string? file = await OpenFileIn("Escolha o .exe do jogo", Directory.Exists(g.InstallDir) ? g.InstallDir : null,
-                                        ("Programas (*.exe)", new[] { "*.exe" }));
+        string? file = await OpenFileIn(L.T("Escolha o .exe do jogo"), Directory.Exists(g.InstallDir) ? g.InstallDir : null,
+                                        (L.T("Programas (*.exe)"), new[] { "*.exe" }));
         if (file == null) return;
         p.ExePath = file;
         try { Hub.Settings.Save(); } catch { }
@@ -269,8 +269,8 @@ public partial class LauncherPage : PageBase
     {
         if (_lp == null) return;
         var p = _lp;
-        string? file = await Dialogs.OpenFile("Programa para abrir junto com o jogo",
-                                              ("Programas e scripts", new[] { "*.exe", "*.bat", "*.cmd", "*.lnk" }));
+        string? file = await Dialogs.OpenFile(L.T("Programa para abrir junto com o jogo"),
+                                              (L.T("Programas e scripts"), new[] { "*.exe", "*.bat", "*.cmd", "*.lnk" }));
         if (file == null) return;
         p.Helpers.Add(new HelperProgram { Path = file, CloseWithGame = LHelperClose.IsChecked == true });
         try { Hub.Settings.Save(); } catch { }
@@ -290,6 +290,9 @@ public partial class LauncherPage : PageBase
 
     // ---------------- Steam: opções de inicialização ----------------
 
+    private static string SteamNowText(LibGame g)
+        => L.F("Opções atuais na Steam: {0}", SteamInfo.GetLaunchOptions(g.Id) is { Length: > 0 } cur ? cur : L.T("(nenhuma)"));
+
     private async void BtnSteamApply_Click(object? sender, RoutedEventArgs e)
     {
         var g = _lg;
@@ -301,16 +304,15 @@ public partial class LauncherPage : PageBase
             if (SteamInfo.IsRunning)
             {
                 bool ok = await Dialogs.Confirm(
-                    "A Steam precisa ser fechada para gravar as opções de inicialização (senão ela as sobrescreve ao sair).\n\n" +
-                    "Fechar a Steam agora? Jogos abertos serão encerrados. Feito um backup do arquivo antes de alterar.",
-                    "JOGOS · Steam");
+                    L.T("A Steam precisa ser fechada para gravar as opções de inicialização (senão ela as sobrescreve ao sair).\n\nFechar a Steam agora? Jogos abertos serão encerrados. Feito um backup do arquivo antes de alterar."),
+                    L.T("JOGOS · Steam"));
                 if (!ok) return;
-                LStatus.Text = "Fechando a Steam…";
-                if (!await SteamInfo.ShutdownAsync()) { LStatus.Text = "A Steam não fechou. Feche-a manualmente e tente de novo."; return; }
+                LStatus.Text = L.T("Fechando a Steam…");
+                if (!await SteamInfo.ShutdownAsync()) { LStatus.Text = L.T("A Steam não fechou. Feche-a manualmente e tente de novo."); return; }
             }
             string? err = await Task.Run(() => SteamInfo.SetLaunchOptions(g.Id, opts));
-            LStatus.Text = err ?? (opts.Length > 0 ? $"Opções gravadas na Steam: {opts}. Clique em JOGAR (a Steam abre sozinha)." : "Opções da Steam limpas para este jogo.");
-            LSteamNow.Text = "Opções atuais na Steam: " + (SteamInfo.GetLaunchOptions(g.Id) is { Length: > 0 } cur ? cur : "(nenhuma)");
+            LStatus.Text = err ?? (opts.Length > 0 ? L.F("Opções gravadas na Steam: {0}. Clique em JOGAR (a Steam abre sozinha).", opts) : L.T("Opções da Steam limpas para este jogo."));
+            LSteamNow.Text = SteamNowText(g);
         }
         finally { BtnSteamApply.IsEnabled = true; }
     }
@@ -325,7 +327,7 @@ public partial class LauncherPage : PageBase
         if (g == null || p == null) return;
 
         _launchCts = new CancellationTokenSource();
-        BtnPlay.Content = "PARAR ACOMPANHAMENTO";
+        BtnPlay.Content = L.T("PARAR ACOMPANHAMENTO");
         try
         {
             await GameLauncher.RunAsync(g, p,
@@ -336,18 +338,18 @@ public partial class LauncherPage : PageBase
                     {
                         p.ExePath = exe;
                         try { Hub.Settings.Save(); } catch { }
-                        if (_lg == g) LExeText.Text = "Executável: " + exe;
+                        if (_lg == g) LExeText.Text = L.F("Executável: {0}", exe);
                     }
                 }),
                 _launchCts.Token);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { LStatus.Text = "Falhou: " + ex.Message; }
+        catch (Exception ex) { LStatus.Text = L.F("Falhou: {0}", ex.Message); }
         finally
         {
             _launchCts?.Dispose();
             _launchCts = null;
-            BtnPlay.Content = "JOGAR";
+            BtnPlay.Content = L.T("JOGAR");
         }
     }
 }

@@ -83,14 +83,14 @@ public partial class IntegPage : PageBase
         {
             var btn = new Button { Background = new SolidColorBrush(Color.FromRgb(r, g, b)) };
             btn.Classes.Add("swatch");
-            ToolTip.SetTip(btn, name);
+            ToolTip.SetTip(btn, L.T(name));
             btn.Click += (_, _) => { LightR.Value = r; LightG.Value = g; LightB.Value = b; };
             LightSwatches.Children.Add(btn);
         }
         _lightTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
         _lightTimer.Tick += LightTick;
         LightColor_Changed(null, null);
-        BtnOrgbOpen.Content = FindOpenRgb() != null ? "ABRIR O OPENRGB" : "BAIXAR O OPENRGB";
+        BtnOrgbOpen.Content = FindOpenRgb() != null ? L.T("ABRIR O OPENRGB") : L.T("BAIXAR O OPENRGB");
         _ = ConnectAllAsync(); // primeira abertura da aba: tenta conectar em tudo
     }
 
@@ -117,8 +117,8 @@ public partial class IntegPage : PageBase
             .Select(d => new LightDeviceVm { Device = d, Selected = !keep.Contains(d.Key) }).ToList();
         LightDevices.ItemsSource = _lightVms;
         LightDevicesHint.Text = _lightVms.Count == 0
-            ? "Nenhum dispositivo encontrado ainda. Conecte pelo menos uma integração acima."
-            : $"{_lightVms.Count} dispositivo(s), {_lightVms.Sum(v => v.Device.LedCount)} LEDs no total. Desmarque o que não quer controlar.";
+            ? L.T("Nenhum dispositivo encontrado ainda. Conecte pelo menos uma integração acima.")
+            : L.F("{0} dispositivo(s), {1} LEDs no total. Desmarque o que não quer controlar.", _lightVms.Count, _lightVms.Sum(v => v.Device.LedCount));
     }
 
     private async Task ConnectCorsairAsync()
@@ -126,7 +126,7 @@ public partial class IntegPage : PageBase
         // O SDK do iCUE é uma DLL do Windows.
         if (!OperatingSystem.IsWindows())
         {
-            LightStatus.Text = "O iCUE da Corsair só existe no Windows. Use o OpenRGB para dispositivos Corsair no Linux.";
+            LightStatus.Text = L.T("O iCUE da Corsair só existe no Windows. Use o OpenRGB para dispositivos Corsair no Linux.");
             return;
         }
         try
@@ -137,7 +137,7 @@ public partial class IntegPage : PageBase
                 _corsair = new CorsairBackend(_cue);
                 _cue.StateChanged += s => Dispatcher.UIThread.Post(() =>
                 {
-                    if (s != 6 && _lightRunning) { StopLighting(false); LightStatus.Text = "O iCUE desconectou (" + CorsairSdk.StateText(s) + "). Clique em CONECTAR TUDO."; }
+                    if (s != 6 && _lightRunning) { StopLighting(false); LightStatus.Text = L.F("O iCUE desconectou ({0}). Clique em CONECTAR TUDO.", CorsairSdk.StateText(s)); }
                 });
             }
             _devsByBackend.Remove(_corsair!.Name);
@@ -145,14 +145,13 @@ public partial class IntegPage : PageBase
             BtnLightSdk.IsVisible = dllProblem != null;
             if (dllProblem != null)
             {
-                LightStatus.Text = "O SDK da Corsair (iCUESDK.x64_2019.dll) ainda não está instalado. Clique em BAIXAR O SDK DA CORSAIR: "
-                                   + "o programa baixa só essa DLL do repositório oficial da Corsair e a instala para você.";
+                LightStatus.Text = L.T("O SDK da Corsair (iCUESDK.x64_2019.dll) ainda não está instalado. Clique em BAIXAR O SDK DA CORSAIR: o programa baixa só essa DLL do repositório oficial da Corsair e a instala para você.");
                 return;
             }
 
             if (_cue.State != 6)
             {
-                LightStatus.Text = "Conectando ao iCUE…";
+                LightStatus.Text = L.T("Conectando ao iCUE…");
                 var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
                 void OnState(int s) { if (s == 6 || s == 3 || s == 4) tcs.TrySetResult(s); }
                 _cue.StateChanged += OnState;
@@ -162,8 +161,8 @@ public partial class IntegPage : PageBase
                 _cue.StateChanged -= OnState;
                 if (_cue.State != 6)
                 {
-                    LightStatus.Text = "Não consegui conectar ao iCUE (" + (err != 0 ? CorsairSdk.ErrorText(err) : CorsairSdk.StateText(_cue.State)) + "). " +
-                        "Abra o iCUE, vá em Configurações e ative o SDK (Enable SDK). Se o iCUE estiver em outra conta do Windows ou com permissão maior que a do PhantomOverlay, a conexão também falha.";
+                    LightStatus.Text = L.F("Não consegui conectar ao iCUE ({0}). Abra o iCUE, vá em Configurações e ative o SDK (Enable SDK). Se o iCUE estiver em outra conta do Windows ou com permissão maior que a do PhantomOverlay, a conexão também falha.",
+                        err != 0 ? CorsairSdk.ErrorText(err) : CorsairSdk.StateText(_cue.State));
                     return;
                 }
             }
@@ -183,10 +182,10 @@ public partial class IntegPage : PageBase
                 Diag($"  {d.TypeName} \"{d.Model}\" id={idShort} leds(ficha)={d.InfoLedCount} leds(posições)={d.LedCount} canais={d.ChannelCount} {first}");
             }
             LightStatus.Text = devs.Count == 0
-                ? "Conectado ao iCUE, mas nenhum dispositivo foi listado. Confira se o iCUE LINK System Hub aparece no iCUE."
-                : $"Conectado ao iCUE · {devs.Count} dispositivo(s), {devs.Sum(d => d.LedCount)} LEDs.";
+                ? L.T("Conectado ao iCUE, mas nenhum dispositivo foi listado. Confira se o iCUE LINK System Hub aparece no iCUE.")
+                : L.F("Conectado ao iCUE · {0} dispositivo(s), {1} LEDs.", devs.Count, devs.Sum(d => d.LedCount));
         }
-        catch (Exception ex) { LightStatus.Text = "Falhou: " + ex.Message; }
+        catch (Exception ex) { LightStatus.Text = L.F("Falhou: {0}", ex.Message); }
     }
 
     private async Task ConnectOrgbAsync()
@@ -204,13 +203,12 @@ public partial class IntegPage : PageBase
             }
             else
             {
-                OrgbStatus.Text = "OpenRGB: " + status + " Ele cobre MSI Mystic Light, Gigabyte RGB Fusion, ASUS Aura e outras marcas: abra o OpenRGB e ligue o servidor " +
-                                  "(aba SDK Server → Start Server), ou use o botão ao lado. Feche antes o MSI Center, o Armoury Crate e o RGB Fusion, que disputam os mesmos controladores.";
+                OrgbStatus.Text = "OpenRGB: " + status + " " + L.T("Ele cobre MSI Mystic Light, Gigabyte RGB Fusion, ASUS Aura e outras marcas: abra o OpenRGB e ligue o servidor (aba SDK Server → Start Server), ou use o botão ao lado. Feche antes o MSI Center, o Armoury Crate e o RGB Fusion, que disputam os mesmos controladores.");
             }
             Diag("OpenRGB · " + status);
             foreach (var d in devs) Diag($"  {d.Name} · {d.Detail}");
         }
-        catch (Exception ex) { OrgbStatus.Text = "OpenRGB: falhou: " + ex.Message; }
+        catch (Exception ex) { OrgbStatus.Text = "OpenRGB: " + L.F("falhou: {0}", ex.Message); }
     }
 
     private async Task ConnectRazerAsync()
@@ -225,7 +223,7 @@ public partial class IntegPage : PageBase
             RazerStatus.Text = "Razer Chroma: " + status;
             Diag("Razer Chroma · " + status);
         }
-        catch (Exception ex) { RazerStatus.Text = "Razer Chroma: falhou: " + ex.Message; }
+        catch (Exception ex) { RazerStatus.Text = "Razer Chroma: " + L.F("falhou: {0}", ex.Message); }
     }
 
     private async void BtnLightConnect_Click(object? sender, RoutedEventArgs e)
@@ -279,26 +277,25 @@ public partial class IntegPage : PageBase
         if (exe == null)
         {
             Dialogs.OpenUrl("https://openrgb.org/");
-            OrgbStatus.Text = "OpenRGB: abri o site openrgb.org no navegador. Baixe, descompacte (pode ser em Downloads ou Documentos), e volte aqui.";
+            OrgbStatus.Text = "OpenRGB: " + L.T("abri o site openrgb.org no navegador. Baixe, descompacte (pode ser em Downloads ou Documentos), e volte aqui.");
             return;
         }
         try
         {
             Process.Start(new ProcessStartInfo(exe, "--server --startminimized") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! });
-            OrgbStatus.Text = "OpenRGB: abrindo o servidor…";
+            OrgbStatus.Text = "OpenRGB: " + L.T("abrindo o servidor…");
             await Task.Delay(4000);
             await ConnectAllAsync();
         }
-        catch (Exception ex) { OrgbStatus.Text = "OpenRGB: não consegui abrir: " + ex.Message; }
+        catch (Exception ex) { OrgbStatus.Text = "OpenRGB: " + L.F("não consegui abrir: {0}", ex.Message); }
     }
 
     private async void BtnLightSdk_Click(object? sender, RoutedEventArgs e)
     {
         if (_lightBusy || !OperatingSystem.IsWindows()) return;
         if (!await Dialogs.Confirm(
-                "O PhantomOverlay vai baixar o SDK oficial da Corsair (github.com/CorsairOfficial/cue-sdk), extrair somente o arquivo " +
-                "iCUESDK.x64_2019.dll para a pasta\n" + CorsairSdkInstaller.TargetPath + "\ne conferir a assinatura digital dele.\n\nContinuar?",
-                "PhantomOverlay · SDK da Corsair")) return;
+                L.F("O PhantomOverlay vai baixar o SDK oficial da Corsair (github.com/CorsairOfficial/cue-sdk), extrair somente o arquivo iCUESDK.x64_2019.dll para a pasta\n{0}\ne conferir a assinatura digital dele.\n\nContinuar?", CorsairSdkInstaller.TargetPath),
+                L.T("PhantomOverlay · SDK da Corsair"))) return;
 
         _lightBusy = true;
         BtnLightSdk.IsEnabled = false;
@@ -309,7 +306,7 @@ public partial class IntegPage : PageBase
             LightStatus.Text = msg;
             BtnLightSdk.IsVisible = false;
         }
-        catch (Exception ex) { LightStatus.Text = "Não foi possível instalar o SDK: " + ex.Message; return; }
+        catch (Exception ex) { LightStatus.Text = L.F("Não foi possível instalar o SDK: {0}", ex.Message); return; }
         finally
         {
             _lightBusy = false;
@@ -325,7 +322,7 @@ public partial class IntegPage : PageBase
     {
         if (_lightRunning) { StopLighting(true); return; }
         var sel = _lightVms.Where(v => v.Selected && v.Device.LedCount > 0).ToList();
-        if (sel.Count == 0) { LightRunHint.Text = "Conecte e marque pelo menos um dispositivo com LEDs."; return; }
+        if (sel.Count == 0) { LightRunHint.Text = L.T("Conecte e marque pelo menos um dispositivo com LEDs."); return; }
         LightRunHint.Text = "";
 
         var problems = new List<string>();
@@ -345,10 +342,10 @@ public partial class IntegPage : PageBase
         _lightLast.Clear();
         _smoothValue = float.NaN;
         _lightRunning = true;
-        BtnLightRun.Content = "DEVOLVER AO ORIGINAL";
+        BtnLightRun.Content = L.T("DEVOLVER AO ORIGINAL");
         LightRunHint.Text = problems.Count == 0
-            ? $"Controlando {sel.Count} dispositivo(s)."
-            : "Controle ativo, mas com avisos: " + string.Join("; ", problems);
+            ? L.F("Controlando {0} dispositivo(s).", sel.Count)
+            : L.F("Controle ativo, mas com avisos: {0}", string.Join("; ", problems));
         _lightTimer!.Start();
     }
 
@@ -356,7 +353,7 @@ public partial class IntegPage : PageBase
     {
         _lightTimer?.Stop();
         _lightRunning = false;
-        BtnLightRun.Content = "ATIVAR CONTROLE";
+        BtnLightRun.Content = L.T("ATIVAR CONTROLE");
         LightLive.Text = "";
         if (!release) return;
         var backends = new HashSet<ILightBackend>();
@@ -365,7 +362,7 @@ public partial class IntegPage : PageBase
             try { v.Device.Backend.Release(v.Device); backends.Add(v.Device.Backend); } catch { }
         }
         foreach (var b in backends) { try { b.EndSession(); } catch { } }
-        LightRunHint.Text = "Controle devolvido: o iCUE, o OpenRGB e o Synapse reassumem as luzes.";
+        LightRunHint.Text = L.T("Controle devolvido: o iCUE, o OpenRGB e o Synapse reassumem as luzes.");
     }
 
     private void LightFx_Checked(object? sender, RoutedEventArgs e)
@@ -433,12 +430,12 @@ public partial class IntegPage : PageBase
         if (_effect is "cpu" or "gpu" or "load")
         {
             float? v = LiveValue();
-            if (v == null) { LightLive.Text = "Sensor indisponível."; live = (0, 0, 40); }
+            if (v == null) { LightLive.Text = L.T("Sensor indisponível."); live = (0, 0, 40); }
             else
             {
                 double hue;
-                if (_effect == "load") { hue = 120 * (1 - Math.Clamp(v.Value / 100.0, 0, 1)); LightLive.Text = $"CPU {v:0}% de carga"; }
-                else { hue = 240 * (1 - Math.Clamp((v.Value - 35) / 50.0, 0, 1)); LightLive.Text = $"{(_effect == "cpu" ? "CPU" : "GPU")} {v:0} °C"; }
+                if (_effect == "load") { hue = 120 * (1 - Math.Clamp(v.Value / 100.0, 0, 1)); LightLive.Text = L.F("CPU {0:0}% de carga", v); }
+                else { hue = 240 * (1 - Math.Clamp((v.Value - 35) / 50.0, 0, 1)); LightLive.Text = $"{(_effect == "cpu" ? "CPU" : "GPU")} {Units.FormatTemp(v, "0")}"; }
                 live = Hsv(hue, 1, 1);
             }
         }

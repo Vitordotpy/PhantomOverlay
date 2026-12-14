@@ -7,10 +7,10 @@ public static class HealthText
 {
     public static string Of(HealthStatus s) => s switch
     {
-        HealthStatus.Good => "Bom",
-        HealthStatus.Caution => "Atenção",
-        HealthStatus.Bad => "Ruim",
-        _ => "Desconhecido",
+        HealthStatus.Good => L.T("Bom"),
+        HealthStatus.Caution => L.T("Atenção"),
+        HealthStatus.Bad => L.T("Ruim"),
+        _ => L.T("Desconhecido"),
     };
 
     /// <summary>Pior dos dois estados (Desconhecido só vence Bom quando não há nada melhor).</summary>
@@ -45,7 +45,7 @@ public sealed class SmartRow
     public string ThresholdText => Threshold?.ToString() ?? "";
     /// <summary>Hexadecimal com 12 dígitos (como as tabelas ATA); campos NVMe maiores só crescem quando o valor precisa.</summary>
     public string RawHex => Raw.ToString("X" + (RawBytes > 6 && Raw < ((UInt128)1 << 48) ? 12 : Math.Min(32, RawBytes * 2)));
-    public string RawDec => Raw.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+    public string RawDec => Raw.ToString("N0", DiskInfoReader.Culture);
     public string StatusText => HealthText.Of(Status);
     public bool IsBad => Status == HealthStatus.Bad;
     public bool IsCaution => Status == HealthStatus.Caution;

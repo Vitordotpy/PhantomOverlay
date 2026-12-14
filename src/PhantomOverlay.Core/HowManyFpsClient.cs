@@ -50,7 +50,7 @@ public sealed class HowManyFpsClient
         string key = $"{cpu}|{gpu}|{game}|{resolution}|{upscaling}";
         if (_cache.TryGetValue(key, out var c) && DateTime.UtcNow - c.Fetched < CacheTtl)
             return new Result(c.AvgFps, c.Min1Fps);
-        if (!Configured) throw new InvalidOperationException("Chave da API não configurada.");
+        if (!Configured) throw new InvalidOperationException(L.T("Chave da API não configurada."));
 
         using var req = new HttpRequestMessage(HttpMethod.Post, Endpoint)
         {
@@ -65,17 +65,17 @@ public sealed class HowManyFpsClient
         {
             string msg = (int)resp.StatusCode switch
             {
-                401 or 403 => "chave recusada pela API",
-                404 => "jogo ou hardware não encontrado na base",
-                429 => "cota de requisições esgotada",
+                401 or 403 => L.T("chave recusada pela API"),
+                404 => L.T("jogo ou hardware não encontrado na base"),
+                429 => L.T("cota de requisições esgotada"),
                 _ => $"HTTP {(int)resp.StatusCode}"
             };
             throw new HttpRequestException(msg);
         }
 
         var data = await resp.Content.ReadFromJsonAsync<Response>(cancellationToken: ct)
-                   ?? throw new HttpRequestException("resposta vazia");
-        if (data.AvgFps is not double avg) throw new HttpRequestException("resposta sem avgFps");
+                   ?? throw new HttpRequestException(L.T("resposta vazia"));
+        if (data.AvgFps is not double avg) throw new HttpRequestException(L.T("resposta sem avgFps"));
         var result = new Result(avg, data.Min1Fps ?? 0);
 
         _cache[key] = new CacheEntry(result.AvgFps, result.Min1Fps, DateTime.UtcNow);

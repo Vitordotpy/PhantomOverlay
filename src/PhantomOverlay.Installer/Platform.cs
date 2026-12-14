@@ -141,7 +141,7 @@ public static class Platform
                 }
             }
         }
-        catch (Exception ex) { LogFile.Write($"Aviso ao procurar instalação existente: {ex.Message}"); }
+        catch (Exception ex) { LogFile.Write(L.F("Aviso ao procurar instalação existente: {0}", ex.Message)); }
 
         string def = DefaultInstallDir;
         return File.Exists(Path.Combine(def, InstallJson)) ? new ExistingInstall(Normalize(def), ReadInstalledVersion(def)) : null;
@@ -181,7 +181,7 @@ public static class Platform
             using var p = Process.Start(psi)!;
             var err = p.StandardError.ReadToEndAsync();
             string output = p.StandardOutput.ReadToEnd();
-            if (!p.WaitForExit(timeoutMs)) { try { p.Kill(true); } catch { } return (-1, output + "(tempo esgotado)"); }
+            if (!p.WaitForExit(timeoutMs)) { try { p.Kill(true); } catch { } return (-1, output + L.T("(tempo esgotado)")); }
             return (p.ExitCode, output + err.Result);
         }
         catch (Exception ex) { return (-1, ex.Message); }
@@ -200,7 +200,7 @@ public static class Platform
             using var p = Process.Start(psi)!;
             var err = p.StandardError.ReadToEndAsync();
             string output = p.StandardOutput.ReadToEnd();
-            if (!p.WaitForExit(timeoutMs)) { try { p.Kill(true); } catch { } return (-1, output + "(tempo esgotado)"); }
+            if (!p.WaitForExit(timeoutMs)) { try { p.Kill(true); } catch { } return (-1, output + L.T("(tempo esgotado)")); }
             return (p.ExitCode, output + err.Result);
         }
         catch (Exception ex) { return (-1, ex.Message); }
@@ -212,12 +212,12 @@ public static class Platform
         try
         {
             using var p = Process.GetProcessById(pid);
-            log($"Esperando o PhantomOverlay (pid {pid}) fechar...");
-            if (p.WaitForExit((int)timeout.TotalMilliseconds)) { log("O app fechou."); return; }
-            log($"O processo {pid} não fechou em {timeout.TotalSeconds:0} s; ele será encerrado.");
+            log(L.F("Esperando o PhantomOverlay (pid {0}) fechar...", pid));
+            if (p.WaitForExit((int)timeout.TotalMilliseconds)) { log(L.T("O app fechou.")); return; }
+            log(L.F("O processo {0} não fechou em {1:0} s; ele será encerrado.", pid, timeout.TotalSeconds));
         }
-        catch (ArgumentException) { log($"O processo {pid} já tinha fechado."); }
-        catch (Exception ex) { log($"Aviso ao esperar o pid {pid}: {ex.Message}"); }
+        catch (ArgumentException) { log(L.F("O processo {0} já tinha fechado.", pid)); }
+        catch (Exception ex) { log(L.F("Aviso ao esperar o pid {0}: {1}", pid, ex.Message)); }
     }
 
     /// <summary>Encerra cópias do PhantomOverlay rodando de dentro das pastas indicadas (nunca este instalador).</summary>
@@ -237,12 +237,12 @@ public static class Platform
                         if (p.Id == Environment.ProcessId) continue;
                         string? path = p.MainModule?.FileName;
                         if (path == null || !list.Any(d => IsUnder(path, d))) continue;
-                        log($"Fechando {Path.GetFileName(path)} (pid {p.Id})...");
+                        log(L.F("Fechando {0} (pid {1})...", Path.GetFileName(path), p.Id));
                         p.Kill(entireProcessTree: true);
                         p.WaitForExit(8000);
                         killed++;
                     }
-                    catch (Exception ex) { log($"Aviso: não consegui fechar o pid {p.Id}: {ex.Message}"); }
+                    catch (Exception ex) { log(L.F("Aviso: não consegui fechar o pid {0}: {1}", p.Id, ex.Message)); }
                 }
             }
         }
@@ -269,6 +269,6 @@ public static class Platform
             if (!Directory.Exists(dir)) return;
             Retry(() => Directory.Delete(dir, recursive: true), attempts: 6, delayMs: 500);
         }
-        catch (Exception ex) { log?.Invoke($"Aviso: não consegui apagar {dir}: {ex.Message}"); }
+        catch (Exception ex) { log?.Invoke(L.F("Aviso: não consegui apagar {0}: {1}", dir, ex.Message)); }
     }
 }

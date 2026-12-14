@@ -32,14 +32,15 @@ public partial class SetupWindow : Window
     public SetupWindow(SetupOptions o)
     {
         InitializeComponent();
+        UiTranslator.Apply(this);
         _o = o;
         _uninstallMode = o.Uninstall;
         _payload = Payload.Exists;
         _existing = Platform.FindExisting();
         _uninstallDir = _uninstallMode ? SetupEngine.ResolveUninstallDir(o.Dir) : null;
         _steps = _uninstallMode
-            ? new[] { "Confirmar", "Remoção", "Pronto" }
-            : new[] { "Bem-vindo", "Opções", "Instalação", "Pronto" };
+            ? new[] { L.T("Confirmar"), L.T("Remoção"), L.T("Pronto") }
+            : new[] { L.T("Bem-vindo"), L.T("Opções"), L.T("Instalação"), L.T("Pronto") };
 
         TitleBar.PointerPressed += (_, e) =>
         {
@@ -63,56 +64,55 @@ public partial class SetupWindow : Window
     private void Fill()
     {
         string v = Platform.SetupVersion;
-        Title = _uninstallMode ? "Desinstalar o PhantomOverlay" : "Instalar o PhantomOverlay";
-        TitleMode.Text = _uninstallMode ? "Desinstalador" : "Instalador";
+        Title = _uninstallMode ? L.T("Desinstalar o PhantomOverlay") : L.T("Instalar o PhantomOverlay");
+        TitleMode.Text = _uninstallMode ? L.T("Desinstalador") : L.T("Instalador");
         HeaderSub.Text = _uninstallMode
-            ? $"Desinstalador · versão {(_uninstallDir != null ? Platform.ReadInstalledVersion(_uninstallDir) : null) ?? _existing?.Version ?? v}"
-            : $"Instalador · versão {v}";
+            ? L.F("Desinstalador · versão {0}", (_uninstallDir != null ? Platform.ReadInstalledVersion(_uninstallDir) : null) ?? _existing?.Version ?? v)
+            : L.F("Instalador · versão {0}", v);
 
         foreach (var text in new[]
                  {
-                     "Sensores de CPU, GPU, memória e discos em tempo real",
-                     "Overlay de FPS por cima dos jogos (Ctrl + Shift + O)",
-                     "PHANTOM BENCH, stress tests e detector de gargalo",
-                     "Atualiza sozinho quando sai uma versão nova",
+                     L.T("Sensores de CPU, GPU, memória e discos em tempo real"),
+                     L.T("Overlay de FPS por cima dos jogos (Ctrl + Shift + O)"),
+                     L.T("PHANTOM BENCH, stress tests e detector de gargalo"),
+                     L.T("Atualiza sozinho quando sai uma versão nova"),
                  })
             Bullets.Children.Add(Bullet(text));
 
         if (_existing != null)
         {
             int cmp = Platform.CompareVersions(v, _existing.Version);
-            string what = cmp > 0 ? $"Ela será atualizada para a versão {v}."
-                : cmp == 0 ? "Você pode reinstalá-la (mesma versão)."
-                : $"Atenção: a versão instalada é mais nova que esta ({v}).";
-            ExistingText.Text = $"O PhantomOverlay {_existing.Version ?? ""} já está instalado em {_existing.Dir}. {what} " +
-                                "Suas configurações e histórico são mantidos.";
+            string what = cmp > 0 ? L.F("Ela será atualizada para a versão {0}.", v)
+                : cmp == 0 ? L.T("Você pode reinstalá-la (mesma versão).")
+                : L.F("Atenção: a versão instalada é mais nova que esta ({0}).", v);
+            ExistingText.Text = L.F("O PhantomOverlay {0} já está instalado em {1}.", _existing.Version ?? "", _existing.Dir).Replace("  ", " ")
+                                + " " + what + " " + L.T("Suas configurações e histórico são mantidos.");
             ExistingNote.IsVisible = true;
         }
         if (!_payload)
         {
-            PayloadText.Text = "Pacote ausente (payload ausente): este instalador foi compilado sem o PhantomOverlay embutido " +
-                               "e não pode instalar. Gere-o com publicar.bat / publicar.sh ou baixe-o da página de releases.";
+            PayloadText.Text = L.T("Pacote ausente (payload ausente): este instalador foi compilado sem o PhantomOverlay embutido e não pode instalar. Gere-o com publicar.bat / publicar.sh ou baixe-o da página de releases.");
             PayloadNote.IsVisible = true;
         }
 
         DirBox.Text = _o.Dir ?? _existing?.Dir ?? Platform.DefaultInstallDir;
         long mb = 0;
         if (_payload) try { mb = Payload.Inspect().Bytes / 1048576; } catch { }
-        SpaceText.Text = mb > 0 ? $"Espaço necessário: cerca de {mb} MB" : "";
+        SpaceText.Text = mb > 0 ? L.F("Espaço necessário: cerca de {0} MB", mb) : "";
         if (_existing != null && _o.Dir == null)
             ChkDesktop.IsChecked = Platform.IsWindows ? WinIntegration.DesktopShortcutExists : LinuxIntegration.DesktopShortcutExists;
         if (_o.NoDesktop) ChkDesktop.IsChecked = false;
         if (_o.NoLaunch) ChkLaunch.IsChecked = false;
-        KeepDataText.Text = $"Suas configurações ficam em {Platform.UserDataDir} e não são alteradas pela instalação.";
+        KeepDataText.Text = L.F("Suas configurações ficam em {0} e não são alteradas pela instalação.", Platform.UserDataDir);
 
         UninstallText.Text = _uninstallDir != null
-            ? $"O PhantomOverlay será removido de {_uninstallDir}, junto com os atalhos, " +
-              (Platform.IsWindows ? "a entrada em Aplicativos instalados e o início automático com o Windows."
-                                  : "o item do menu de aplicativos e o início automático.")
-            : "Nenhuma instalação do PhantomOverlay foi encontrada neste computador.";
-        PurgeHint.Text = $"Remove a pasta {Platform.UserDataDir}. Deixe desmarcado para manter tudo caso instale de novo.";
+            ? (Platform.IsWindows
+                ? L.F("O PhantomOverlay será removido de {0}, junto com os atalhos, a entrada em Aplicativos instalados e o início automático com o Windows.", _uninstallDir)
+                : L.F("O PhantomOverlay será removido de {0}, junto com os atalhos, o item do menu de aplicativos e o início automático.", _uninstallDir))
+            : L.T("Nenhuma instalação do PhantomOverlay foi encontrada neste computador.");
+        PurgeHint.Text = L.F("Remove a pasta {0}. Deixe desmarcado para manter tudo caso instale de novo.", Platform.UserDataDir);
         ChkPurge.IsVisible = PurgeHint.IsVisible = _uninstallDir != null;
-        ErrorLog.Text = $"Detalhes no registro: {LogFile.DefaultPath}";
+        ErrorLog.Text = L.F("Detalhes no registro: {0}", LogFile.DefaultPath);
     }
 
     private Control Bullet(string text)
@@ -131,10 +131,12 @@ public partial class SetupWindow : Window
         return row;
     }
 
+    private bool IsUpgrade => _existing != null && Platform.CompareVersions(Platform.SetupVersion, _existing.Version) > 0;
+
     private string InstallVerb =>
-        _existing == null ? "Instalar"
-        : Platform.CompareVersions(Platform.SetupVersion, _existing.Version) > 0 ? "Atualizar"
-        : "Reinstalar";
+        _existing == null ? L.T("Instalar")
+        : IsUpgrade ? L.T("Atualizar")
+        : L.T("Reinstalar");
 
     // ---------------------------------------------------------------- navegação
 
@@ -149,7 +151,7 @@ public partial class SetupWindow : Window
         PageUninstall.IsVisible = p == Page.Uninstall;
 
         BtnCancel.IsVisible = p is Page.Welcome or Page.Options or Page.Uninstall or Page.Error;
-        BtnCancel.Content = p == Page.Error ? "Fechar" : "Cancelar";
+        BtnCancel.Content = p == Page.Error ? L.T("Fechar") : L.T("Cancelar");
         BtnBack.IsVisible = p == Page.Options || (p == Page.Error && !_uninstallMode);
         BtnNext.IsVisible = p != Page.Progress;
         BtnNext.IsEnabled = true;
@@ -158,21 +160,21 @@ public partial class SetupWindow : Window
         switch (p)
         {
             case Page.Welcome:
-                BtnNext.Content = "Próximo";
+                BtnNext.Content = L.T("Próximo");
                 BtnNext.IsEnabled = _payload;
                 break;
             case Page.Options:
                 BtnNext.Content = InstallVerb;
                 break;
             case Page.Uninstall:
-                BtnNext.Content = "Desinstalar";
+                BtnNext.Content = L.T("Desinstalar");
                 BtnNext.IsEnabled = _uninstallDir != null;
                 break;
             case Page.Done:
-                BtnNext.Content = _uninstallMode ? "Fechar" : "Concluir";
+                BtnNext.Content = _uninstallMode ? L.T("Fechar") : L.T("Concluir");
                 break;
             case Page.Error:
-                BtnNext.Content = "Tentar de novo";
+                BtnNext.Content = L.T("Tentar de novo");
                 break;
         }
 
@@ -265,7 +267,7 @@ public partial class SetupWindow : Window
         {
             var list = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "Escolha onde instalar o PhantomOverlay", AllowMultiple = false,
+                Title = L.T("Escolha onde instalar o PhantomOverlay"), AllowMultiple = false,
             });
             if (list.Count == 0 || list[0].TryGetLocalPath() is not string chosen) return;
             chosen = Platform.Normalize(chosen);
@@ -274,7 +276,7 @@ public partial class SetupWindow : Window
                 chosen = Path.Combine(chosen, Platform.AppName);
             DirBox.Text = chosen;
         }
-        catch (Exception ex) { LogFile.Write($"Seletor de pasta: {ex.Message}"); }
+        catch (Exception ex) { LogFile.Write(L.F("Seletor de pasta: {0}", ex.Message)); }
     }
 
     // ---------------------------------------------------------------- ações
@@ -291,12 +293,12 @@ public partial class SetupWindow : Window
         try { dir = Path.GetFullPath(Environment.ExpandEnvironmentVariables(dir)); } catch { dir = ""; }
         if (dir.Length == 0 || !Path.IsPathRooted(dir))
         {
-            ShowError("Escolha uma pasta válida.");
+            ShowError(L.T("Escolha uma pasta válida."));
             return;
         }
 
         bool desktop = ChkDesktop.IsChecked == true, launch = ChkLaunch.IsChecked == true;
-        ProgressTitle.Text = _existing != null && InstallVerb == "Atualizar" ? "Atualizando..." : "Instalando...";
+        ProgressTitle.Text = IsUpgrade ? L.T("Atualizando...") : L.T("Instalando...");
         Bar.Value = 0; ProgressText.Text = "";
         _busy = true;
         Show(Page.Progress);
@@ -305,19 +307,21 @@ public partial class SetupWindow : Window
             var req = new InstallRequest(dir, desktop, _o.Pid, _existing);
             _installedExe = await Task.Run(() => SetupEngine.Install(req, Report, LogFile.Write));
             if (launch) SetupEngine.Launch(_installedExe, LogFile.Write);
-            DoneTitle.Text = "Tudo pronto!";
-            DoneText.Text = (launch ? "O PhantomOverlay já está abrindo. " : "") +
-                            $"Ele foi instalado em {Path.GetDirectoryName(_installedExe)} e aparece no " +
-                            (Platform.IsWindows ? "Menu Iniciar." : "menu de aplicativos (comando: phantomoverlay).");
+            DoneTitle.Text = L.T("Tudo pronto!");
+            string where = Path.GetDirectoryName(_installedExe) ?? _installedExe;
+            DoneText.Text = (launch ? L.T("O PhantomOverlay já está abrindo.") + " " : "") +
+                            (Platform.IsWindows
+                                ? L.F("Ele foi instalado em {0} e aparece no Menu Iniciar.", where)
+                                : L.F("Ele foi instalado em {0} e aparece no menu de aplicativos (comando: phantomoverlay).", where));
             _busy = false;
             Show(Page.Done);
         }
         catch (Exception ex)
         {
             _busy = false;
-            LogFile.Write("ERRO: " + ex);
-            ErrorTitle.Text = "Não foi possível instalar";
-            ShowError(ex is InstallException ? ex.Message : $"Erro inesperado: {ex.Message}");
+            LogFile.Write(L.T("ERRO: ") + ex);
+            ErrorTitle.Text = L.T("Não foi possível instalar");
+            ShowError(ex is InstallException ? ex.Message : L.F("Erro inesperado: {0}", ex.Message));
         }
     }
 
@@ -325,26 +329,26 @@ public partial class SetupWindow : Window
     {
         if (_uninstallDir == null) return;
         bool purge = ChkPurge.IsChecked == true;
-        ProgressTitle.Text = "Desinstalando...";
+        ProgressTitle.Text = L.T("Desinstalando...");
         Bar.Value = 0; ProgressText.Text = "";
         _busy = true;
         Show(Page.Progress);
         try
         {
             await Task.Run(() => SetupEngine.Uninstall(_uninstallDir, purge, _o.Pid, Report, LogFile.Write));
-            DoneTitle.Text = "PhantomOverlay removido";
+            DoneTitle.Text = L.T("PhantomOverlay removido");
             DoneText.Text = purge
-                ? "O programa e as suas configurações foram apagados."
-                : $"O programa foi removido. Suas configurações continuam em {Platform.UserDataDir}.";
+                ? L.T("O programa e as suas configurações foram apagados.")
+                : L.F("O programa foi removido. Suas configurações continuam em {0}.", Platform.UserDataDir);
             _busy = false;
             Show(Page.Done);
         }
         catch (Exception ex)
         {
             _busy = false;
-            LogFile.Write("ERRO: " + ex);
-            ErrorTitle.Text = "Não foi possível desinstalar";
-            ShowError(ex is InstallException ? ex.Message : $"Erro inesperado: {ex.Message}");
+            LogFile.Write(L.T("ERRO: ") + ex);
+            ErrorTitle.Text = L.T("Não foi possível desinstalar");
+            ShowError(ex is InstallException ? ex.Message : L.F("Erro inesperado: {0}", ex.Message));
         }
     }
 
@@ -364,9 +368,9 @@ public partial class SetupWindow : Window
             switch (page?.ToLowerInvariant())
             {
                 case "options": Show(Page.Options); break;
-                case "progress": ProgressTitle.Text = "Instalando..."; Bar.Value = 46; ProgressText.Text = "Copiando arquivos... 212/460"; Show(Page.Progress); break;
-                case "done": DoneText.Text = $"O PhantomOverlay já está abrindo. Ele foi instalado em {DirBox.Text} e aparece no Menu Iniciar."; Show(Page.Done); break;
-                case "error": ShowError("A pasta escolhida já tem outros arquivos:\nC:\\Exemplo\n\nEscolha uma pasta vazia."); break;
+                case "progress": ProgressTitle.Text = L.T("Instalando..."); Bar.Value = 46; ProgressText.Text = L.F("Copiando arquivos... {0}/{1}", 212, 460); Show(Page.Progress); break;
+                case "done": DoneText.Text = L.T("O PhantomOverlay já está abrindo.") + " " + L.F("Ele foi instalado em {0} e aparece no Menu Iniciar.", DirBox.Text); Show(Page.Done); break;
+                case "error": ShowError(L.F("A pasta escolhida já tem outros arquivos:\n{0}\n\nEscolha uma pasta vazia (ou a pasta onde o PhantomOverlay já está instalado).", @"C:\Exemplo")); break;
                 case "uninstall": break;
                 default: Show(Page.Welcome); break;
             }

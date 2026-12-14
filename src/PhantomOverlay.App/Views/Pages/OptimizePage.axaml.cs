@@ -25,7 +25,7 @@ public partial class OptimizePage : PageBase
         {
             _optInit = true;
             foreach (var t in _tweaks)
-                try { t.Refresh(); } catch (Exception ex) { t.Status = $"Não foi possível ler: {ex.Message}"; }
+                try { t.Refresh(); } catch (Exception ex) { t.Status = L.F("Não foi possível ler: {0}", ex.Message); }
             OptTweaks.ItemsSource = _tweaks;
         }
         RefreshApps();
@@ -37,7 +37,7 @@ public partial class OptimizePage : PageBase
         var (total, avail) = Optimizer.MemoryStatus();
         if (total == 0) return;
         double used = total - avail;
-        OptRamText.Text = $"{used / 1073741824.0:0.0} de {total / 1073741824.0:0.0} GB · {used / total:P0}";
+        OptRamText.Text = L.F("{0:0.0} de {1:0.0} GB · {2:P0}", used / 1073741824.0, total / 1073741824.0, used / total);
         OptRamBar.Value = used / total;
     }
 
@@ -52,26 +52,23 @@ public partial class OptimizePage : PageBase
     private async void BtnOptimize_Click(object? sender, RoutedEventArgs e)
     {
         var toClose = _apps.Where(a => a.Selected).ToList();
-        string list = toClose.Count == 0 ? "nenhum programa marcado"
+        string list = toClose.Count == 0 ? L.T("nenhum programa marcado")
                                          : string.Join("\n", toClose.Select(a => $"  • {a.Title}"));
-        if (!await Dialogs.Confirm("O OTIMIZAÇÃO vai:\n\n" +
-                                   "1. Limpar a memória em espera e enxugar a RAM dos programas.\n" +
-                                   $"2. Fechar os programas marcados:\n{list}\n\n" +
-                                   "Salve o que estiver aberto nesses programas antes. Continuar?", "OTIMIZAÇÃO")) return;
+        if (!await Dialogs.Confirm(L.F("O OTIMIZAÇÃO vai:\n\n1. Limpar a memória em espera e enxugar a RAM dos programas.\n2. Fechar os programas marcados:\n{0}\n\nSalve o que estiver aberto nesses programas antes. Continuar?", list), L.T("OTIMIZAÇÃO"))) return;
 
         BtnOptimize.IsEnabled = false;
-        BtnOptimize.Content = "OTIMIZANDO…";
+        BtnOptimize.Content = L.T("OTIMIZANDO…");
         OptResult.Text = "";
         var closeResult = await Task.Run(() => Optimizer.CloseApps(toClose));
         var mem = await Task.Run(Optimizer.CleanMemory); // depois de fechar, para contar a memória liberada por eles também
         BtnOptimize.IsEnabled = true;
-        BtnOptimize.Content = "OTIMIZAÇÃO";
+        BtnOptimize.Content = L.T("OTIMIZAÇÃO");
 
-        var parts = new List<string> { $"Memória liberada: {mem.FreedBytes / 1048576.0:N0} MB" };
-        parts.Add(mem.StandbyPurged ? "memória em espera limpa" : $"memória em espera não limpa ({mem.StandbyError})");
-        if (closeResult.Closed.Count > 0) parts.Add($"fechados: {string.Join(", ", closeResult.Closed)}");
+        var parts = new List<string> { L.F("Memória liberada: {0:N0} MB", mem.FreedBytes / 1048576.0) };
+        parts.Add(mem.StandbyPurged ? L.T("memória em espera limpa") : L.F("memória em espera não limpa ({0})", mem.StandbyError));
+        if (closeResult.Closed.Count > 0) parts.Add(L.F("fechados: {0}", string.Join(", ", closeResult.Closed)));
         if (closeResult.NotClosed.Count > 0)
-            parts.Add($"não fecharam (podem ter algo não salvo ou pedir confirmação): {string.Join(", ", closeResult.NotClosed)}");
+            parts.Add(L.F("não fecharam (podem ter algo não salvo ou pedir confirmação): {0}", string.Join(", ", closeResult.NotClosed)));
         OptResult.Text = string.Join(" · ", parts) + ".";
         RefreshApps();
         UpdateRamStatus();
@@ -87,13 +84,13 @@ public partial class OptimizePage : PageBase
             Hub.Settings.Save();
             t.Refresh();
             t.Status = t.IsOn == turnOn
-                ? (turnOn ? "Aplicado." : "Desligado.") + (t.NeedsRestart ? " Reinicie o PC para valer." : "")
-                : "O Windows não aceitou a mudança (pode exigir administrador).";
+                ? (turnOn ? L.T("Aplicado.") : L.T("Desligado.")) + (t.NeedsRestart ? " " + L.T("Reinicie o PC para valer.") : "")
+                : L.T("O Windows não aceitou a mudança (pode exigir administrador).");
         }
         catch (Exception ex)
         {
             t.Refresh();
-            t.Status = $"Falhou: {ex.Message}";
+            t.Status = L.F("Falhou: {0}", ex.Message);
         }
         // O binding é só leitura: volta ao estado real sem desligar o binding (SetCurrentValue em vez de valor local).
         box.SetCurrentValue(ToggleButton.IsCheckedProperty, t.IsOn);
@@ -103,13 +100,13 @@ public partial class OptimizePage : PageBase
     {
         if (Hub.Settings.TweakBackup.Count == 0)
         {
-            await Dialogs.Info("Nenhum ajuste foi alterado pelo PhantomOverlay ainda.", "OTIMIZAÇÃO");
+            await Dialogs.Info(L.T("Nenhum ajuste foi alterado pelo PhantomOverlay ainda."), L.T("OTIMIZAÇÃO"));
             return;
         }
-        if (!await Dialogs.Confirm("Voltar todos os ajustes do Windows para como estavam antes do PhantomOverlay alterá-los?", "OTIMIZAÇÃO")) return;
+        if (!await Dialogs.Confirm(L.T("Voltar todos os ajustes do Windows para como estavam antes do PhantomOverlay alterá-los?"), L.T("OTIMIZAÇÃO"))) return;
         bool restart = _tweaks.Any(t => t.NeedsRestart && Hub.Settings.TweakBackup.ContainsKey(t.Id));
         WindowsTweaks.RestoreAll(_tweaks, Hub.Settings);
-        foreach (var t in _tweaks) { t.Refresh(); t.Status = "Restaurado."; }
-        if (restart) await Dialogs.Info("Alguns ajustes só voltam ao original depois de reiniciar o PC.", "OTIMIZAÇÃO");
+        foreach (var t in _tweaks) { t.Refresh(); t.Status = L.T("Restaurado."); }
+        if (restart) await Dialogs.Info(L.T("Alguns ajustes só voltam ao original depois de reiniciar o PC."), L.T("OTIMIZAÇÃO"));
     }
 }

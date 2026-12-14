@@ -92,11 +92,15 @@ public static class OverlayMetrics
 
     public static OverlayRuleInfo? RuleInfo(string key) => Rules.FirstOrDefault(r => r.Key == key);
 
+    /// <summary>Nome do item no idioma da interface (os rótulos de All ficam em português e são traduzidos aqui).</summary>
     public static string LabelOf(string key)
     {
         var m = All.FirstOrDefault(x => x.Key == key);
-        return m == null ? key : m.Group is "FPS" or "Outros" ? m.Label : $"{m.Group} · {m.Label}";
+        return m == null ? key : m.Group is "FPS" or "Outros" ? L.T(m.Label) : $"{m.Group} · {L.T(m.Label)}";
     }
+
+    /// <summary>Unidade mostrada para os limites: "°C" vira "°F" se o usuário escolheu Fahrenheit (os limites ficam guardados em °C).</summary>
+    public static string ShownUnit(OverlayRuleInfo info) => info.Unit == "°C" ? Units.TempUnit : info.Unit;
 
     /// <summary>Nível do valor pelos limites do usuário (ou os sugeridos).</summary>
     public static OverlayLevel Level(string key, double? value, IReadOnlyDictionary<string, OverlayColorRule> user)

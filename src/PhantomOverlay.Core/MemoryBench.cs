@@ -110,12 +110,12 @@ public static class MemoryBench
                 for (long w = 0; w < PackBytes && !ct.IsCancellationRequested; w += block.Length)
                 {
                     fs.Write(block);
-                    progress("Preparando arquivos de teste", w / (double)(PackBytes + (long)AssetCount * AssetBytes));
+                    progress(L.T("Preparando arquivos de teste"), w / (double)(PackBytes + (long)AssetCount * AssetBytes));
                 }
             for (int i = 0; i < AssetCount && !ct.IsCancellationRequested; i++)
             {
                 File.WriteAllBytes(Path.Combine(dir, $"asset{i:D4}.dat"), block.AsSpan(0, AssetBytes).ToArray());
-                if (i % 50 == 0) progress("Preparando arquivos de teste", (PackBytes + (double)i * AssetBytes) / (PackBytes + (long)AssetCount * AssetBytes));
+                if (i % 50 == 0) progress(L.T("Preparando arquivos de teste"), (PackBytes + (double)i * AssetBytes) / (PackBytes + (long)AssetCount * AssetBytes));
             }
             ct.ThrowIfCancellationRequested();
 
@@ -133,17 +133,17 @@ public static class MemoryBench
                         for (long off = 0; off < PackBytes && !ct.IsCancellationRequested; off += chunk)
                         {
                             RandomAccess.Read(h, buf, off);
-                            progress("Lendo pacote do mapa", off / (double)PackBytes);
+                            progress(L.T("Lendo pacote do mapa"), off / (double)PackBytes);
                         }
                     seqMBs = PackBytes / 1048576.0 / sw.Elapsed.TotalSeconds;
 
                     // 3) Muitos arquivos pequenos (texturas, sons, scripts): abrir + ler + fechar, com 8 threads
                     //    como as engines modernas. Antes, uma passada não medida: o antivírus escaneia cada arquivo
                     //    novo na 1ª abertura (~30x mais lento), coisa que já aconteceu com os arquivos de um jogo instalado.
-                    progress("Antivírus verificando os arquivos novos", 0);
+                    progress(L.T("Antivírus verificando os arquivos novos"), 0);
                     ReadAssets(dir, 8, ct);
                     sw.Restart();
-                    progress("Lendo assets pequenos (8 threads)", 0.5);
+                    progress(L.T("Lendo assets pequenos (8 threads)"), 0.5);
                     ReadAssets(dir, 8, ct);
                     double secs = sw.Elapsed.TotalSeconds;
                     double mapSeconds = PackBytes / 1048576.0 / seqMBs + secs;

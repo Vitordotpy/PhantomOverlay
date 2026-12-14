@@ -19,7 +19,7 @@ public sealed class DriverRow
     public string Version { get; init; } = "";
     public string Date { get; init; } = "";
     public bool Signed { get; init; }
-    public string SignedText => Signed ? "assinado" : "sem assinatura";
+    public string SignedText => Signed ? L.T("assinado") : L.T("sem assinatura");
 }
 
 /// <summary>Resultado da consulta de um driver de vídeo.</summary>
@@ -185,16 +185,16 @@ public static class DriverManager
             Find(doc.RootElement, ref ver, ref dl, ref size);
             if (string.IsNullOrEmpty(ver) || string.IsNullOrEmpty(dl))
             {
-                g.Message = "A NVIDIA não devolveu um driver para esta placa. Use a página oficial.";
+                g.Message = L.T("A NVIDIA não devolveu um driver para esta placa. Use a página oficial.");
                 return;
             }
             g.Latest = ver!.Trim();
             g.DownloadUrl = dl!.Replace("http://", "https://");
             g.SizeText = size ?? "";
-            g.Message = g.UpdateAvailable ? $"Há um driver mais novo: {g.Latest} (instalado: {g.Installed})." : $"Você já está com o mais recente ({g.Installed}).";
+            g.Message = g.UpdateAvailable ? L.F("Há um driver mais novo: {0} (instalado: {1}).", g.Latest, g.Installed) : L.F("Você já está com o mais recente ({0}).", g.Installed);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { g.Message = "Não foi possível consultar a NVIDIA: " + ex.Message; }
+        catch (Exception ex) { g.Message = L.F("Não foi possível consultar a NVIDIA: {0}", ex.Message); }
     }
 
 
@@ -208,7 +208,7 @@ public static class DriverManager
         try
         {
             var m = Regex.Match(g.GpuName, @"RX\s*(\d{4})\s*(XTX|XT|GRE|M)?", RegexOptions.IgnoreCase);
-            if (!m.Success) { g.Message = "AMD: modelo não reconhecido para consulta automática. Use a página oficial."; return; }
+            if (!m.Success) { g.Message = L.T("AMD: modelo não reconhecido para consulta automática. Use a página oficial."); return; }
             int n = int.Parse(m.Groups[1].Value);
             string fam = $"radeon-rx-{n / 1000}000-series";
             string suffix = m.Groups[2].Success ? "-" + m.Groups[2].Value.ToLowerInvariant() : "";
@@ -220,14 +220,14 @@ public static class DriverManager
             string html = await resp.Content.ReadAsStringAsync(ct);
             var hit = Regex.Match(html, @"https://drivers\.amd\.com/drivers/[^""'\s<>\\]*win11[^""'\s<>\\]*\.exe", RegexOptions.IgnoreCase);
             if (!hit.Success) hit = Regex.Match(html, @"https://drivers\.amd\.com/drivers/[^""'\s<>\\]*\.exe", RegexOptions.IgnoreCase);
-            if (!hit.Success) { g.Message = "AMD: o site não devolveu o link do instalador (pode estar protegido). Abra a página oficial do seu modelo."; return; }
+            if (!hit.Success) { g.Message = L.T("AMD: o site não devolveu o link do instalador (pode estar protegido). Abra a página oficial do seu modelo."); return; }
             g.DownloadUrl = hit.Value;
             var v = Regex.Match(hit.Value, @"edition-([\d.]+)", RegexOptions.IgnoreCase);
             g.Latest = v.Success ? v.Groups[1].Value : Path.GetFileNameWithoutExtension(hit.Value);
-            g.Message = $"AMD Software Adrenalin {g.Latest} disponível para o seu modelo. Compare com a versão mostrada no AMD Software (o Windows mostra {g.Installed}).";
+            g.Message = L.F("AMD Software Adrenalin {0} disponível para o seu modelo. Compare com a versão mostrada no AMD Software (o Windows mostra {1}).", g.Latest, g.Installed);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { g.Message = "Não foi possível consultar a AMD: " + ex.Message; }
+        catch (Exception ex) { g.Message = L.F("Não foi possível consultar a AMD: {0}", ex.Message); }
     }
 
     private static void Find(JsonElement e, ref string? ver, ref string? dl, ref string? size)
@@ -254,7 +254,7 @@ public static class DriverManager
     {
         bool mobile = Regex.IsMatch(gpuName, @"Laptop|Max-Q|Mobile|Notebook", RegexOptions.IgnoreCase);
         var m = Regex.Match(gpuName, @"(RTX|GTX|GT)\s*(\d{3,4})", RegexOptions.IgnoreCase);
-        if (!m.Success) throw new InvalidOperationException("Modelo de placa não reconhecido: " + gpuName);
+        if (!m.Success) throw new InvalidOperationException(L.F("Modelo de placa não reconhecido: {0}", gpuName));
         string prefix = m.Groups[1].Value.ToUpperInvariant();
         int n = int.Parse(m.Groups[2].Value);
 
@@ -272,13 +272,13 @@ public static class DriverManager
             .Select(x => (Name: (string?)x.Element("Name") ?? "", Value: (string?)x.Element("Value") ?? "")).ToList();
         var cand = seriesList.Where(s => s.Name.Contains(series, StringComparison.OrdinalIgnoreCase)
                                          && s.Name.Contains("Notebook", StringComparison.OrdinalIgnoreCase) == mobile).OrderBy(s => s.Name.Length).ToList();
-        if (cand.Count == 0) throw new InvalidOperationException("Série da placa não encontrada na NVIDIA (" + series + ").");
+        if (cand.Count == 0) throw new InvalidOperationException(L.F("Série da placa não encontrada na NVIDIA ({0}).", series));
         int psid = int.Parse(cand[0].Value);
 
         xml = await Http.GetStringAsync($"https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3&ParentID={psid}", ct);
         var prods = XDocument.Parse(xml).Descendants("LookupValue")
             .Select(x => (Name: (string?)x.Element("Name") ?? "", Value: (string?)x.Element("Value") ?? "")).ToList();
-        if (prods.Count == 0) throw new InvalidOperationException("Nenhum produto listado para a série.");
+        if (prods.Count == 0) throw new InvalidOperationException(L.T("Nenhum produto listado para a série."));
         string key = Regex.Replace(gpuName, @"^NVIDIA\s+", "", RegexOptions.IgnoreCase).Replace("Laptop GPU", "").Trim();
         var exact = prods.FirstOrDefault(p => string.Equals(p.Name.Trim(), key, StringComparison.OrdinalIgnoreCase));
         var pick = exact.Value != null ? exact : prods.FirstOrDefault(p => p.Name.Contains(m.Value, StringComparison.OrdinalIgnoreCase));
@@ -291,7 +291,7 @@ public static class DriverManager
     {
         Directory.CreateDirectory(DownloadFolder);
         string file = Path.Combine(DownloadFolder, Path.GetFileName(new Uri(g.DownloadUrl).AbsolutePath));
-        progress("Baixando o driver…", 0);
+        progress(L.T("Baixando o driver…"), 0);
         using var dreq = new HttpRequestMessage(HttpMethod.Get, g.DownloadUrl);
         if (g.Vendor == "AMD") dreq.Headers.Referrer = new Uri("https://www.amd.com/");
         using (var resp = await Http.SendAsync(dreq, HttpCompletionOption.ResponseHeadersRead, ct))
@@ -307,19 +307,19 @@ public static class DriverManager
                 await dst.WriteAsync(buf.AsMemory(0, r), ct);
                 done += r;
                 double mb = done / 1048576.0, speed = mb / Math.Max(0.1, sw.Elapsed.TotalSeconds);
-                progress($"Baixando… {mb:F0} de {(total > 0 ? (total / 1048576.0).ToString("F0") : "?")} MB · {speed:F1} MB/s",
+                progress(L.F("Baixando… {0:F0} de {1} MB · {2:F1} MB/s", mb, total > 0 ? (total / 1048576.0).ToString("F0") : "?", speed),
                          total > 0 ? (double)done / total : 0);
             }
         }
 
-        progress("Conferindo a assinatura digital…", 1);
+        progress(L.T("Conferindo a assinatura digital…"), 1);
         VerifyPublisher(file, g.Vendor == "AMD" ? "Advanced Micro Devices" : "NVIDIA");
 
-        progress("Criando ponto de restauração (se o Windows permitir)…", 1);
+        progress(L.T("Criando ponto de restauração (se o Windows permitir)…"), 1);
         string restore = await TryRestorePointAsync();
 
         Process.Start(new ProcessStartInfo(file) { UseShellExecute = true, WorkingDirectory = DownloadFolder });
-        return $"Instalador {g.Latest} aberto (assinatura {g.Vendor} válida). {restore} Siga o instalador; a tela pode piscar durante a instalação.";
+        return L.F("Instalador {0} aberto (assinatura {1} válida). {2} Siga o instalador; a tela pode piscar durante a instalação.", g.Latest, g.Vendor, restore);
     }
 
     private static void VerifyPublisher(string path, string publisher)
@@ -328,7 +328,7 @@ public static class DriverManager
         if (trust != 0)
         {
             try { File.Delete(path); } catch { }
-            throw new InvalidOperationException($"Assinatura digital inválida (0x{trust:X8}). O arquivo foi descartado.");
+            throw new InvalidOperationException(L.F("Assinatura digital inválida (0x{0:X8}). O arquivo foi descartado.", trust));
         }
         string signer = "";
         try
@@ -342,7 +342,7 @@ public static class DriverManager
         if (!signer.Contains(publisher, StringComparison.OrdinalIgnoreCase))
         {
             try { File.Delete(path); } catch { }
-            throw new InvalidOperationException($"O arquivo está assinado por outro fabricante ({signer}). Foi descartado.");
+            throw new InvalidOperationException(L.F("O arquivo está assinado por outro fabricante ({0}). Foi descartado.", signer));
         }
     }
 
@@ -356,9 +356,9 @@ public static class DriverManager
             using var p = Process.Start(psi)!;
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             await p.WaitForExitAsync(cts.Token);
-            return p.ExitCode == 0 ? "Ponto de restauração criado." : "Ponto de restauração não criado (proteção do sistema desligada ou já criado hoje).";
+            return p.ExitCode == 0 ? L.T("Ponto de restauração criado.") : L.T("Ponto de restauração não criado (proteção do sistema desligada ou já criado hoje).");
         }
-        catch { return "Ponto de restauração não criado."; }
+        catch { return L.T("Ponto de restauração não criado."); }
     }
 
     // ------------------------------------------------------------------ Placa-mãe
@@ -400,7 +400,7 @@ public static class DriverManager
     // ------------------------------------------------------------------ Windows Update
 
     private static dynamic NewCom(string progId)
-        => Activator.CreateInstance(Type.GetTypeFromProgID(progId) ?? throw new InvalidOperationException("Serviço do Windows Update indisponível."))!;
+        => Activator.CreateInstance(Type.GetTypeFromProgID(progId) ?? throw new InvalidOperationException(L.T("Serviço do Windows Update indisponível.")))!;
 
     public static Task<List<WuDriver>> SearchWindowsUpdateAsync() => Task.Run(() =>
     {
@@ -418,18 +418,18 @@ public static class DriverManager
         dynamic session = NewCom("Microsoft.Update.Session");
         dynamic coll = NewCom("Microsoft.Update.UpdateColl");
         foreach (var d in items) { dynamic u = d.Update!; try { u.AcceptEula(); } catch { } coll.Add(u); }
-        progress("Baixando drivers do Windows Update…");
+        progress(L.T("Baixando drivers do Windows Update…"));
         dynamic dl = session.CreateUpdateDownloader();
         dl.Updates = coll;
         dl.Download();
-        progress("Instalando…");
+        progress(L.T("Instalando…"));
         dynamic inst = session.CreateUpdateInstaller();
         inst.Updates = coll;
         dynamic res = inst.Install();
         int code = (int)res.ResultCode; // 2 = sucesso, 3 = sucesso com erros
         bool reboot = (bool)res.RebootRequired;
-        string r = code is 2 or 3 ? "Instalação concluída." : $"Instalação terminou com código {code}.";
-        return r + (reboot ? " Reinicie o PC para finalizar." : "");
+        string r = code is 2 or 3 ? L.T("Instalação concluída.") : L.F("Instalação terminou com código {0}.", code);
+        return r + (reboot ? " " + L.T("Reinicie o PC para finalizar.") : "");
     });
 
     // ------------------------------------------------------------------ Backup
@@ -446,9 +446,9 @@ public static class DriverManager
         int n = 0;
         string? line;
         while ((line = await p.StandardOutput.ReadLineAsync(ct)) != null)
-            if (line.Contains(".inf", StringComparison.OrdinalIgnoreCase)) progress($"Exportando drivers… {++n}");
+            if (line.Contains(".inf", StringComparison.OrdinalIgnoreCase)) progress(L.F("Exportando drivers… {0}", ++n));
         await p.WaitForExitAsync(ct);
         int folders = Directory.GetDirectories(dir).Length;
-        return folders > 0 ? $"{folders} drivers salvos em {dir}" : "Nada foi exportado (execute o programa como administrador).";
+        return folders > 0 ? L.F("{0} drivers salvos em {1}", folders, dir) : L.T("Nada foi exportado (execute o programa como administrador).");
     }
 }

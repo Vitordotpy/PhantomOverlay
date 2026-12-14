@@ -57,11 +57,11 @@ internal static class WinStorage
 
     public static string ErrorText(int error) => error switch
     {
-        5 => "acesso negado (precisa de administrador)",
-        1 or 50 => "o driver não suporta este comando",
-        87 => "parâmetro recusado pelo driver",
-        1117 => "erro de E/S no dispositivo",
-        2 or 3 => "dispositivo não encontrado",
+        5 => L.T("acesso negado (precisa de administrador)"),
+        1 or 50 => L.T("o driver não suporta este comando"),
+        87 => L.T("parâmetro recusado pelo driver"),
+        1117 => L.T("erro de E/S no dispositivo"),
+        2 or 3 => L.T("dispositivo não encontrado"),
         _ => $"{new Win32Exception(error).Message.TrimEnd('.', '\r', '\n')} ({error})",
     };
 
@@ -327,10 +327,11 @@ internal static class WinStorage
 
     public static string PcieText(int gen, int width)
     {
-        string g = gen switch { 1 => "2,5 GT/s", 2 => "5 GT/s", 3 => "8 GT/s", 4 => "16 GT/s", 5 => "32 GT/s", 6 => "64 GT/s", _ => "" };
+        string g = gen switch { 1 => L.T("2,5 GT/s"), 2 => "5 GT/s", 3 => "8 GT/s", 4 => "16 GT/s", 5 => "32 GT/s", 6 => "64 GT/s", _ => "" };
         return (gen > 0 ? $"PCIe {gen}.0" : "PCIe") + (width > 0 ? $" ×{width}" : "") + (g.Length > 0 ? $" · {g}" : "");
     }
 
+    /// <summary>Nome do barramento (fica em português; traduza ao mostrar com L.T, como DiskInfoReader.InterfaceText).</summary>
     public static string BusName(int bus) => bus switch
     {
         1 => "SCSI", 2 => "ATAPI", 3 => "ATA", 4 => "IEEE 1394", 6 => "Fibre Channel", 7 => "USB", 8 => "RAID", 9 => "iSCSI",

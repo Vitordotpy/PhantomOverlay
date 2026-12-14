@@ -21,7 +21,7 @@ public partial class SensorsPage : PageBase
 
     private void OnSensorsLoaded()
     {
-        if (!Hub.SensorsReady) { StatusText.Text = Hub.SensorsError is string err ? $"Sensores indisponíveis: {err}" : "Sensores indisponíveis."; return; }
+        if (!Hub.SensorsReady) { StatusText.Text = Hub.SensorsError is string err ? L.F("Sensores indisponíveis: {0}", err) : L.T("Sensores indisponíveis."); return; }
         if (_view != null) return;
 
         // Criada só com a lista já preenchida (o agrupamento não monta os grupos a partir de uma lista vazia);
@@ -31,15 +31,16 @@ public partial class SensorsPage : PageBase
         SensorGrid.ItemsSource = _view;
         SensorGrid.SelectedItem = null; // a vista começa com a 1ª linha como atual; no WPF nada vinha selecionado
 
-        AddChip("Todos", null, isChecked: true);
-        foreach (var c in Hub.Monitor.Rows.Select(r => r.Category).Distinct().OrderBy(x => x))
-            AddChip(c, c);
+        AddChip(L.T("Todos"), null, isChecked: true);
+        // Category é o nome do tipo em português (SensorRow.CategoryName): usado no filtro, traduzido só no rótulo.
+        foreach (var c in Hub.Monitor.Rows.Select(r => r.Category).Distinct().OrderBy(x => L.T(x)))
+            AddChip(L.T(c), c);
         OnTick();
     }
 
     private void OnTick()
     {
-        if (Hub.Monitor.IsOpen) StatusText.Text = $"{Hub.Monitor.Rows.Count} sensores · atualizado {DateTime.Now:HH:mm:ss}";
+        if (Hub.Monitor.IsOpen) StatusText.Text = L.F("{0} sensores · atualizado {1:HH:mm:ss}", Hub.Monitor.Rows.Count, DateTime.Now);
     }
 
     private void AddChip(string label, string? category, bool isChecked = false)

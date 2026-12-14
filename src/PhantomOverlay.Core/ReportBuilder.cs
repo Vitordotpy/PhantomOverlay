@@ -33,7 +33,8 @@ public static class ReportBuilder
     {
         string h = n.Header ?? "";
         // privacidade: o relatório costuma ser enviado a terceiros
-        if (h.Contains("série", StringComparison.OrdinalIgnoreCase) || h.Contains("serial", StringComparison.OrdinalIgnoreCase)) return null;
+        if (h.Contains("série", StringComparison.OrdinalIgnoreCase) || h.Contains("serie", StringComparison.OrdinalIgnoreCase) ||
+            h.Contains("serial", StringComparison.OrdinalIgnoreCase)) return null;
         var kids = n.Children.Select(ToNode).Where(k => k != null).Cast<ReportNode>().ToList();
         return new ReportNode(h, string.IsNullOrEmpty(n.Value) ? null : n.Value, kids.Count > 0 ? kids : null);
     }
@@ -62,7 +63,7 @@ public static class ReportBuilder
         sb.Append($"<section><h2>{E(title)}</h2>");
         foreach (var disk in items)
         {
-            string cls = disk.Verdict switch { "SAUDÁVEL" or "ESTÁVEL" or "EM USO" => "ok", "SEM DADOS" => "na", _ => "bad" };
+            string cls = Is(disk.Verdict, "SAUDÁVEL", "ESTÁVEL", "EM USO") ? "ok" : Is(disk.Verdict, "SEM DADOS") ? "na" : "bad";
             sb.Append($"<div class=\"card\"><div class=\"row\"><b>{E(disk.Name)}</b><span class=\"badge {cls}\">{E(disk.Verdict)}</span></div>");
             if (disk.Details.Length > 0) sb.Append($"<p class=\"muted\">{E(disk.Details)}</p>");
             sb.Append($"<p>{E(disk.Reasons)}</p>");
@@ -79,34 +80,37 @@ public static class ReportBuilder
 
     private static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
 
+    /// <summary>O veredito pode vir em português ou já traduzido.</summary>
+    private static bool Is(string verdict, params string[] pt) => pt.Any(p => verdict == p || verdict == L.T(p));
+
     public static string Html(ReportData d)
     {
         var sb = new StringBuilder(64 * 1024);
-        sb.Append("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
-        sb.Append($"<title>PhantomOverlay · Relatório · {E(d.Machine)}</title><style>{Css}</style></head><body><div class=\"wrap\">");
+        sb.Append($"<!doctype html><html lang=\"{(L.Lang == "pt" ? "pt-BR" : L.Lang)}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
+        sb.Append($"<title>PhantomOverlay · {E(L.T("Relatório"))} · {E(d.Machine)}</title><style>{Css}</style></head><body><div class=\"wrap\">");
 
         sb.Append("<header>");
         if (!string.IsNullOrEmpty(d.LogoBase64)) sb.Append($"<img class=\"logo\" alt=\"\" src=\"data:image/png;base64,{d.LogoBase64}\">");
-        sb.Append($"<div><h1>PhantomOverlay</h1><p class=\"sub\">Relatório de hardware · {E(d.Machine)} · {d.Date:dd/MM/yyyy HH:mm}");
+        sb.Append($"<div><h1>PhantomOverlay</h1><p class=\"sub\">{E(L.T("Relatório de hardware"))} · {E(d.Machine)} · {d.Date:dd/MM/yyyy HH:mm}");
         if (d.AppVersion.Length > 0) sb.Append($" · v{E(d.AppVersion)}");
         sb.Append("</p></div></header>");
-        sb.Append("<p class=\"note\">Números de série foram omitidos deste relatório.</p>");
+        sb.Append($"<p class=\"note\">{E(L.T("Números de série foram omitidos deste relatório."))}</p>");
 
         // Resumo dos discos no topo (o que mais interessa de imediato)
-        Section(sb, "Saúde dos discos", d.Disks);
-        Section(sb, "Bateria e energia", d.Power);
-        Section(sb, "Teste de rede", d.Network);
+        Section(sb, L.T("Saúde dos discos"), d.Disks);
+        Section(sb, L.T("Bateria e energia"), d.Power);
+        Section(sb, L.T("Teste de rede"), d.Network);
 
         if (d.System.Count > 0)
         {
-            sb.Append("<section><h2>Sistema</h2>");
+            sb.Append($"<section><h2>{E(L.T("Sistema"))}</h2>");
             foreach (var n in d.System) { sb.Append($"<div class=\"card\"><h3>{E(n.Name)}</h3>"); Tree(sb, n.Children, 0); sb.Append("</div>"); }
             sb.Append("</section>");
         }
 
         foreach (var g in d.Gpus)
         {
-            sb.Append($"<section><h2>Placa de vídeo · {E(g.Name)}</h2>");
+            sb.Append($"<section><h2>{E(L.T("Placa de vídeo"))} · {E(g.Name)}</h2>");
             if (g.Subtitle.Length > 0) sb.Append($"<p class=\"muted\">{E(g.Subtitle)}</p>");
             foreach (var s in g.Sections) { sb.Append($"<div class=\"card\"><h3>{E(s.Name)}</h3>"); Tree(sb, s.Children, 0); sb.Append("</div>"); }
             sb.Append("</section>");
@@ -114,10 +118,10 @@ public static class ReportBuilder
 
         if (d.Sensors.Count > 0)
         {
-            sb.Append("<section><h2>Sensores (leitura no momento da exportação)</h2>");
+            sb.Append($"<section><h2>{E(L.T("Sensores (leitura no momento da exportação)"))}</h2>");
             foreach (var grp in d.Sensors.GroupBy(s => s.Hardware))
             {
-                sb.Append($"<div class=\"card\"><h3>{E(grp.Key)}</h3><table><tr><th>Categoria</th><th>Sensor</th><th>Valor</th><th>Mín.</th><th>Máx.</th></tr>");
+                sb.Append($"<div class=\"card\"><h3>{E(grp.Key)}</h3><table><tr><th>{E(L.T("Categoria"))}</th><th>{E(L.T("Sensor"))}</th><th>{E(L.T("Valor"))}</th><th>{E(L.T("Mín."))}</th><th>{E(L.T("Máx."))}</th></tr>");
                 foreach (var s in grp)
                     sb.Append($"<tr><td class=\"muted\">{E(s.Category)}</td><td>{E(s.Name)}</td><td class=\"num\">{E(s.Value)}</td><td class=\"num muted\">{E(s.Min)}</td><td class=\"num muted\">{E(s.Max)}</td></tr>");
                 sb.Append("</table></div>");
@@ -127,13 +131,13 @@ public static class ReportBuilder
 
         if (d.Benchmarks.Count > 0)
         {
-            sb.Append("<section><h2>Benchmarks e testes recentes</h2><div class=\"card\"><table><tr><th>Data</th><th>Teste</th><th>Resultado</th></tr>");
+            sb.Append($"<section><h2>{E(L.T("Benchmarks e testes recentes"))}</h2><div class=\"card\"><table><tr><th>{E(L.T("Data"))}</th><th>{E(L.T("Teste"))}</th><th>{E(L.T("Resultado"))}</th></tr>");
             foreach (var b in d.Benchmarks)
                 sb.Append($"<tr><td class=\"muted\">{b.Date:dd/MM/yyyy HH:mm}</td><td>{E(b.Test)}</td><td>{E(b.Summary)}</td></tr>");
             sb.Append("</table></div></section>");
         }
 
-        sb.Append("<footer>Gerado pelo PhantomOverlay. Dados lidos do Windows, do driver da placa de vídeo e dos sensores da placa-mãe; podem variar conforme o hardware.</footer>");
+        sb.Append($"<footer>{E(L.T("Gerado pelo PhantomOverlay. Dados lidos do Windows, do driver da placa de vídeo e dos sensores da placa-mãe; podem variar conforme o hardware."))}</footer>");
         sb.Append("</div></body></html>");
         return sb.ToString();
     }

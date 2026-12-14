@@ -53,11 +53,11 @@ public partial class DriverPage : PageBase
         _drvCts = new CancellationTokenSource();
         try
         {
-            DrvSet("Lendo drivers instalados…", 0.1);
+            DrvSet(L.T("Lendo drivers instalados…"), 0.1);
             var inv = await Task.Run(DriverManager.Inventory);
             DrvList.ItemsSource = inv;
 
-            DrvSet("Lendo placa de vídeo e placa-mãe…", 0.3);
+            DrvSet(L.T("Lendo placa de vídeo e placa-mãe…"), 0.3);
             _drvGpus = await Task.Run(DriverManager.ReadGpus);
             _drvBoardInfo = await Task.Run(DriverManager.ReadBoard);
             ShowBoard();
@@ -66,26 +66,26 @@ public partial class DriverPage : PageBase
             int i = 0;
             foreach (var g in _drvGpus)
             {
-                DrvSet($"Consultando {g.Vendor.ToUpperInvariant()} para {g.GpuName}…", 0.4 + 0.5 * i / Math.Max(1, _drvGpus.Count));
+                DrvSet(L.F("Consultando {0} para {1}…", g.Vendor.ToUpperInvariant(), g.GpuName), 0.4 + 0.5 * i / Math.Max(1, _drvGpus.Count));
                 if (g.Vendor == "NVIDIA") await DriverManager.CheckNvidiaAsync(g, studio, _drvCts.Token);
                 else if (g.Vendor == "AMD") await DriverManager.CheckAmdAsync(g, _drvCts.Token);
-                else if (g.Vendor == "Intel") g.Message = $"{g.Vendor}: use a página oficial para ver a versão mais recente (instalado: {g.Installed}).";
-                else g.Message = "Fabricante não reconhecido.";
+                else if (g.Vendor == "Intel") g.Message = L.F("{0}: use a página oficial para ver a versão mais recente (instalado: {1}).", g.Vendor, g.Installed);
+                else g.Message = L.T("Fabricante não reconhecido.");
                 i++;
             }
             DrvGpus.ItemsSource = null;
             DrvGpus.ItemsSource = _drvGpus;
-            DrvSet($"Pronto às {DateTime.Now:HH:mm:ss}.", 1);
+            DrvSet(L.F("Pronto às {0:HH:mm:ss}.", DateTime.Now), 1);
         }
-        catch (Exception ex) { DrvSet("Falhou: " + ex.Message, 0); }
+        catch (Exception ex) { DrvSet(L.F("Falhou: {0}", ex.Message), 0); }
         finally { DrvBusy(false); }
     }
 
     private void ShowBoard()
     {
         var b = _drvBoardInfo;
-        DrvBoard.Text = $"{b.Maker} {b.Model}\nBIOS: {(b.Bios.Length > 0 ? b.Bios : "—")}" +
-                        (b.Brand.Length > 0 ? $"\nFabricante reconhecido: {b.Brand}" : "\nFabricante não reconhecido");
+        DrvBoard.Text = $"{b.Maker} {b.Model}\nBIOS: {(b.Bios.Length > 0 ? b.Bios : "—")}\n" +
+                        (b.Brand.Length > 0 ? L.F("Fabricante reconhecido: {0}", b.Brand) : L.T("Fabricante não reconhecido"));
         BtnDrvBoardPage.IsEnabled = b.SupportUrl.Length > 0;
     }
 
@@ -102,11 +102,11 @@ public partial class DriverPage : PageBase
         var g = _drvGpus.FirstOrDefault(x => x.CanAutoInstall);
         if (g == null || _drvBusy) return;
         string msg = g.Vendor == "AMD"
-            ? $"Baixar e abrir o instalador AMD Software {g.Latest}?\nO arquivo vem do servidor oficial da AMD."
+            ? L.F("Baixar e abrir o instalador AMD Software {0}?\nO arquivo vem do servidor oficial da AMD.", g.Latest)
             : g.UpdateAvailable
-            ? $"Instalar o driver NVIDIA {g.Latest} ({g.SizeText})?\nO instalador oficial será baixado e aberto."
-            : $"Você já está com a versão {g.Installed}. Baixar e abrir o instalador {g.Latest} mesmo assim (reinstalação)?";
-        if (!await Dialogs.Confirm(msg, "DRIVERS")) return;
+            ? L.F("Instalar o driver NVIDIA {0} ({1})?\nO instalador oficial será baixado e aberto.", g.Latest, g.SizeText)
+            : L.F("Você já está com a versão {0}. Baixar e abrir o instalador {1} mesmo assim (reinstalação)?", g.Installed, g.Latest);
+        if (!await Dialogs.Confirm(msg, L.T("DRIVERS"))) return;
 
         DrvBusy(true);
         _drvCts = new CancellationTokenSource();
@@ -115,7 +115,7 @@ public partial class DriverPage : PageBase
             string r = await DriverManager.DownloadAndLaunchAsync(g, (t, f) => Dispatcher.UIThread.Post(() => DrvSet(t, f)), _drvCts.Token);
             DrvSet(r, 1);
         }
-        catch (Exception ex) { DrvSet("Falhou: " + ex.Message, 0); }
+        catch (Exception ex) { DrvSet(L.F("Falhou: {0}", ex.Message), 0); }
         finally { DrvBusy(false); }
     }
 
@@ -123,23 +123,23 @@ public partial class DriverPage : PageBase
     {
         if (_drvBusy) return;
         DrvBusy(true);
-        DrvSet("Procurando drivers no Windows Update (pode levar 1 minuto)…", 0.3);
+        DrvSet(L.T("Procurando drivers no Windows Update (pode levar 1 minuto)…"), 0.3);
         try
         {
             _drvWu = await DriverManager.SearchWindowsUpdateAsync();
             DrvWuList.Text = _drvWu.Count == 0
-                ? "Nenhum driver novo no Windows Update."
+                ? L.T("Nenhum driver novo no Windows Update.")
                 : string.Join("\n", _drvWu.Select(w => "• " + w.Title + (w.SizeBytes > 0 ? $" ({w.SizeBytes / 1048576.0:F0} MB)" : "")));
-            DrvSet($"{_drvWu.Count} driver(s) encontrados.", 1);
+            DrvSet(L.F("{0} driver(s) encontrados.", _drvWu.Count), 1);
         }
-        catch (Exception ex) { DrvWuList.Text = "Falhou: " + ex.Message; DrvSet("Falhou: " + ex.Message, 0); }
+        catch (Exception ex) { DrvWuList.Text = L.F("Falhou: {0}", ex.Message); DrvSet(L.F("Falhou: {0}", ex.Message), 0); }
         finally { DrvBusy(false); }
     }
 
     private async void BtnDrvWuInstall_Click(object? sender, RoutedEventArgs e)
     {
         if (_drvBusy || _drvWu.Count == 0) return;
-        if (!await Dialogs.Confirm($"Instalar {_drvWu.Count} driver(s) do Windows Update? Pode ser preciso reiniciar.", "DRIVERS")) return;
+        if (!await Dialogs.Confirm(L.F("Instalar {0} driver(s) do Windows Update? Pode ser preciso reiniciar.", _drvWu.Count), L.T("DRIVERS"))) return;
         DrvBusy(true);
         try
         {
@@ -148,7 +148,7 @@ public partial class DriverPage : PageBase
             _drvWu = new();
             DrvWuList.Text = r;
         }
-        catch (Exception ex) { DrvSet("Falhou: " + ex.Message, 0); }
+        catch (Exception ex) { DrvSet(L.F("Falhou: {0}", ex.Message), 0); }
         finally { DrvBusy(false); }
     }
 
@@ -162,7 +162,7 @@ public partial class DriverPage : PageBase
             string r = await DriverManager.BackupAsync(t => Dispatcher.UIThread.Post(() => DrvSet(t, 0.5)), _drvCts.Token);
             DrvSet(r, 1);
         }
-        catch (Exception ex) { DrvSet("Falhou: " + ex.Message, 0); }
+        catch (Exception ex) { DrvSet(L.F("Falhou: {0}", ex.Message), 0); }
         finally { DrvBusy(false); }
     }
 }

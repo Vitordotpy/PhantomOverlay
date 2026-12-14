@@ -263,7 +263,7 @@ public sealed class SpaceTreemap : Control
                             dc.DrawLine(hatchPen, new Point(r.X + d, r.Bottom), new Point(r.X + d + r.H, r.Y));
                         if (r.W >= 110 && r.H >= 40)
                         {
-                            var l1 = Text($"{SpaceFormat.Count(t.RestCount)} itens pequenos", 11, headerMuted, FontWeight.SemiBold);
+                            var l1 = Text(L.F("{0} itens pequenos", SpaceFormat.Count(t.RestCount)), 11, headerMuted, FontWeight.SemiBold);
                             var l2 = Text(SpaceFormat.Size(t.RestBytes), 10.5, headerMuted, FontWeight.Normal);
                             double bw = Math.Max(l1.Width, l2.Width) + 16, bh = l1.Height + l2.Height + 8;
                             var box = new Rect(r.X + (r.W - bw) / 2, r.Y + (r.H - bh) / 2, bw, bh);
@@ -317,26 +317,26 @@ public sealed class SpaceTreemap : Control
         var n = t.Node;
         if (t.Kind == TreemapTileKind.Rest)
         {
-            lines.Add(($"{SpaceFormat.Count(t.RestCount)} itens pequenos", 12.5, FontWeight.SemiBold, "Fg"));
+            lines.Add((L.F("{0} itens pequenos", SpaceFormat.Count(t.RestCount)), 12.5, FontWeight.SemiBold, "Fg"));
             lines.Add((TailFit(n.FullPath, 11, 420), 11, FontWeight.Normal, "Muted"));
-            lines.Add(($"{SpaceFormat.Size(t.RestBytes)} · {SpaceFormat.Percent(n.Size > 0 ? (double)t.RestBytes / n.Size : 0)} da pasta", 11.5, FontWeight.Normal, "Fg"));
-            lines.Add(("Pequenos demais para o mapa (ou abaixo do tamanho mínimo).", 11, FontWeight.Normal, "Muted"));
+            lines.Add((L.F("{0} · {1} da pasta", SpaceFormat.Size(t.RestBytes), SpaceFormat.Percent(n.Size > 0 ? (double)t.RestBytes / n.Size : 0)), 11.5, FontWeight.Normal, "Fg"));
+            lines.Add((L.T("Pequenos demais para o mapa (ou abaixo do tamanho mínimo)."), 11, FontWeight.Normal, "Muted"));
         }
         else
         {
             lines.Add((n.Name, 12.5, FontWeight.SemiBold, "Fg"));
             lines.Add((TailFit(n.FullPath, 11, 420), 11, FontWeight.Normal, "Muted"));
-            string alloc = n.Allocated != n.Size ? $" · {SpaceFormat.Size(n.Allocated)} no disco" : "";
+            string alloc = n.Allocated != n.Size ? " · " + L.F("{0} no disco", SpaceFormat.Size(n.Allocated)) : "";
             lines.Add(($"{SpaceFormat.Size(n.Size)}{alloc}", 11.5, FontWeight.Normal, "Fg"));
             var parent = n.Parent;
             var top = n; while (top.Parent != null) top = top.Parent;
-            string pct = parent != null && parent.Size > 0 ? $"{SpaceFormat.Percent((double)n.Size / parent.Size)} de {parent.Name}" : "";
-            if (top != n && top != parent && top.Size > 0) pct += $" · {SpaceFormat.Percent((double)n.Size / top.Size)} do total";
+            string pct = parent != null && parent.Size > 0 ? L.F("{0} de {1}", SpaceFormat.Percent((double)n.Size / parent.Size), parent.Name) : "";
+            if (top != n && top != parent && top.Size > 0) pct += " · " + L.F("{0} do total", SpaceFormat.Percent((double)n.Size / top.Size));
             if (pct.Length > 0) lines.Add((pct, 11, FontWeight.Normal, "Muted"));
             if (n.IsFolder)
-                lines.Add(($"{SpaceFormat.Count(n.Files)} arquivos · {SpaceFormat.Count(n.Folders)} pastas", 11, FontWeight.Normal, "Muted"));
+                lines.Add((L.F("{0} arquivos · {1} pastas", SpaceFormat.Count(n.Files), SpaceFormat.Count(n.Folders)), 11, FontWeight.Normal, "Muted"));
             else if (n.Kind == SpaceKind.SmallFiles)
-                lines.Add(($"{SpaceFormat.Count(n.Files)} arquivos pequenos somados · {SpaceTypes.GroupName(n.Group)}", 11, FontWeight.Normal, "Muted"));
+                lines.Add((L.F("{0} arquivos pequenos somados · {1}", SpaceFormat.Count(n.Files), SpaceTypes.GroupName(n.Group)), 11, FontWeight.Normal, "Muted"));
             else
                 lines.Add((SpaceTypes.GroupName(n.Group), 11, FontWeight.Normal, "Muted"));
         }

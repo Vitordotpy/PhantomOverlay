@@ -22,9 +22,9 @@ public sealed class CorsairDevice
 
     public string TypeName => Type switch
     {
-        1 => "Teclado", 2 => "Mouse", 4 => "Mousepad", 8 => "Headset", 16 => "Suporte de headset",
-        32 => "Controlador de ventoinhas", 64 => "Controlador de LED", 128 => "Memória", 256 => "Cooler",
-        512 => "Placa-mãe", 1024 => "Placa de vídeo", 2048 => "Touchbar", 4096 => "Controle", _ => "Dispositivo"
+        1 => L.T("Teclado"), 2 => L.T("Mouse"), 4 => L.T("Mousepad"), 8 => L.T("Headset"), 16 => L.T("Suporte de headset"),
+        32 => L.T("Controlador de ventoinhas"), 64 => L.T("Controlador de LED"), 128 => L.T("Memória"), 256 => L.T("Cooler"),
+        512 => L.T("Placa-mãe"), 1024 => L.T("Placa de vídeo"), 2048 => L.T("Touchbar"), 4096 => L.Active ? L.T("Controle (gamepad)") : "Controle", _ => L.T("Dispositivo")
     };
 }
 
@@ -67,15 +67,15 @@ public sealed unsafe class CorsairSdk : IDisposable
 
     public static string StateText(int s) => s switch
     {
-        1 => "fechada", 2 => "conectando…", 3 => "tempo esgotado", 4 => "conexão recusada pelo iCUE",
-        5 => "conexão perdida", 6 => "conectado", _ => "desconhecido"
+        1 => L.T("fechada"), 2 => L.T("conectando…"), 3 => L.T("tempo esgotado"), 4 => L.T("conexão recusada pelo iCUE"),
+        5 => L.T("conexão perdida"), 6 => L.T("conectado"), _ => L.T("desconhecido")
     };
 
     public static string ErrorText(int e) => e switch
     {
-        0 => "ok", 1 => "não conectado ao iCUE", 2 => "sem controle do dispositivo (outro programa o controla)",
-        3 => "versão do SDK incompatível com o iCUE", 4 => "argumentos inválidos", 5 => "operação inválida",
-        6 => "dispositivo não encontrado", 7 => "o iCUE não permitiu (SDK desativado nas configurações?)", _ => $"erro {e}"
+        0 => "ok", 1 => L.T("não conectado ao iCUE"), 2 => L.T("sem controle do dispositivo (outro programa o controla)"),
+        3 => L.T("versão do SDK incompatível com o iCUE"), 4 => L.T("argumentos inválidos"), 5 => L.T("operação inválida"),
+        6 => L.T("dispositivo não encontrado"), 7 => L.T("o iCUE não permitiu (SDK desativado nas configurações?)"), _ => L.F("erro {0}", e)
     };
 
     /// <summary>Procura e carrega a DLL do SDK. Devolve null se deu certo, ou a explicação.</summary>
@@ -91,7 +91,7 @@ public sealed unsafe class CorsairSdk : IDisposable
                 if (File.Exists(p) && NativeLibrary.TryLoad(p, out _lib)) { LoadedFrom = p; goto loaded; }
             }
         if (NativeLibrary.TryLoad(DllFile, out _lib)) { LoadedFrom = DllFile; goto loaded; }
-        return $"Não encontrei o {DllFile}. Use o botão BAIXAR O SDK DA CORSAIR (ou copie a DLL para a pasta do PhantomOverlay.exe ou para {AppSettings.Folder}).";
+        return L.F("Não encontrei o {0}. Use o botão BAIXAR O SDK DA CORSAIR (ou copie a DLL para a pasta do PhantomOverlay.exe ou para {1}).", DllFile, AppSettings.Folder);
 
     loaded:
         try
@@ -110,7 +110,7 @@ public sealed unsafe class CorsairSdk : IDisposable
         catch (Exception ex)
         {
             NativeLibrary.Free(_lib); _lib = IntPtr.Zero;
-            return $"A DLL carregou, mas não tem as funções esperadas do iCUE SDK v4 ({ex.Message}). Use a versão 4.x do SDK.";
+            return L.F("A DLL carregou, mas não tem as funções esperadas do iCUE SDK v4 ({0}). Use a versão 4.x do SDK.", ex.Message);
         }
     }
 
@@ -141,7 +141,7 @@ public sealed unsafe class CorsairSdk : IDisposable
     {
         problem = null;
         var result = new List<CorsairDevice>();
-        if (_getDevices == null || _getLeds == null) { problem = "SDK não carregado."; return result; }
+        if (_getDevices == null || _getLeds == null) { problem = L.T("SDK não carregado."); return result; }
 
         const int Max = 64;
         IntPtr filter = Marshal.AllocHGlobal(4);
@@ -172,7 +172,7 @@ public sealed unsafe class CorsairSdk : IDisposable
                 foreach (var d in list) FillLeds(d);
                 return list;
             }
-            problem = "Não consegui ler a lista de dispositivos (estrutura do SDK diferente da esperada). Atualize o iCUE e use o SDK 4.x.";
+            problem = L.T("Não consegui ler a lista de dispositivos (estrutura do SDK diferente da esperada). Atualize o iCUE e use o SDK 4.x.");
             return result;
         }
         finally { Marshal.FreeHGlobal(filter); Marshal.FreeHGlobal(buf); }

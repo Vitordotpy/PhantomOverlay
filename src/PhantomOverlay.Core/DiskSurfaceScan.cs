@@ -38,7 +38,7 @@ public static class DiskSurfaceScan
         using var h = CreateFileW(@"\\.\" + letter, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING,
                                   FILE_FLAG_NO_BUFFERING | FILE_FLAG_SEQUENTIAL_SCAN, IntPtr.Zero);
         if (h.IsInvalid)
-            throw new IOException($"Não foi possível abrir {letter} para leitura (erro {Marshal.GetLastWin32Error()}). Execute o programa como administrador.");
+            throw new IOException(L.F("Não foi possível abrir {0} para leitura (erro {1}). Execute o programa como administrador.", letter, Marshal.GetLastWin32Error()));
 
         void* mem = NativeMemory.AlignedAlloc((nuint)Block, 4096);
         var bad = new List<(long, long)>();
@@ -78,7 +78,7 @@ public static class DiskSurfaceScan
                     if (sw.Elapsed.TotalMilliseconds > SlowMs) slow++;
                     double done = scanned / (double)Math.Max(1, full ? total : total / 10);
                     double mbs = scanned / 1048576.0 / Math.Max(0.1, clock.Elapsed.TotalSeconds);
-                    progress($"Lendo {letter} · {off / 1073741824.0:0.0} de {total / 1073741824.0:0.0} GB · {mbs:0} MB/s · {badSectors} setores ruins · {slow} leituras lentas",
+                    progress(L.F("Lendo {0} · {1:0.0} de {2:0.0} GB · {3:0} MB/s · {4} setores ruins · {5} leituras lentas", letter, off / 1073741824.0, total / 1073741824.0, mbs, badSectors, slow),
                              Math.Min(1, done));
                 }
             }

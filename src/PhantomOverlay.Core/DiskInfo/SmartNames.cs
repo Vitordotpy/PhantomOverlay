@@ -95,9 +95,9 @@ public static class SmartNames
     };
 
     public static string AtaName(int id, string? fallback = null)
-        => Ata.TryGetValue(id, out var n) ? n : (string.IsNullOrWhiteSpace(fallback) ? "Específico do fabricante" : fallback.Replace('_', ' '));
+        => Ata.TryGetValue(id, out var n) ? L.T(n) : (string.IsNullOrWhiteSpace(fallback) ? L.T("Específico do fabricante") : fallback.Replace('_', ' '));
 
-    /// <summary>Linhas do log de saúde NVMe (ID = ordem da linha, como o CrystalDiskInfo numera).</summary>
+    /// <summary>Linhas do log de saúde NVMe (ID = ordem da linha, como o CrystalDiskInfo numera). Em português: traduza ao mostrar (L.T).</summary>
     public static readonly string[] Nvme =
     {
         "",

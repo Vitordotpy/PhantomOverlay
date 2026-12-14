@@ -189,7 +189,7 @@
                                           ToolTip.Tip="Mostra um aviso quando este disco passar do limite (conferido a cada minuto)."/>
                                 <NumericUpDown Grid.Column="2" x:Name="TempAlertValue" Classes="nopersist" Minimum="30" Maximum="100" Increment="1"
                                                FormatString="0" Width="72" ShowButtonSpinner="False" HorizontalContentAlignment="Center" ValueChanged="TempAlertValue_Changed"/>
-                                <TextBlock Grid.Column="3" Text="°C" VerticalAlignment="Center" Classes="muted" Margin="6,0,0,0"/>
+                                <TextBlock Grid.Column="3" x:Name="TempAlertUnit" VerticalAlignment="Center" Classes="muted" Margin="6,0,0,0"/>
                             </Grid>
                         </StackPanel>
                     </Border>

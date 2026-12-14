@@ -16,6 +16,7 @@ public sealed record DmTest(bool Sequential, int BlockBytes, int Queue, int Thre
     public static DmTest Rnd(int kib, int q, int t) => new(false, kib * 1024, q, t);
 }
 
+/// <summary>Nome e descrição ficam em português (o nome vai para o histórico); traduza ao mostrar com L.T.</summary>
 public sealed record DmProfile(string Name, string Description, DmTest[] Tests);
 
 public static class DmProfiles
@@ -83,7 +84,12 @@ public sealed record DmMeasure(double BytesPerSec, double Iops, double LatencyUs
 
     public string Text(DmUnit u) => Format(Value(u), u);
 
-    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>Cultura dos números mostrados: pt-BR em português; nos outros idiomas, a do sistema (como L.F).</summary>
+    public static CultureInfo Culture => L.Active ? CultureInfo.CurrentCulture : PtBr;
+
+    private static CultureInfo Pt => Culture;
 
     public static string Format(double v, DmUnit u) => u switch
     {

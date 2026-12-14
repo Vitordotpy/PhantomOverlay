@@ -79,9 +79,9 @@ public sealed class GpuRtBench
             using var adapter = PickAdapter(factory, adapterName, out _);
             using var device = D3D12.D3D12CreateDevice<ID3D12Device5>(adapter, FeatureLevel.Level_12_0);
             return device.Options5.RaytracingTier >= RaytracingTier.Tier1_1 ? null
-                 : "Esta placa não tem ray tracing por hardware (DXR 1.1). Precisa de RTX 20 ou mais nova, Radeon RX 6000 ou mais nova, ou Intel Arc.";
+                 : L.T("Esta placa não tem ray tracing por hardware (DXR 1.1). Precisa de RTX 20 ou mais nova, Radeon RX 6000 ou mais nova, ou Intel Arc.");
         }
-        catch (Exception ex) { return $"Direct3D 12 indisponível: {ex.Message}"; }
+        catch (Exception ex) { return L.F("Direct3D 12 indisponível: {0}", ex.Message); }
     }
 
     private static IDXGIAdapter1 PickAdapter(IDXGIFactory4 factory, string name, out string desc)
@@ -91,7 +91,7 @@ public sealed class GpuRtBench
         {
             if ((a.Description1.Flags & AdapterFlags.Software) == 0) list.Add(a); else a.Dispose();
         }
-        if (list.Count == 0) throw new InvalidOperationException("Nenhuma placa de vídeo encontrada.");
+        if (list.Count == 0) throw new InvalidOperationException(L.T("Nenhuma placa de vídeo encontrada."));
         var pick = list.FirstOrDefault(a => name.Length > 0 && a.Description1.Description.Contains(name, StringComparison.OrdinalIgnoreCase))
                    ?? list.OrderByDescending(a => a.Description1.DedicatedVideoMemory).First();
         foreach (var a in list) if (a != pick) a.Dispose();
@@ -454,6 +454,7 @@ void Main(uint3 id : SV_DispatchThreadID)
             const uint style = 0x00CF0000 | 0x10000000;
             AdjustWindowRect(ref rect, style, false);
             int ww = rect.Right - rect.Left, wh = rect.Bottom - rect.Top;
+            string presetLabel = L.T(Preset switch { "normal" => "Normal", "extrema" => "Extrema", _ => "Alta" });
             hwnd = CreateWindowExW(0, cls, "PHANTOM BENCH · Ray tracing", style, (sw - ww) / 2, (sh - wh) / 2, ww, wh,
                                    IntPtr.Zero, IntPtr.Zero, hInst, IntPtr.Zero);
 
@@ -462,7 +463,7 @@ void Main(uint3 id : SV_DispatchThreadID)
             var adapter = K(PickAdapter(factory, AdapterName, out string adapterName));
             var device = K(D3D12.D3D12CreateDevice<ID3D12Device5>(adapter, FeatureLevel.Level_12_0));
             if (device.Options5.RaytracingTier < RaytracingTier.Tier1_1)
-                throw new NotSupportedException("Esta placa não tem ray tracing por hardware (DXR 1.1).");
+                throw new NotSupportedException(L.T("Esta placa não tem ray tracing por hardware (DXR 1.1)."));
 
             queue = K(device.CreateCommandQueue(new CommandQueueDescription(CommandListType.Direct)));
             fence = K(device.CreateFence(0, FenceFlags.None));
@@ -478,7 +479,7 @@ void Main(uint3 id : SV_DispatchThreadID)
             using var compiled = DxcCompiler.Compile(DxcShaderStage.Compute, Hlsl, "Main",
                 new DxcCompilerOptions { ShaderModel = new DxcShaderModel(6, 5), OptimizationLevel = 3 });
             var bytecode = compiled.GetObjectBytecodeMemory().ToArray();
-            if (bytecode.Length == 0) throw new InvalidOperationException("Falha ao compilar o shader: " + compiled.GetErrors());
+            if (bytecode.Length == 0) throw new InvalidOperationException(L.F("Falha ao compilar o shader: {0}", compiled.GetErrors()));
             var rootSig = K(device.CreateRootSignature(bytecode));
             var pso = K(device.CreateComputePipelineState<ID3D12PipelineState>(new ComputePipelineStateDescription
             {
@@ -606,7 +607,7 @@ void Main(uint3 id : SV_DispatchThreadID)
             {
                 bool warm = Warmup > TimeSpan.Zero && phase == 0;
                 var duration = warm ? Warmup : PassDuration;
-                Phase = warm ? "Aquecendo" : $"Passada {(warm ? 0 : phase - (Warmup > TimeSpan.Zero ? 1 : 0)) + 1} de {Passes}";
+                Phase = warm ? L.T("Aquecendo") : L.F("Passada {0} de {1}", phase - (Warmup > TimeSpan.Zero ? 1 : 0) + 1, Passes);
                 var frameTimes = new List<double>(20000);
                 var clock = Stopwatch.StartNew();
                 double lastPresent = 0, lastTitle = 0; int titleFrames = 0;
@@ -707,7 +708,7 @@ void Main(uint3 id : SV_DispatchThreadID)
                         titleFrames = 0; lastTitle = now;
                         double done = phase + now / duration.TotalSeconds;
                         Progress = done / totalPhases;
-                        SetWindowTextW(hwnd, $"PHANTOM BENCH · Ray tracing · {Width}x{Height} · {Preset} · {Phase} · {CurrentFps:0} FPS");
+                        SetWindowTextW(hwnd, $"PHANTOM BENCH · Ray tracing · {Width}x{Height} · {presetLabel} · {Phase} · {CurrentFps:0} FPS");
                     }
                 }
                 WaitGpu(fenceValue);

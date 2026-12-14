@@ -35,10 +35,10 @@ public static class UpdateService
 
         if (s.AutoInstallUpdates && Updater.CanSelfUpdate(r))
         {
-            try { await InstallAsync(r); } catch (Exception ex) { Hub.AddEvent("AlertCircleOutline", "Atualização falhou", ex.Message); }
+            try { await InstallAsync(r); } catch (Exception ex) { Hub.AddEvent("AlertCircleOutline", L.T("Atualização falhou"), ex.Message); }
             return;
         }
-        Hub.Toast($"PhantomOverlay {r.Version} disponível", "Abra Configurações para ver as novidades e atualizar.", "Update");
+        Hub.Toast(L.F("PhantomOverlay {0} disponível", r.Version), L.T("Abra Configurações para ver as novidades e atualizar."), "Update");
     }
 
     /// <summary>Consulta agora. Retorna a release se for mais nova (e guarda em Available).</summary>
@@ -60,7 +60,7 @@ public static class UpdateService
         try
         {
             string path = await Updater.DownloadAsync(r, (done, total) => progress?.Invoke(total > 0 ? (double)done / total : 0));
-            Hub.AddEvent("Update", $"Atualizando para {r.Version}", "O app vai reiniciar sozinho.");
+            Hub.AddEvent("Update", L.F("Atualizando para {0}", r.Version), L.T("O app vai reiniciar sozinho."));
             Updater.RunInstaller(path);
             // O instalador espera este processo sair (--pid); sai já para liberar os arquivos.
             await Task.Delay(500);

@@ -36,6 +36,8 @@
     <AvaloniaResource Include="..\PhantomOverlay.App\Assets\logo.png" Link="Assets\logo.png" />
     <!-- Ícone que o Linux recebe em ~/.local/share/icons/hicolor/256x256/apps/phantomoverlay.png -->
     <EmbeddedResource Include="..\PhantomOverlay.App\Assets\logo.png" LogicalName="logo.png" Link="Assets\logo-embedded.png" />
+    <!-- Traduções do instalador (L.cs): mesmos arquivos i18n do app, só os do instalador. -->
+    <EmbeddedResource Include="..\PhantomOverlay.Core\i18n\installer.*.json" LogicalName="i18n/%(Filename)%(Extension)" Link="i18n\%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 
   <!-- Payload: o app publicado, compactado. -->

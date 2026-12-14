@@ -85,19 +85,19 @@ public static class DeviceWatcher
         foreach (var l in letters)
         {
             if (arrived && now.FirstOrDefault(d => d.Letter.Equals(l, StringComparison.OrdinalIgnoreCase)) is { } d)
-                Hub.Toast(d.Removable ? "Pendrive conectado" : "Unidade conectada",
-                          $"{d.Title} · {DriveCard.Fmt(d.Free)} livres de {DriveCard.Fmt(d.Total)}" + (d.Disk.Length > 0 ? $"\n{d.Disk}" : ""),
+                Hub.Toast(d.Removable ? L.T("Pendrive conectado") : L.T("Unidade conectada"),
+                          L.F("{0} · {1} livres de {2}", d.Title, DriveCard.Fmt(d.Free), DriveCard.Fmt(d.Total)) + (d.Disk.Length > 0 ? $"\n{d.Disk}" : ""),
                           "UsbFlashDrive");
             else if (!arrived)
             {
                 var old = before.FirstOrDefault(x => x.Letter.Equals(l, StringComparison.OrdinalIgnoreCase));
-                Hub.Toast("Unidade removida", old != null ? $"{old.Title} pode ser desconectada." : $"{l} removida.", "Eject");
+                Hub.Toast(L.T("Unidade removida"), old != null ? L.F("{0} pode ser desconectada.", old.Title) : L.F("{0} removida.", l), "Eject");
             }
         }
         Drives = now;
 
         // Discos físicos (lista da tela Sistema) também mudam com pendrive/HD externo.
-        if (Hub.SystemInfo.FirstOrDefault(c => c.Header == "Armazenamento") is { } storage)
+        if (Hub.SystemInfo.FirstOrDefault(c => c.Key == SystemInfoCollector.StorageKey) is { } storage)
             try { await Task.Run(() => SystemInfoCollector.RefreshDisks(storage)); } catch { }
         DrivesChanged?.Invoke();
     }
@@ -126,8 +126,8 @@ public static class DeviceWatcher
         added = added.Where(d => !Storage(d)).ToList();
         removed = removed.Where(d => !Storage(d)).ToList();
         if (!volumeJustNow && Best(added) is { } a)
-            Hub.Toast("Dispositivo USB conectado", a.Name + (a.Maker != null && !a.Name.Contains(a.Maker) ? $" · {a.Maker}" : ""), "Usb");
+            Hub.Toast(L.T("Dispositivo USB conectado"), a.Name + (a.Maker != null && !a.Name.Contains(a.Maker) ? $" · {a.Maker}" : ""), "Usb");
         else if (!volumeJustNow && Best(removed) is { } r)
-            Hub.Toast("Dispositivo USB desconectado", r.Name, "UsbPort");
+            Hub.Toast(L.T("Dispositivo USB desconectado"), r.Name, "UsbPort");
     }
 }

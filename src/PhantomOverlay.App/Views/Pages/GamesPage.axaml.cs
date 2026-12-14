@@ -32,7 +32,7 @@ public partial class GamesPage : PageBase
         string cpuName = Hub.CpuName, gpuName = Hub.GpuName;
         _gpuIdx = GameCatalog.GpuPerf(gpuName) ?? 50;
         _cpuIdx = GameCatalog.CpuPerf(cpuName) ?? 80;
-        GamesSub.Text = $"FPS esperado no seu PC · {GameCatalog.ShortGpuName(gpuName)} · {GameCatalog.ShortCpuName(cpuName)}";
+        GamesSub.Text = L.F("FPS esperado no seu PC · {0} · {1}", GameCatalog.ShortGpuName(gpuName), GameCatalog.ShortCpuName(cpuName));
 
         string? key = null;
         try { key = Hub.Settings.HowManyFpsKey; } catch { } // cifrada com DPAPI (só Windows)
@@ -95,31 +95,29 @@ public partial class GamesPage : PageBase
             var est = GameCatalog.Estimate(row.Game, _gpuIdx, _cpuIdx, res, preset, up);
             string limiter = est.Limiter switch
             {
-                Bottleneck.Cpu => "gargalo: CPU",
-                Bottleneck.Gpu => "gargalo: GPU",
-                Bottleneck.Engine => $"trava do jogo em {row.Game.EngineCap:0} FPS",
+                Bottleneck.Cpu => L.T("gargalo: CPU"),
+                Bottleneck.Gpu => L.T("gargalo: GPU"),
+                Bottleneck.Engine => L.F("trava do jogo em {0:0} FPS", row.Game.EngineCap),
                 _ => ""
             };
-            row.Set(est.Avg, 0, "ESTIMATIVA", limiter);
+            row.Set(est.Avg, 0, L.T("ESTIMATIVA"), limiter);
         }
 
         _gameFetch?.Cancel();
         if (_fpsApi.Configured)
         {
-            GameSourceTitle.Text = "Fonte: HowManyFPS (dados reais)";
-            GameSourceText.Text = "FPS médio e 1% low medidos em sessões reais de jogo. Respostas ficam em cache por 7 dias. " +
-                                  "A API usa as configurações gráficas dela; \"Gráficos\" vale só para a estimativa.";
-            BtnApiKey.Content = "ATUALIZAR CHAVE";
+            GameSourceTitle.Text = L.T("Fonte: HowManyFPS (dados reais)");
+            GameSourceText.Text = L.T("FPS médio e 1% low medidos em sessões reais de jogo. Respostas ficam em cache por 7 dias. A API usa as configurações gráficas dela; \"Gráficos\" vale só para a estimativa.");
+            BtnApiKey.Content = L.T("ATUALIZAR CHAVE");
             if (DevScreenshot) return;
             _gameFetch = new CancellationTokenSource();
             _ = FetchGamesAsync(res, up, _gameFetch.Token);
         }
         else
         {
-            GameSourceTitle.Text = "Fonte: estimativa local (aproximada)";
-            GameSourceText.Text = "Calculada a partir do desempenho relativo da sua GPU e CPU. Para FPS medido em jogo, " +
-                                  "peça uma chave da API em info@howmanyfps.com e cole ao lado.";
-            BtnApiKey.Content = "SALVAR CHAVE";
+            GameSourceTitle.Text = L.T("Fonte: estimativa local (aproximada)");
+            GameSourceText.Text = L.T("Calculada a partir do desempenho relativo da sua GPU e CPU. Para FPS medido em jogo, peça uma chave da API em info@howmanyfps.com e cole ao lado.");
+            BtnApiKey.Content = L.T("SALVAR CHAVE");
         }
     }
 
@@ -139,15 +137,27 @@ public partial class GamesPage : PageBase
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
             {
-                row.Set(row.Fps, 0, "ESTIMATIVA", $"API: {ex.Message}");
-                if (ex.Message.Contains("chave") || ex.Message.Contains("cota"))
+                row.Set(row.Fps, 0, L.T("ESTIMATIVA"), $"API: {ex.Message}");
+                if (IsRefusal(ex))
                 {
-                    GameSourceText.Text = $"A API recusou a consulta ({ex.Message}). Mostrando a estimativa local.";
+                    GameSourceText.Text = L.F("A API recusou a consulta ({0}). Mostrando a estimativa local.", ex.Message);
                     return; // não adianta insistir nos outros jogos
                 }
             }
         }
         if (!ct.IsCancellationRequested)
-            GameSourceText.Text = $"{ok} de {_gameRows.Count} jogos com dados da HowManyFPS; os demais usam a estimativa local.";
+            GameSourceText.Text = L.F("{0} de {1} jogos com dados da HowManyFPS; os demais usam a estimativa local.", ok, _gameRows.Count);
+    }
+
+    /// <summary>
+    /// Chave recusada ou cota esgotada (HowManyFpsClient): não adianta consultar os outros jogos. Compara com o texto
+    /// original e com a tradução, já que a mensagem pode vir traduzida.
+    /// </summary>
+    private static bool IsRefusal(Exception ex)
+    {
+        string m = ex.Message;
+        if (m.Contains("chave") || m.Contains("cota")) return true;
+        string[] refusals = { "chave recusada pela API", "cota de requisições esgotada", "Chave da API não configurada." };
+        return refusals.Any(r => m == L.T(r));
     }
 }

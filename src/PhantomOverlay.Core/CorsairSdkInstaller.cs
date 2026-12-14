@@ -32,7 +32,7 @@ public static class CorsairSdkInstaller
     /// <summary>Baixa, extrai e confere a DLL. Devolve um resumo para mostrar na tela; lança exceção com a explicação se falhar.</summary>
     public static async Task<string> InstallAsync(Action<string> progress, CancellationToken ct = default)
     {
-        progress("Consultando a última versão do SDK no GitHub…");
+        progress(L.T("Consultando a última versão do SDK no GitHub…"));
         using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest", ct));
         var root = doc.RootElement;
         string tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "?" : "?";
@@ -48,8 +48,8 @@ public static class CorsairSdkInstaller
             }
         urls = urls.OrderByDescending(x => x.Name.Contains("sdk", StringComparison.OrdinalIgnoreCase)).ToList();
         if (root.TryGetProperty("zipball_url", out var z) && z.GetString() is string zip && zip.StartsWith("https://"))
-            urls.Add(("código-fonte " + tag, zip));
-        if (urls.Count == 0) throw new InvalidOperationException("A release não tem nenhum arquivo .zip para baixar.");
+            urls.Add((L.F("código-fonte {0}", tag), zip));
+        if (urls.Count == 0) throw new InvalidOperationException(L.T("A release não tem nenhum arquivo .zip para baixar."));
 
         string tmpDir = Path.Combine(Path.GetTempPath(), "PhantomOverlay-cue-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tmpDir);
@@ -58,7 +58,7 @@ public static class CorsairSdkInstaller
             foreach (var (name, url) in urls)
             {
                 string zipPath = Path.Combine(tmpDir, "sdk.zip");
-                progress($"Baixando {name}…");
+                progress(L.F("Baixando {0}…", name));
                 using (var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
                 {
                     resp.EnsureSuccessStatusCode();
@@ -74,7 +74,7 @@ public static class CorsairSdkInstaller
                         if (done - lastReport > 1_000_000)
                         {
                             lastReport = done;
-                            progress(total > 0 ? $"Baixando {name}… {done / 1_048_576.0:0.0} de {total / 1_048_576.0:0.0} MB" : $"Baixando {name}… {done / 1_048_576.0:0.0} MB");
+                            progress(total > 0 ? L.F("Baixando {0}… {1:0.0} de {2:0.0} MB", name, done / 1_048_576.0, total / 1_048_576.0) : L.F("Baixando {0}… {1:0.0} MB", name, done / 1_048_576.0));
                         }
                     }
                 }
@@ -82,13 +82,13 @@ public static class CorsairSdkInstaller
                 string? extracted = ExtractDll(zipPath, tmpDir);
                 if (extracted == null) continue; // não está neste pacote: tenta o próximo
 
-                progress("Verificando a assinatura digital…");
+                progress(L.T("Verificando a assinatura digital…"));
                 string verdict = Verify(extracted);
                 Directory.CreateDirectory(AppSettings.Folder);
                 File.Copy(extracted, TargetPath, true);
-                return $"SDK {tag} instalado em {TargetPath}. {verdict}";
+                return L.F("SDK {0} instalado em {1}. {2}", tag, TargetPath, verdict);
             }
-            throw new InvalidOperationException($"Não achei o {DllName} dentro da última release ({tag}). Baixe o SDK manualmente em github.com/{Repo}/releases.");
+            throw new InvalidOperationException(L.F("Não achei o {0} dentro da última release ({1}). Baixe o SDK manualmente em {2}.", DllName, tag, $"github.com/{Repo}/releases"));
         }
         finally { try { Directory.Delete(tmpDir, true); } catch { } }
     }
@@ -110,13 +110,13 @@ public static class CorsairSdkInstaller
     private static string Verify(string path)
     {
         var fi = new FileInfo(path);
-        if (fi.Length < 100_000) throw new InvalidOperationException("O arquivo extraído é pequeno demais para ser a DLL do SDK.");
+        if (fi.Length < 100_000) throw new InvalidOperationException(L.T("O arquivo extraído é pequeno demais para ser a DLL do SDK."));
         using (var fs = File.OpenRead(path))
-            if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z') throw new InvalidOperationException("O arquivo extraído não é uma DLL do Windows.");
+            if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z') throw new InvalidOperationException(L.T("O arquivo extraído não é uma DLL do Windows."));
 
         int trust = WinVerifyTrustFile(path);
-        if (trust == unchecked((int)0x800B0100)) return "Aviso: a DLL não tem assinatura digital (origem: repositório oficial da Corsair no GitHub).";
-        if (trust != 0) throw new InvalidOperationException($"A assinatura digital da DLL é inválida (0x{trust:X8}). O arquivo foi descartado.");
+        if (trust == unchecked((int)0x800B0100)) return L.T("Aviso: a DLL não tem assinatura digital (origem: repositório oficial da Corsair no GitHub).");
+        if (trust != 0) throw new InvalidOperationException(L.F("A assinatura digital da DLL é inválida (0x{0:X8}). O arquivo foi descartado.", trust));
 
         string signer = "";
         try
@@ -128,8 +128,8 @@ public static class CorsairSdkInstaller
         }
         catch { }
         if (!signer.Contains("Corsair", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"A DLL está assinada por outro fabricante ({signer}). O arquivo foi descartado.");
-        return "Assinatura digital da Corsair válida.";
+            throw new InvalidOperationException(L.F("A DLL está assinada por outro fabricante ({0}). O arquivo foi descartado.", signer));
+        return L.T("Assinatura digital da Corsair válida.");
     }
 
     // ---- WinVerifyTrust (verificação de assinatura Authenticode feita pelo próprio Windows) ----

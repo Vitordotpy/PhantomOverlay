@@ -81,15 +81,15 @@ public static class Updater
         HttpResponseMessage resp;
         try { resp = await http.SendAsync(req, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
-        { throw new InvalidOperationException($"Não consegui consultar o GitHub: {ex.Message}"); }
+        { throw new InvalidOperationException(L.F("Não consegui consultar o GitHub: {0}", ex.Message)); }
         if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
-            throw new InvalidOperationException("Nenhuma versão publicada ainda.");
+            throw new InvalidOperationException(L.T("Nenhuma versão publicada ainda."));
         resp.EnsureSuccessStatusCode();
 
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
         var root = doc.RootElement;
         string tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
-        if (tag.Length == 0) throw new InvalidOperationException("Nenhuma versão publicada ainda.");
+        if (tag.Length == 0) throw new InvalidOperationException(L.T("Nenhuma versão publicada ainda."));
 
         // O GitHub renomeia anexos ("Instalar X.exe" vira "Instalar.X.exe"): compara sem separadores.
         string wanted = Flat(InstallerAssetName);
@@ -132,13 +132,13 @@ public static class Updater
     {
         var u = new Uri(url);
         if (u.Scheme != Uri.UriSchemeHttps || !AllowedHosts.Contains(u.Host))
-            throw new InvalidOperationException($"Endereço de download inesperado: {u.Host}");
+            throw new InvalidOperationException(L.F("Endereço de download inesperado: {0}", u.Host));
     }
 
     /// <summary>Baixa o instalador para uma pasta temporária e confere tamanho e SHA-256. progress(baixado, total).</summary>
     public static async Task<string> DownloadAsync(ReleaseInfo r, Action<long, long>? progress = null, CancellationToken ct = default)
     {
-        if (r.InstallerUrl == null) throw new InvalidOperationException("Esta versão não tem o instalador anexado.");
+        if (r.InstallerUrl == null) throw new InvalidOperationException(L.T("Esta versão não tem o instalador anexado."));
         CheckHost(r.InstallerUrl);
 
         using var http = NewClient();
@@ -151,7 +151,7 @@ public static class Updater
         {
             resp.EnsureSuccessStatusCode();
             if (resp.RequestMessage?.RequestUri is { } final && !AllowedHosts.Contains(final.Host))
-                throw new InvalidOperationException($"Download redirecionado para um endereço inesperado: {final.Host}");
+                throw new InvalidOperationException(L.F("Download redirecionado para um endereço inesperado: {0}", final.Host));
             long total = resp.Content.Headers.ContentLength ?? r.InstallerSize;
             await using var src = await resp.Content.ReadAsStreamAsync(ct);
             await using var dst = File.Create(path);
@@ -160,14 +160,14 @@ public static class Updater
             while ((n = await src.ReadAsync(buf, ct)) > 0)
             {
                 done += n;
-                if (done > MaxInstallerBytes) throw new InvalidOperationException("Download maior que o esperado; cancelado.");
+                if (done > MaxInstallerBytes) throw new InvalidOperationException(L.T("Download maior que o esperado; cancelado."));
                 await dst.WriteAsync(buf.AsMemory(0, n), ct);
                 progress?.Invoke(done, total);
             }
         }
 
         if (r.InstallerSize > 0 && new FileInfo(path).Length != r.InstallerSize)
-            throw new InvalidOperationException("O download veio incompleto. Tente de novo.");
+            throw new InvalidOperationException(L.T("O download veio incompleto. Tente de novo."));
 
         // SHA-256 publicado na mesma release (gerado pelo GitHub Actions).
         if (r.ChecksumsUrl != null)
@@ -182,7 +182,7 @@ public static class Updater
             {
                 await using var fs = File.OpenRead(path);
                 string actual = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct)).ToLowerInvariant();
-                if (actual != expected) throw new InvalidOperationException("O arquivo baixado não confere com o publicado (SHA-256). Cancelado.");
+                if (actual != expected) throw new InvalidOperationException(L.T("O arquivo baixado não confere com o publicado (SHA-256). Cancelado."));
             }
         }
 

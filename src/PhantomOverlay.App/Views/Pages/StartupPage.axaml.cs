@@ -18,7 +18,7 @@ public partial class StartupPage : PageBase
     private static async Task<bool> RequireAdmin()
     {
         if (SensorMonitor.IsElevated) return true;
-        await Dialogs.Warn("Esta ação precisa do PhantomOverlay aberto como administrador.");
+        await Dialogs.Warn(L.T("Esta ação precisa do PhantomOverlay aberto como administrador."));
         return false;
     }
 
@@ -26,15 +26,15 @@ public partial class StartupPage : PageBase
     {
         List<StartupEntry> list;
         try { list = StartupManager.List(); }
-        catch (Exception ex) { StartupResult.Text = $"Não foi possível listar: {ex.Message}"; return; }
+        catch (Exception ex) { StartupResult.Text = L.F("Não foi possível listar: {0}", ex.Message); return; }
 
         StartupList.ItemsSource = list;
         int on = list.Count(e => e.Enabled);
-        StartupSummary.Text = list.Count == 0 ? "NENHUM PROGRAMA NA INICIALIZAÇÃO"
-                            : $"{list.Count} PROGRAMAS · {on} ATIVADOS · {list.Count - on} DESATIVADOS";
+        StartupSummary.Text = list.Count == 0 ? L.T("NENHUM PROGRAMA NA INICIALIZAÇÃO")
+                            : L.F("{0} PROGRAMAS · {1} ATIVADOS · {2} DESATIVADOS", list.Count, on, list.Count - on);
         var removed = Hub.Settings.StartupRemoved;
         BtnStartupRestore.IsEnabled = removed.Count > 0;
-        BtnStartupRestore.Content = removed.Count > 0 ? $"RESTAURAR REMOVIDOS ({removed.Count})" : "RESTAURAR REMOVIDOS";
+        BtnStartupRestore.Content = removed.Count > 0 ? L.F("RESTAURAR REMOVIDOS ({0})", removed.Count) : L.T("RESTAURAR REMOVIDOS");
     }
 
     private void BtnStartupScan_Click(object? sender, RoutedEventArgs e)
@@ -51,9 +51,10 @@ public partial class StartupPage : PageBase
         try
         {
             StartupManager.SetEnabled(item, turnOn);
-            StartupResult.Text = $"{item.Name}: {(turnOn ? "ativado" : "desativado")}. Vale na próxima inicialização do Windows.";
+            StartupResult.Text = turnOn ? L.F("{0}: ativado. Vale na próxima inicialização do Windows.", item.Name)
+                                        : L.F("{0}: desativado. Vale na próxima inicialização do Windows.", item.Name);
         }
-        catch (Exception ex) { StartupResult.Text = $"{item.Name}: falhou ({ex.Message})."; }
+        catch (Exception ex) { StartupResult.Text = L.F("{0}: falhou ({1}).", item.Name, ex.Message); }
         ScanStartup();
     }
 
@@ -61,19 +62,16 @@ public partial class StartupPage : PageBase
     {
         if (sender is not Control { Tag: StartupEntry item }) return;
         if (item.Machine && !await RequireAdmin()) return;
-        bool yes = await Dialogs.Confirm($"Remover \"{item.Name}\" da inicialização do Windows?\n\n{item.Command}\n\n" +
-                                         "O programa continua instalado, só deixa de abrir sozinho. " +
-                                         "Dá para desfazer em \"Restaurar removidos\".\n\n" +
-                                         "Se só quiser testar, prefira desligar o interruptor.",
-                                         "Inicialização");
+        bool yes = await Dialogs.Confirm(L.F("Remover \"{0}\" da inicialização do Windows?\n\n{1}\n\nO programa continua instalado, só deixa de abrir sozinho. Dá para desfazer em \"Restaurar removidos\".\n\nSe só quiser testar, prefira desligar o interruptor.", item.Name, item.Command),
+                                         L.T("Inicialização"));
         if (!yes) return;
         try
         {
             Hub.Settings.StartupRemoved.Add(StartupManager.Remove(item));
             Hub.Settings.Save();
-            StartupResult.Text = $"{item.Name} removido da inicialização.";
+            StartupResult.Text = L.F("{0} removido da inicialização.", item.Name);
         }
-        catch (Exception ex) { StartupResult.Text = $"{item.Name}: não foi possível remover ({ex.Message})."; }
+        catch (Exception ex) { StartupResult.Text = L.F("{0}: não foi possível remover ({1}).", item.Name, ex.Message); }
         ScanStartup();
     }
 
@@ -83,8 +81,8 @@ public partial class StartupPage : PageBase
         if (removed.Count == 0) return;
         if (removed.Any(b => b.Machine) && !await RequireAdmin()) return;
         string names = string.Join("\n", removed.Take(12).Select(b => $"  • {b.Name}"))
-                       + (removed.Count > 12 ? $"\n  … e mais {removed.Count - 12}" : "");
-        if (!await Dialogs.Confirm($"Devolver {removed.Count} programas à inicialização do Windows?\n\n{names}", "Inicialização")) return;
+                       + (removed.Count > 12 ? "\n  " + L.F("… e mais {0}", removed.Count - 12) : "");
+        if (!await Dialogs.Confirm(L.F("Devolver {0} programas à inicialização do Windows?\n\n{1}", removed.Count, names), L.T("Inicialização"))) return;
 
         var failed = new List<string>();
         foreach (var b in removed.ToList())
@@ -93,7 +91,7 @@ public partial class StartupPage : PageBase
             catch (Exception ex) { failed.Add($"{b.Name} ({ex.Message})"); }
         }
         Hub.Settings.Save();
-        StartupResult.Text = failed.Count == 0 ? "Programas restaurados." : $"Não restaurados: {string.Join("; ", failed)}";
+        StartupResult.Text = failed.Count == 0 ? L.T("Programas restaurados.") : L.F("Não restaurados: {0}", string.Join("; ", failed));
         ScanStartup();
     }
 }

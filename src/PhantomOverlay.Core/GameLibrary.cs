@@ -227,9 +227,9 @@ public static class SteamInfo
     /// <summary>Grava as opções de inicialização do jogo. A Steam precisa estar fechada (senão ela sobrescreve ao sair). Devolve null se deu certo, ou o erro.</summary>
     public static string? SetLaunchOptions(string appId, string options)
     {
-        if (IsRunning) return "A Steam está aberta. Feche-a para gravar as opções (ela sobrescreve o arquivo ao sair).";
+        if (IsRunning) return L.T("A Steam está aberta. Feche-a para gravar as opções (ela sobrescreve o arquivo ao sair).");
         string? f = LocalConfig();
-        if (f == null) return "Não achei o localconfig.vdf da Steam (entre na Steam ao menos uma vez neste PC).";
+        if (f == null) return L.T("Não achei o localconfig.vdf da Steam (entre na Steam ao menos uma vez neste PC).");
         try
         {
             var root = Vdf.Parse(File.ReadAllText(f));
@@ -240,7 +240,7 @@ public static class SteamInfo
             File.WriteAllText(f, Vdf.Serialize(root), new System.Text.UTF8Encoding(false));
             return null;
         }
-        catch (Exception ex) { return "Não consegui gravar: " + ex.Message; }
+        catch (Exception ex) { return L.F("Não consegui gravar: {0}", ex.Message); }
     }
 
     /// <summary>Pede à Steam para fechar (steam.exe -shutdown) e espera até 25 s.</summary>

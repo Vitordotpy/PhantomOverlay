@@ -130,7 +130,7 @@
                             </WrapPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="4">
-                            <TextBlock Text="UNIDADE" Classes="optlabel"/>
+                            <TextBlock x:Name="LblUnit" Text="UNIDADE" Classes="optlabel"/>
                             <WrapPanel>
                                 <RadioButton x:Name="UnitMB" Classes="chip" GroupName="DmUnit" Content="MB/s" IsChecked="True" IsCheckedChanged="Unit_Changed"/>
                                 <RadioButton x:Name="UnitGB" Classes="chip" GroupName="DmUnit" Content="GB/s" IsCheckedChanged="Unit_Changed"/>

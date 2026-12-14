@@ -42,7 +42,7 @@ public partial class SpacePage : PageBase
     public SpacePage()
     {
         InitializeComponent();
-        Map.EmptyText = "Escolha uma unidade ou pasta e clique em ESCANEAR.";
+        Map.EmptyText = L.T("Escolha uma unidade ou pasta e clique em ESCANEAR.");
         Map.ZoomRequested += SetView;
         Map.UpRequested += GoUp;
         Map.ItemContextRequested += ShowContextMenu;
@@ -96,7 +96,7 @@ public partial class SpacePage : PageBase
         {
             var list = await Task.Run(SpaceDrives.ListUnix);
             targets = list.Select(d => new Target(d.Path, d.Title,
-                $"{SpaceFormat.Size(d.Total - d.Free)} usados · {SpaceFormat.Size(d.Free)} livres de {SpaceFormat.Size(d.Total)}")).ToList();
+                L.F("{0} usados · {1} livres de {2}", SpaceFormat.Size(d.Total - d.Free), SpaceFormat.Size(d.Free), SpaceFormat.Size(d.Total)))).ToList();
         }
         if (_customPath != null && !targets.Any(t => SamePath(t.Path, _customPath)))
             targets.Add(new Target(_customPath, ShortName(_customPath), _customPath));
@@ -135,7 +135,7 @@ public partial class SpacePage : PageBase
     private async void BtnPick_Click(object? sender, RoutedEventArgs e)
     {
         if (_scanner?.IsRunning == true) return;
-        string? path = await Dialogs.PickFolder("Escolher pasta para escanear");
+        string? path = await Dialogs.PickFolder(L.T("Escolher pasta para escanear"));
         if (string.IsNullOrEmpty(path)) return;
         _customPath = path;
         _target = path;
@@ -157,7 +157,7 @@ public partial class SpacePage : PageBase
         if (_scanner?.IsRunning == true) return;
         if (!Directory.Exists(path))
         {
-            await Dialogs.Warn($"A pasta não existe ou não está acessível:\n{path}");
+            await Dialogs.Warn(L.F("A pasta não existe ou não está acessível:\n{0}", path));
             return;
         }
 
@@ -166,7 +166,7 @@ public partial class SpacePage : PageBase
         var opt = new SpaceScanOptions { SmallFileThreshold = SpaceScanOptions.SuggestedThreshold(path) };
         SpaceScanner scanner;
         try { scanner = new SpaceScanner(path, opt, replace); }
-        catch (Exception ex) { await Dialogs.Warn("Não foi possível escanear:\n" + ex.Message); return; }
+        catch (Exception ex) { await Dialogs.Warn(L.F("Não foi possível escanear:\n{0}", ex.Message)); return; }
         _scanner = scanner;
 
         if (replace == null)
@@ -175,7 +175,7 @@ public partial class SpacePage : PageBase
             _drive = SpaceDrives.FindDrive(path);
         }
         SetView(scanner.Root);
-        Map.EmptyText = "Lendo…";
+        Map.EmptyText = L.T("Lendo…");
 
         BtnScan.IsEnabled = false;
         BtnPick.IsEnabled = false;
@@ -185,7 +185,7 @@ public partial class SpacePage : PageBase
         LiveUpdate();
 
         try { await scanner.RunAsync(_cts.Token); }
-        catch (Exception ex) { ScanStatus.Text = "Erro na varredura: " + ex.Message; }
+        catch (Exception ex) { ScanStatus.Text = L.F("Erro na varredura: {0}", ex.Message); }
 
         _timer.Stop();
         if (replace != null && !scanner.Canceled && _scanner == scanner)
@@ -200,18 +200,17 @@ public partial class SpacePage : PageBase
         BtnStop.IsEnabled = false;
         ScanBar.Opacity = 0;
         ScanBar.IsIndeterminate = false;
-        Map.EmptyText = "Nada para mostrar: a pasta está vazia ou sem acesso.";
+        Map.EmptyText = L.T("Nada para mostrar: a pasta está vazia ou sem acesso.");
         Map.Refresh();
         UpdateList();
         UpdateSummary();
         UpdateBreadcrumb();
 
         var root = scanner.Root;
-        string what = scanner.Canceled ? "Interrompido" : "Concluído";
-        ScanStatus.Text = $"{what} em {SpaceFormat.Duration(scanner.Elapsed)} · {SpaceFormat.Count(root.Files)} arquivos · " +
-                          $"{SpaceFormat.Count(root.Folders)} pastas · {SpaceFormat.Size(root.Size)}" +
-                          (_lastErrors > 0 ? $" · {SpaceFormat.Count(_lastErrors)} pastas sem acesso" : "");
-        ScanPath.Text = scanner.Canceled ? "o mapa mostra o que foi lido até parar" : "";
+        ScanStatus.Text = L.F(scanner.Canceled ? "Interrompido em {0} · {1} arquivos · {2} pastas · {3}" : "Concluído em {0} · {1} arquivos · {2} pastas · {3}",
+                              SpaceFormat.Duration(scanner.Elapsed), SpaceFormat.Count(root.Files), SpaceFormat.Count(root.Folders), SpaceFormat.Size(root.Size)) +
+                          (_lastErrors > 0 ? " · " + L.F("{0} pastas sem acesso", SpaceFormat.Count(_lastErrors)) : "");
+        ScanPath.Text = scanner.Canceled ? L.T("o mapa mostra o que foi lido até parar") : "";
     }
 
     private void LiveUpdate()
@@ -221,8 +220,8 @@ public partial class SpacePage : PageBase
         var p = s.Progress;
         if (p.Running)
         {
-            ScanStatus.Text = $"Escaneando… {SpaceFormat.Count(p.Files)} arquivos · {SpaceFormat.Count(p.Folders)} pastas · " +
-                              $"{SpaceFormat.Size(p.Bytes)} · {SpaceFormat.Duration(p.Elapsed)}";
+            ScanStatus.Text = L.F("Escaneando… {0} arquivos · {1} pastas · {2} · {3}",
+                                  SpaceFormat.Count(p.Files), SpaceFormat.Count(p.Folders), SpaceFormat.Size(p.Bytes), SpaceFormat.Duration(p.Elapsed));
             ScanPath.Text = p.CurrentPath;
             // Unidade inteira: a barra anda pelo espaço usado; pasta: indeterminada.
             long used = _drive != null ? _drive.Total - _drive.Free : 0;
@@ -262,7 +261,7 @@ public partial class SpacePage : PageBase
         BtnUp.IsEnabled = _view?.Parent != null;
         if (_view == null)
         {
-            Crumbs.Children.Add(new TextBlock { Text = "Nenhuma varredura ainda", Classes = { "faint" }, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
+            Crumbs.Children.Add(new TextBlock { Text = L.T("Nenhuma varredura ainda"), Classes = { "faint" }, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
             return;
         }
         var chain = new List<SpaceNode>();
@@ -331,7 +330,7 @@ public partial class SpacePage : PageBase
                  : MaterialIconKind.File,
         }).ToList();
         BigList.ItemsSource = rows;
-        ListCount.Text = kids.Length > rows.Count ? $"{rows.Count} de {SpaceFormat.Count(kids.Length)}" : "";
+        ListCount.Text = kids.Length > rows.Count ? L.F("{0} de {1}", rows.Count, SpaceFormat.Count(kids.Length)) : "";
     }
 
     private void BigItem_Click(object? sender, RoutedEventArgs e)
@@ -358,11 +357,11 @@ public partial class SpacePage : PageBase
             rows.Add(("Pastas", SpaceFormat.Count(root.Folders)));
             if (_drive != null)
             {
-                rows.Add(("Livre na unidade", $"{SpaceFormat.Size(_drive.Free)} de {SpaceFormat.Size(_drive.Total)}"));
+                rows.Add(("Livre na unidade", L.F("{0} de {1}", SpaceFormat.Size(_drive.Free), SpaceFormat.Size(_drive.Total))));
             }
             bool running = _scanner?.IsRunning == true;
             rows.Add(("Tempo", running ? SpaceFormat.Duration(_scanner!.Elapsed) + "…" : SpaceFormat.Duration(_lastElapsed)));
-            if (!running && _lastErrors > 0) rows.Add(("Sem acesso", $"{SpaceFormat.Count(_lastErrors)} pastas"));
+            if (!running && _lastErrors > 0) rows.Add(("Sem acesso", L.F("{0} pastas", SpaceFormat.Count(_lastErrors))));
             if (_view != null && _view != root)
                 rows.Add(("Pasta aberta", $"{SpaceFormat.Size(_view.Size)} · {SpaceFormat.Percent(root.Size > 0 ? (double)_view.Size / root.Size : 0)}"));
         }
@@ -372,7 +371,7 @@ public partial class SpacePage : PageBase
         for (int i = 0; i < rows.Count; i++)
         {
             SummaryGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            var l = new TextBlock { Text = rows[i].Label, Classes = { "muted" }, FontSize = 12, Margin = new Thickness(0, 3) };
+            var l = new TextBlock { Text = L.T(rows[i].Label), Classes = { "muted" }, FontSize = 12, Margin = new Thickness(0, 3) };
             var v = new TextBlock
             {
                 Text = rows[i].Value, FontSize = 12, Margin = new Thickness(12, 3, 0, 3), HorizontalAlignment = HorizontalAlignment.Right,
@@ -401,7 +400,7 @@ public partial class SpacePage : PageBase
         if (Map == null) return;
         int i = Math.Clamp((int)Math.Round(MinSize.Value), 0, MinSizes.Length - 1);
         Map.MinBytes = MinSizes[i];
-        MinSizeText.Text = i == 0 ? "Todos" : "a partir de " + SpaceFormat.Size(MinSizes[i]);
+        MinSizeText.Text = i == 0 ? L.T("Todos") : L.F("a partir de {0}", SpaceFormat.Size(MinSizes[i]));
     }
 
     private void ExtFilter_Changed(object? sender, TextChangedEventArgs e)
@@ -446,7 +445,7 @@ public partial class SpacePage : PageBase
         {
             var mi = new MenuItem
             {
-                Header = header, IsEnabled = enabled,
+                Header = L.T(header), IsEnabled = enabled,
                 Icon = new Material.Icons.Avalonia.MaterialIcon { Kind = icon, Width = 15, Height = 15 },
             };
             mi.Click += (_, _) => act();

@@ -8,7 +8,7 @@ namespace PhantomOverlay.Services;
 /// <summary>Evento recente mostrado na Visão geral (dispositivo conectado, teste concluído...). Icon = MaterialIconKind em texto.</summary>
 public sealed record DashEvent(string Icon, string Title, string Detail, string Value, DateTime At)
 {
-    public string When => At.Date == DateTime.Today ? $"hoje {At:HH:mm}" : At.ToString("dd/MM HH:mm");
+    public string When => At.Date == DateTime.Today ? L.F("hoje {0:HH:mm}", At) : At.ToString("dd/MM HH:mm");
 }
 
 /// <summary>Mensagem de janela do Windows (WndProc) repassada às telas: globais como atalho de teclado e WM_DEVICECHANGE.</summary>

@@ -7,9 +7,8 @@ public static class Payload
 {
     private const string ResourceName = "payload.zip";
 
-    public const string MissingMessage =
-        "payload ausente: este instalador foi compilado sem o PhantomOverlay embutido. " +
-        "Gere-o com publicar.bat / publicar.sh (ou baixe o instalador da página de releases).";
+    public static string MissingMessage =>
+        L.T("payload ausente: este instalador foi compilado sem o PhantomOverlay embutido. Gere-o com publicar.bat / publicar.sh (ou baixe o instalador da página de releases).");
 
     public static bool Exists =>
         typeof(Payload).Assembly.GetManifestResourceInfo(ResourceName) != null;
@@ -57,7 +56,7 @@ public static class Payload
             string full = Path.GetFullPath(Path.Combine(dest, rel.Replace('/', Path.DirectorySeparatorChar)));
             // Zip Slip: nada pode sair da pasta de destino.
             if (!full.StartsWith(root, Platform.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-                throw new InstallException($"Pacote inválido (caminho fora da pasta): {e.FullName}");
+                throw new InstallException(L.F("Pacote inválido (caminho fora da pasta): {0}", e.FullName));
             if (rel.EndsWith('/') || e.Name.Length == 0)
                 Directory.CreateDirectory(full);
             else

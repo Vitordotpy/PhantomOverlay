@@ -104,7 +104,7 @@ public static class UsbCleaner
             {
                 string id = InstanceId(set, ref data);
                 if (!wanted.Contains(id)) continue;
-                if (CM_Get_DevNode_Status(out _, out _, data.DevInst, 0) == 0) { failed.Add($"{id} (está conectado)"); continue; }
+                if (CM_Get_DevNode_Status(out _, out _, data.DevInst, 0) == 0) { failed.Add(L.F("{0} (está conectado)", id)); continue; }
                 if (SetupDiCallClassInstaller(DIF_REMOVE, set, ref data)) removed++;
                 else failed.Add($"{id} ({new Win32Exception(Marshal.GetLastWin32Error()).Message})");
             }
@@ -150,7 +150,7 @@ public static class UsbCleaner
     public static byte[] RebuildComDb()
     {
         using var k = Registry.LocalMachine.OpenSubKey(ArbiterKey, writable: true)
-                      ?? throw new InvalidOperationException("Chave COM Name Arbiter não encontrada.");
+                      ?? throw new InvalidOperationException(L.T("Chave COM Name Arbiter não encontrada."));
         byte[] old = k.GetValue("ComDB") as byte[] ?? new byte[32];
         var db = new byte[Math.Max(32, old.Length)];
         foreach (int p in PortsInUse())
@@ -162,7 +162,7 @@ public static class UsbCleaner
     public static void RestoreComDb(byte[] backup)
     {
         using var k = Registry.LocalMachine.OpenSubKey(ArbiterKey, writable: true)
-                      ?? throw new InvalidOperationException("Chave COM Name Arbiter não encontrada.");
+                      ?? throw new InvalidOperationException(L.T("Chave COM Name Arbiter não encontrada."));
         k.SetValue("ComDB", backup, RegistryValueKind.Binary);
     }
 

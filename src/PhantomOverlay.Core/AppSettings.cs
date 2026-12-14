@@ -88,6 +88,12 @@ public sealed class AppSettings
     /// <summary>Estado dos controles de cada tela (interruptores, chips, sliders, caixas de texto): "Tela.Controle" → valor.</summary>
     public Dictionary<string, string> UiState { get; set; } = new();
 
+    // Idioma e unidades
+    /// <summary>Idioma da interface ("pt", "en", "es"); vazio = do sistema.</summary>
+    public string Language { get; set; } = "";
+    /// <summary>Mostrar temperaturas em °F.</summary>
+    public bool Fahrenheit { get; set; }
+
     // Atualizações
     public bool AutoCheckUpdates { get; set; } = true;
     /// <summary>Baixar e instalar sozinho quando houver versão nova (senão só avisa).</summary>
@@ -101,6 +107,8 @@ public sealed class AppSettings
     public List<string> TrayReadouts { get; set; } = new();
     /// <summary>Cor do texto dos ícones da bandeja (#RRGGBB).</summary>
     public string TrayReadoutColor { get; set; } = "#FFFFFF";
+    /// <summary>Onde mostrar as leituras: "taskbar" = texto dentro da barra de tarefas (Windows); "icons" = um ícone por item na bandeja.</summary>
+    public string TrayReadoutsMode { get; set; } = OperatingSystem.IsWindows() ? "taskbar" : "icons";
     /// <summary>Cor por item (sobrepõe TrayReadoutColor).</summary>
     public Dictionary<string, string> TrayReadoutColors { get; set; } = new();
 
@@ -126,6 +134,10 @@ public sealed class AppSettings
     public bool OverlayColorize { get; set; } = true;
     public string OverlayLabelColor { get; set; } = "#8C8C8C";
     public string OverlayValueColor { get; set; } = "#F5F5F5";
+    /// <summary>Tamanho do texto do overlay (sensores, 1% low, frametime), em pontos a 100%.</summary>
+    public double OverlayTextSize { get; set; } = 12;
+    /// <summary>Tamanho do número de FPS, em pontos a 100%.</summary>
+    public double OverlayFpsSize { get; set; } = 24;
     public string OverlayWarnColor { get; set; } = "#FFC24B";
     public string OverlayCritColor { get; set; } = "#FF5A5A";
     /// <summary>Por item (chave de OverlayMetrics): cor própria e limites. Ausente = padrão de OverlayMetrics.Rules.</summary>

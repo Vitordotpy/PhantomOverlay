@@ -5,6 +5,9 @@ namespace PhantomOverlay;
 /// <summary>Coleta informações estáticas do sistema via WMI.</summary>
 public static class SystemInfoCollector
 {
+    /// <summary>Key da categoria de discos (DeviceWatcher e tela Sistema a procuram).</summary>
+    public const string StorageKey = "Armazenamento";
+
     public static List<InfoNode> Collect()
     {
         var roots = new List<InfoNode>();
@@ -13,15 +16,15 @@ public static class SystemInfoCollector
         Safe(roots, "Processador", CollectCpu);
         Safe(roots, "Memória RAM", CollectRam);
         Safe(roots, "Placa de vídeo", CollectGpu);
-        Safe(roots, "Armazenamento", CollectDisks);
+        Safe(roots, StorageKey, CollectDisks);
         return roots;
     }
 
     private static void Safe(List<InfoNode> roots, string title, Action<InfoNode> fill)
     {
-        var node = new InfoNode { Header = title };
+        var node = new InfoNode { Key = title, Header = L.T(title) };
         try { fill(node); }
-        catch (Exception ex) { node.Add("Erro ao ler", ex.Message); }
+        catch (Exception ex) { node.Add(L.T("Erro ao ler"), ex.Message); }
         roots.Add(node);
     }
 
@@ -49,12 +52,12 @@ public static class SystemInfoCollector
     {
         foreach (var os in Query("SELECT * FROM Win32_OperatingSystem"))
         {
-            n.Add("Nome", S(os, "Caption"));
-            n.Add("Versão", S(os, "Version"));
-            n.Add("Build", S(os, "BuildNumber"));
-            n.Add("Arquitetura", S(os, "OSArchitecture"));
-            n.Add("Data de instalação do Windows", WmiDate(os["InstallDate"]?.ToString()));
-            n.Add("Nome do computador", Environment.MachineName);
+            n.Add(L.T("Nome"), S(os, "Caption"));
+            n.Add(L.T("Versão"), S(os, "Version"));
+            n.Add(L.T("Build"), S(os, "BuildNumber"));
+            n.Add(L.T("Arquitetura"), S(os, "OSArchitecture"));
+            n.Add(L.T("Data de instalação do Windows"), WmiDate(os["InstallDate"]?.ToString()));
+            n.Add(L.T("Nome do computador"), Environment.MachineName);
         }
     }
 
@@ -74,34 +77,34 @@ public static class SystemInfoCollector
     {
         // Modelo do computador/notebook (ex.: Acer Nitro AN515-57). Alguns notebooks só trazem o nome comercial aqui
         // ou no Win32_ComputerSystemProduct, e a placa-mãe mostra apenas um código interno.
-        var machine = n.Add("Computador / notebook");
+        var machine = n.Add(L.T("Computador / notebook"));
         string maker = "", model = "", family = "", sku = "", prodName = "", prodVersion = "";
         foreach (var c in Query("SELECT Manufacturer, Model, SystemFamily, SystemSKUNumber FROM Win32_ComputerSystem"))
         { maker = S(c, "Manufacturer"); model = S(c, "Model"); family = S(c, "SystemFamily"); sku = S(c, "SystemSKUNumber"); }
         foreach (var c in Query("SELECT Name, Version FROM Win32_ComputerSystemProduct"))
         { prodName = S(c, "Name"); prodVersion = S(c, "Version"); }
-        if (Useful(maker)) machine.Add("Fabricante", maker);
-        if (Useful(model)) machine.Add("Modelo", model);
-        if (Useful(prodName) && prodName != model) machine.Add("Nome do produto", prodName);
-        if (Useful(prodVersion)) machine.Add("Versão do produto", prodVersion);
-        if (Useful(family)) machine.Add("Família", family);
+        if (Useful(maker)) machine.Add(L.T("Fabricante"), maker);
+        if (Useful(model)) machine.Add(L.T("Modelo"), model);
+        if (Useful(prodName) && prodName != model) machine.Add(L.T("Nome do produto"), prodName);
+        if (Useful(prodVersion)) machine.Add(L.T("Versão do produto"), prodVersion);
+        if (Useful(family)) machine.Add(L.T("Família"), family);
         if (Useful(sku)) machine.Add("SKU", sku);
-        if (machine.Children.Count == 0) machine.Add("Modelo", "O fabricante não informa o modelo na BIOS");
+        if (machine.Children.Count == 0) machine.Add(L.T("Modelo"), L.T("O fabricante não informa o modelo na BIOS"));
 
-        var board = n.Add("Placa-mãe");
+        var board = n.Add(L.T("Placa-mãe"));
         foreach (var b in Query("SELECT * FROM Win32_BaseBoard"))
         {
-            board.Add("Fabricante", S(b, "Manufacturer"));
-            board.Add("Modelo", S(b, "Product"));
-            board.Add("Versão", S(b, "Version"));
-            board.Add("Nº de série", S(b, "SerialNumber"));
+            board.Add(L.T("Fabricante"), S(b, "Manufacturer"));
+            board.Add(L.T("Modelo"), S(b, "Product"));
+            board.Add(L.T("Versão"), S(b, "Version"));
+            board.Add(L.T("Nº de série"), S(b, "SerialNumber"));
         }
         var bios = n.Add("BIOS");
         foreach (var b in Query("SELECT * FROM Win32_BIOS"))
         {
-            bios.Add("Fabricante", S(b, "Manufacturer"));
-            bios.Add("Versão", S(b, "SMBIOSBIOSVersion"));
-            bios.Add("Data", ManagementDateTimeConverter.ToDateTime(b["ReleaseDate"].ToString()).ToString("dd/MM/yyyy"));
+            bios.Add(L.T("Fabricante"), S(b, "Manufacturer"));
+            bios.Add(L.T("Versão"), S(b, "SMBIOSBIOSVersion"));
+            bios.Add(L.T("Data"), ManagementDateTimeConverter.ToDateTime(b["ReleaseDate"].ToString()).ToString("dd/MM/yyyy"));
         }
     }
 
@@ -110,14 +113,14 @@ public static class SystemInfoCollector
         foreach (var c in Query("SELECT * FROM Win32_Processor"))
         {
             var cpu = n.Add(S(c, "Name"));
-            cpu.Add("Fabricante", S(c, "Manufacturer"));
-            cpu.Add("Soquete", S(c, "SocketDesignation"));
-            cpu.Add("Núcleos físicos", S(c, "NumberOfCores"));
-            cpu.Add("Threads (lógicos)", S(c, "NumberOfLogicalProcessors"));
-            cpu.Add("Clock base/máx. declarado", S(c, "MaxClockSpeed") + " MHz");
-            cpu.Add("Cache L2", S(c, "L2CacheSize") + " KB");
-            cpu.Add("Cache L3", S(c, "L3CacheSize") + " KB");
-            cpu.Add("Virtualização habilitada", S(c, "VirtualizationFirmwareEnabled"));
+            cpu.Add(L.T("Fabricante"), S(c, "Manufacturer"));
+            cpu.Add(L.T("Soquete"), S(c, "SocketDesignation"));
+            cpu.Add(L.T("Núcleos físicos"), S(c, "NumberOfCores"));
+            cpu.Add(L.T("Threads (lógicos)"), S(c, "NumberOfLogicalProcessors"));
+            cpu.Add(L.T("Clock base/máx. declarado"), S(c, "MaxClockSpeed") + " MHz");
+            cpu.Add(L.T("Cache L2"), S(c, "L2CacheSize") + " KB");
+            cpu.Add(L.T("Cache L3"), S(c, "L3CacheSize") + " KB");
+            cpu.Add(L.T("Virtualização habilitada"), S(c, "VirtualizationFirmwareEnabled"));
         }
     }
 
@@ -126,14 +129,14 @@ public static class SystemInfoCollector
         return Convert.ToInt32(smbios ?? 0) switch
         {
             20 => "DDR", 21 => "DDR2", 24 => "DDR3", 26 => "DDR4", 34 => "DDR5", 35 => "LPDDR5",
-            _ => "Desconhecido"
+            _ => L.T("Desconhecido")
         };
     }
 
     private static string RamForm(object? ff) => Convert.ToInt32(ff ?? 0) switch
     {
-        8 => "DIMM", 12 => "SO-DIMM", 13 => "Micro-DIMM", 15 => "FB-DIMM", 9 => "RIMM", 11 => "SRIMM", 6 => "Proprietário", 0 => "—",
-        _ => "Outro"
+        8 => "DIMM", 12 => "SO-DIMM", 13 => "Micro-DIMM", 15 => "FB-DIMM", 9 => "RIMM", 11 => "SRIMM", 6 => L.T("Proprietário"), 0 => "—",
+        _ => L.T("Outro")
     };
 
     // Velocidades que costumam aparecer no part number do módulo (ex.: CMK32GX5M2B6000C30, F5-6000J3038F16GX2).
@@ -193,21 +196,21 @@ public static class SystemInfoCollector
         }
         catch { }
 
-        n.Add("Total instalado", Bytes(total));
+        n.Add(L.T("Total instalado"), Bytes(total));
 
         // ---- Resumo ----
-        var sum = n.Add("Resumo");
-        sum.Add("Módulos instalados", slots > 0 ? $"{mods.Count} de {slots} slots" : mods.Count.ToString());
-        if (maxBytes > 0) sum.Add("Capacidade máxima suportada pela placa", Bytes(maxBytes));
+        var sum = n.Add(L.T("Resumo"));
+        sum.Add(L.T("Módulos instalados"), slots > 0 ? L.F("{0} de {1} slots", mods.Count, slots) : mods.Count.ToString());
+        if (maxBytes > 0) sum.Add(L.T("Capacidade máxima suportada pela placa"), Bytes(maxBytes));
         if (mods.Count > 0)
         {
             var types = mods.Select(m => m.Type).Distinct().ToList();
-            sum.Add("Tipo", string.Join(" / ", types));
+            sum.Add(L.T("Tipo"), string.Join(" / ", types));
 
             int conf = mods.Where(m => m.Conf > 0).Select(m => m.Conf).DefaultIfEmpty(0).Min();
             int rated = mods.Select(m => m.Rated).DefaultIfEmpty(0).Max();
-            sum.Add("Velocidade em uso", conf > 0 ? $"{conf} MT/s" : "—");
-            sum.Add("Velocidade nominal reportada pelo módulo", rated > 0 ? $"{rated} MT/s" : "—");
+            sum.Add(L.T("Velocidade em uso"), conf > 0 ? $"{conf} MT/s" : "—");
+            sum.Add(L.T("Velocidade nominal reportada pelo módulo"), rated > 0 ? $"{rated} MT/s" : "—");
 
             // Perfil EXPO/XMP: o Windows não diz se está ligado; estimamos pela velocidade escrita no part number.
             int label = 0;
@@ -217,36 +220,36 @@ public static class SystemInfoCollector
                 if (mt.Success) label = Math.Max(label, int.Parse(mt.Value));
             }
             string profile;
-            if (conf <= 0) profile = "Não foi possível ler a velocidade em uso.";
+            if (conf <= 0) profile = L.T("Não foi possível ler a velocidade em uso.");
             else if (label > 0 && conf < label * 0.95)
-                profile = $"Provavelmente DESLIGADO: a RAM roda a {conf} MT/s, mas o part number indica {label} MT/s. Ative EXPO/XMP na BIOS.";
+                profile = L.F("Provavelmente DESLIGADO: a RAM roda a {0} MT/s, mas o part number indica {1} MT/s. Ative EXPO/XMP na BIOS.", conf, label);
             else if (label > 0)
-                profile = $"Provavelmente ATIVO: roda a {conf} MT/s (part number indica {label} MT/s).";
+                profile = L.F("Provavelmente ATIVO: roda a {0} MT/s (part number indica {1} MT/s).", conf, label);
             else if (rated > 0 && conf < rated)
-                profile = $"Roda abaixo da velocidade nominal ({conf} de {rated} MT/s). Confira EXPO/XMP na BIOS.";
+                profile = L.F("Roda abaixo da velocidade nominal ({0} de {1} MT/s). Confira EXPO/XMP na BIOS.", conf, rated);
             else
-                profile = "Sem como estimar (o part number não traz a velocidade). Confira na BIOS.";
-            sum.Add("Perfil EXPO/XMP (estimado)", profile);
+                profile = L.T("Sem como estimar (o part number não traz a velocidade). Confira na BIOS.");
+            sum.Add(L.T("Perfil EXPO/XMP (estimado)"), profile);
 
             // Canais: deduzidos pelos nomes dos slots (ex.: DIMM_A2 + DIMM_B2 = dois canais).
             var chans = mods.Select(m => ChannelOf(m.Loc) ?? ChannelOf(m.Bank)).ToList();
             string chText;
-            if (mods.Count == 1) chText = "Canal único (1 módulo). Com 2 módulos iguais a RAM roda em dual channel e fica bem mais rápida.";
+            if (mods.Count == 1) chText = L.T("Canal único (1 módulo). Com 2 módulos iguais a RAM roda em dual channel e fica bem mais rápida.");
             else if (chans.All(c => c != null))
             {
                 int distinct = chans.Distinct().Count();
-                chText = distinct >= 2 ? $"{distinct} canais (dual channel ou mais)" : "Canal único: os módulos estão no mesmo canal. Mude para os slots recomendados no manual da placa.";
+                chText = distinct >= 2 ? L.F("{0} canais (dual channel ou mais)", distinct) : L.T("Canal único: os módulos estão no mesmo canal. Mude para os slots recomendados no manual da placa.");
             }
-            else chText = $"Não deu para identificar pelos nomes dos slots ({string.Join(", ", mods.Select(m => m.Loc))}). Veja o manual da placa.";
-            sum.Add("Canais (estimado)", chText);
+            else chText = L.F("Não deu para identificar pelos nomes dos slots ({0}). Veja o manual da placa.", string.Join(", ", mods.Select(m => m.Loc)));
+            sum.Add(L.T("Canais (estimado)"), chText);
 
             bool ecc = mods.Any(m => m.TotalW > m.DataW && m.DataW > 0);
-            sum.Add("ECC", ecc ? "Sim (correção de erros)" : "Não");
+            sum.Add("ECC", ecc ? L.T("Sim (correção de erros)") : L.T("Não"));
 
             var volts = mods.Select(m => m.VoltCfg).Where(v => v != "—").Distinct().ToList();
-            if (volts.Count > 0) sum.Add("Tensão em uso", string.Join(" / ", volts));
+            if (volts.Count > 0) sum.Add(L.T("Tensão em uso"), string.Join(" / ", volts));
         }
-        sum.Add("Timings (CL, tRCD, tRP...)", "O Windows não expõe. Veja na BIOS ou com o CPU-Z (aba Memory/SPD).");
+        sum.Add(L.T("Timings (CL, tRCD, tRP...)"), L.T("O Windows não expõe. Veja na BIOS ou com o CPU-Z (aba Memory/SPD)."));
 
         try
         {
@@ -254,8 +257,8 @@ public static class SystemInfoCollector
             {
                 double totKb = Convert.ToDouble(os["TotalVisibleMemorySize"]), freeKb = Convert.ToDouble(os["FreePhysicalMemory"]);
                 double virtTot = Convert.ToDouble(os["TotalVirtualMemorySize"]), virtFree = Convert.ToDouble(os["FreeVirtualMemory"]);
-                sum.Add("Em uso (no momento da leitura)", $"{Bytes((totKb - freeKb) * 1024)} de {Bytes(totKb * 1024)} ({(totKb - freeKb) / totKb:P0})");
-                sum.Add("Memória virtual em uso (RAM + arquivo de paginação)", $"{Bytes((virtTot - virtFree) * 1024)} de {Bytes(virtTot * 1024)}");
+                sum.Add(L.T("Em uso (no momento da leitura)"), L.F("{0} de {1} ({2:P0})", Bytes((totKb - freeKb) * 1024), Bytes(totKb * 1024), (totKb - freeKb) / totKb));
+                sum.Add(L.T("Memória virtual em uso (RAM + arquivo de paginação)"), L.F("{0} de {1}", Bytes((virtTot - virtFree) * 1024), Bytes(virtTot * 1024)));
             }
         }
         catch { }
@@ -263,19 +266,19 @@ public static class SystemInfoCollector
         // ---- Módulos ----
         foreach (var m in mods)
         {
-            var slot = n.Add($"Módulo — {m.Bank} / {m.Loc}");
-            slot.Add("Capacidade", Bytes(m.Cap));
-            slot.Add("Tipo", m.Type);
-            slot.Add("Formato", m.Form);
+            var slot = n.Add(L.F("Módulo — {0} / {1}", m.Bank, m.Loc));
+            slot.Add(L.T("Capacidade"), Bytes(m.Cap));
+            slot.Add(L.T("Tipo"), m.Type);
+            slot.Add(L.T("Formato"), m.Form);
             slot.Add("Ranks", m.Rank);
-            slot.Add("Velocidade em uso", m.Conf > 0 ? $"{m.Conf} MT/s" : "—");
-            slot.Add("Velocidade nominal", m.Rated > 0 ? $"{m.Rated} MT/s" : "—");
-            slot.Add("Tensão em uso", m.VoltCfg);
-            slot.Add("Faixa de tensão do módulo", m.VoltRange);
-            slot.Add("Largura de dados / total", m.DataW > 0 ? $"{m.DataW} / {m.TotalW} bits" : "—");
-            slot.Add("Fabricante", m.Maker);
-            slot.Add("Part number", m.Part);
-            slot.Add("Nº de série", m.Serial);
+            slot.Add(L.T("Velocidade em uso"), m.Conf > 0 ? $"{m.Conf} MT/s" : "—");
+            slot.Add(L.T("Velocidade nominal"), m.Rated > 0 ? $"{m.Rated} MT/s" : "—");
+            slot.Add(L.T("Tensão em uso"), m.VoltCfg);
+            slot.Add(L.T("Faixa de tensão do módulo"), m.VoltRange);
+            slot.Add(L.T("Largura de dados / total"), m.DataW > 0 ? $"{m.DataW} / {m.TotalW} bits" : "—");
+            slot.Add(L.T("Fabricante"), m.Maker);
+            slot.Add(L.T("Part number"), m.Part);
+            slot.Add(L.T("Nº de série"), m.Serial);
         }
     }
 
@@ -284,9 +287,9 @@ public static class SystemInfoCollector
         foreach (var g in Query("SELECT * FROM Win32_VideoController"))
         {
             var gpu = n.Add(S(g, "Name"));
-            gpu.Add("Versão do driver", S(g, "DriverVersion"));
-            gpu.Add("Memória (WMI, limitada a 4 GB)", Bytes(g["AdapterRAM"]));
-            gpu.Add("Resolução atual", $"{S(g, "CurrentHorizontalResolution")}x{S(g, "CurrentVerticalResolution")} @ {S(g, "CurrentRefreshRate")} Hz");
+            gpu.Add(L.T("Versão do driver"), S(g, "DriverVersion"));
+            gpu.Add(L.T("Memória (WMI, limitada a 4 GB)"), Bytes(g["AdapterRAM"]));
+            gpu.Add(L.T("Resolução atual"), $"{S(g, "CurrentHorizontalResolution")}x{S(g, "CurrentVerticalResolution")} @ {S(g, "CurrentRefreshRate")} Hz");
         }
     }
 
@@ -295,7 +298,7 @@ public static class SystemInfoCollector
     {
         n.Children.Clear();
         try { CollectDisks(n); }
-        catch (Exception ex) { n.Add("Erro ao ler", ex.Message); }
+        catch (Exception ex) { n.Add(L.T("Erro ao ler"), ex.Message); }
     }
 
     private static void CollectDisks(InfoNode n)
@@ -303,9 +306,9 @@ public static class SystemInfoCollector
         foreach (var d in Query("SELECT * FROM Win32_DiskDrive"))
         {
             var disk = n.Add(S(d, "Model"));
-            disk.Add("Capacidade", Bytes(d["Size"]));
-            disk.Add("Interface", S(d, "InterfaceType"));
-            disk.Add("Nº de série", S(d, "SerialNumber"));
+            disk.Add(L.T("Capacidade"), Bytes(d["Size"]));
+            disk.Add(L.T("Interface"), S(d, "InterfaceType"));
+            disk.Add(L.T("Nº de série"), S(d, "SerialNumber"));
             disk.Add("Firmware", S(d, "FirmwareRevision"));
         }
     }

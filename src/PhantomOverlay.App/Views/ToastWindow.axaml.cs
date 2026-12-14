@@ -1,3 +1,4 @@
+using PhantomOverlay.Services;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -13,6 +14,7 @@ public partial class ToastWindow : Window
     public ToastWindow()
     {
         InitializeComponent();
+        UiTranslator.Apply(this);
         SizeChanged += (_, _) => Place();
         _hide.Tick += async (_, _) =>
         {

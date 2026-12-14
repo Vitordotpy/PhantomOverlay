@@ -19,6 +19,24 @@
                 </StackPanel>
             </Border>
 
+            <!-- ===== Idioma e unidades ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="IDIOMA E UNIDADES" Classes="label" Margin="0"/>
+                    <Grid ColumnDefinitions="200,280" RowDefinitions="Auto,Auto" RowSpacing="12">
+                        <TextBlock Text="Idioma" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="CmbLanguage" Grid.Column="1" Classes="nopersist" HorizontalAlignment="Stretch"/>
+                        <TextBlock Grid.Row="1" Text="Temperatura" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                            <RadioButton x:Name="RbCelsius" Classes="chip nopersist" GroupName="TempUnit" Content="Celsius (°C)" Margin="0,0,6,0"/>
+                            <RadioButton x:Name="RbFahrenheit" Classes="chip nopersist" GroupName="TempUnit" Content="Fahrenheit (°F)"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="LanguageNote" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="False"
+                               Text="O app vai reiniciar para trocar o idioma."/>
+                </StackPanel>
+            </Border>
+
             <!-- ===== Atualizações ===== -->
             <Border Classes="card" Margin="0,0,0,14">
                 <StackPanel Spacing="14">
@@ -43,9 +61,14 @@
             <!-- ===== Bandeja ===== -->
             <Border Classes="card" Margin="0,0,0,14">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="LEITURAS NA BANDEJA" Classes="label" Margin="0"/>
+                    <TextBlock Text="LEITURAS AO LADO DA BANDEJA" Classes="label" Margin="0"/>
                     <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"
-                               Text="Cada item escolhido vira um ícone com o número ao lado do relógio, atualizado a cada segundo. No Windows, ícones novos começam escondidos na seta ^ da barra de tarefas: arraste-os para a barra para ficarem sempre à mostra."/>
+                               Text="Os itens escolhidos ficam sempre à mostra ao lado do relógio, atualizados a cada segundo. Valores acima dos limites do overlay mudam para a cor de atenção ou crítica."/>
+                    <WrapPanel x:Name="TrayModePanel">
+                        <RadioButton x:Name="RbTrayTaskbar" Classes="chip nopersist" GroupName="TrayMode" Content="Texto na barra de tarefas" Margin="0,0,6,6"/>
+                        <RadioButton x:Name="RbTrayIcons" Classes="chip nopersist" GroupName="TrayMode" Content="Ícones na bandeja" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TrayModeNote" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <ItemsControl x:Name="TrayList">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -54,7 +77,7 @@
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
                     <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
-                        <TextBlock Text="Cor padrão do número" VerticalAlignment="Center"/>
+                        <TextBlock Text="Cor padrão do valor" VerticalAlignment="Center"/>
                         <ColorPicker x:Name="TrayColor" Classes="nopersist" IsAlphaEnabled="False"/>
                     </StackPanel>
                 </StackPanel>

@@ -7,36 +7,60 @@ using LibreHardwareMonitor.Hardware;
 
 namespace PhantomOverlay.Services;
 
-/// <summary>Leitura que pode ficar fixa na bandeja. Short = rótulo curto (aparece na dica); Unit = sufixo.</summary>
-public sealed record TrayMetric(string Key, string Label, string Short, string Unit, Func<float?> Read);
+/// <summary>
+/// Leitura que pode ficar fixa ao lado da bandeja. Label = nome completo (chave de tradução); Short = nome curto na faixa;
+/// Unit = "°C" (convertida para °F se escolhido), "%", "W" ou ""; Rule = chave do limite de cor do overlay.
+/// </summary>
+public sealed record TrayMetric(string Key, string Label, string Short, string Unit, Func<float?> Read, string? Rule = null);
 
 /// <summary>
-/// Leituras fixas ao lado do relógio (como o HWiNFO): um ícone na bandeja por item escolhido, com o número desenhado,
-/// atualizado a cada segundo. No Windows os ícones novos vão para a área "oculta"; arraste-os para a barra para ficarem visíveis.
+/// Leituras fixas ao lado do relógio. Dois jeitos (Settings.TrayReadoutsMode):
+/// "taskbar" (Windows): texto "CPU: 56%" dentro da barra de tarefas, à esquerda da bandeja (TaskbarBand);
+/// "icons": um ícone na bandeja por item, com o número desenhado (no Windows 11 promovido para fora da seta ^).
+/// Atualiza a cada segundo.
 /// </summary>
 public static class TrayReadouts
 {
     public static readonly TrayMetric[] All =
     {
-        new("cpu.temp", "Temperatura da CPU", "CPU", "°C", () => Hub.Monitor.CpuTemperature),
-        new("cpu.load", "Uso da CPU", "CPU", "%", () => Hub.Monitor.CpuLoad),
+        new("cpu.temp", "Temperatura da CPU", "CPU", "°C", () => Hub.Monitor.CpuTemperature, "cpu_temp"),
+        new("cpu.load", "Uso da CPU", "CPU", "%", () => Hub.Monitor.CpuLoad, "cpu_load"),
         new("cpu.power", "Consumo da CPU", "CPU", "W", () => Hub.Monitor.CpuPower),
-        new("gpu.temp", "Temperatura da GPU", "GPU", "°C", Hub.MainGpuTemp),
-        new("gpu.load", "Uso da GPU", "GPU", "%", Hub.MainGpuLoad),
+        new("gpu.temp", "Temperatura da GPU", "GPU", "°C", Hub.MainGpuTemp, "gpu_temp"),
+        new("gpu.load", "Uso da GPU", "GPU", "%", Hub.MainGpuLoad, "gpu_load"),
         new("gpu.power", "Consumo da GPU", "GPU", "W", Hub.MainGpuPower),
-        new("gpu.vram", "VRAM em uso", "VRAM", "%", () => GpuSensor(SensorType.Load, "GPU Memory")),
+        new("gpu.vram", "VRAM em uso", "VRAM", "%", () => GpuSensor(SensorType.Load, "GPU Memory"), "vram_pct"),
         new("ram.load", "RAM em uso", "RAM", "%", () => Hub.Monitor.Rows.FirstOrDefault(r =>
-            r.HardwareType == HardwareType.Memory && r.Type == SensorType.Load && r.Name == "Memory")?.RawValue),
-        new("fps", "FPS do jogo em foco", "FPS", "", () => Hub.Frames.Running && OperatingSystem.IsWindows() && Hub.Frames.GetForegroundStats() is { } s ? (float)s.Fps : null),
+            r.HardwareType == HardwareType.Memory && r.Type == SensorType.Load && r.Name == "Memory")?.RawValue, "ram_pct"),
+        new("fps", "FPS do jogo em foco", "FPS", "", () => Hub.Frames.Running && OperatingSystem.IsWindows() && Hub.Frames.GetForegroundStats() is { } s ? (float)s.Fps : null, "fps"),
     };
 
     private static float? GpuSensor(SensorType type, string name)
         => Hub.Gpus.Count == 0 ? null
             : Hub.Monitor.Rows.FirstOrDefault(r => r.Hardware == Hub.Gpus[0].Name && r.Type == type && r.Name == name)?.RawValue;
 
+    /// <summary>Valor já na unidade de exibição ("56%", "52°C", "65 W", "144"); "–" sem leitura.</summary>
+    public static string FormatValue(TrayMetric m, float? v)
+    {
+        if (v is not float f || float.IsNaN(f)) return "–";
+        return m.Unit switch
+        {
+            "°C" => Units.FormatTemp(f, "0", space: false),
+            "%" => Math.Round(f).ToString("0", CultureInfo.CurrentCulture) + "%",
+            "W" => Math.Round(f).ToString("0", CultureInfo.CurrentCulture) + " W",
+            _ => Math.Round(f).ToString("0", CultureInfo.CurrentCulture),
+        };
+    }
+
+    private static string ModeNow => OperatingSystem.IsWindows() && Hub.Settings.TrayReadoutsMode == "taskbar" ? "taskbar" : "icons";
+
     private static readonly Dictionary<string, TrayIcon> _icons = new();
     private static readonly Dictionary<string, string> _lastText = new();
     private static bool _started;
+    private static TaskbarBand? _band;
+    private static string _bandSig = "";
+    private static bool _bandHover;
+    private static int _bandCheck;
 
     public static void Start()
     {
@@ -46,14 +70,26 @@ public static class TrayReadouts
         Apply();
     }
 
-    /// <summary>Recria os ícones conforme Hub.Settings.TrayReadouts (chamar depois de mudar a escolha).</summary>
+    /// <summary>Recria os ícones / a faixa conforme Hub.Settings (chamar depois de mudar a escolha).</summary>
     public static void Apply()
     {
-        if (!App.TrayAvailable) return;
+        if (!_started) return;
         var wanted = Hub.Settings.TrayReadouts.Where(k => All.Any(m => m.Key == k)).ToList();
-        var icons = TrayIcon.GetIcons(Application.Current!) ?? new TrayIcons();
+        bool taskbar = ModeNow == "taskbar";
+        if (OperatingSystem.IsWindows()) TaskbarBand.Log($"Apply: modo {ModeNow}, itens {string.Join(",", wanted)}");
 
-        foreach (var key in _icons.Keys.Except(wanted).ToList())
+        // Faixa na barra de tarefas
+        if (OperatingSystem.IsWindows())
+        {
+            if (taskbar && wanted.Count > 0) EnsureBand();
+            else CloseBand();
+        }
+
+        // Ícones na bandeja
+        if (!App.TrayAvailable) { _lastText.Clear(); Update(); return; }
+        var iconKeys = taskbar ? new List<string>() : wanted;
+        var icons = TrayIcon.GetIcons(Application.Current!) ?? new TrayIcons();
+        foreach (var key in _icons.Keys.Except(iconKeys).ToList())
         {
             _icons[key].IsVisible = false;
             icons.Remove(_icons[key]);
@@ -61,9 +97,9 @@ public static class TrayReadouts
             _icons.Remove(key);
             _lastText.Remove(key);
         }
-        foreach (var key in wanted.Where(k => !_icons.ContainsKey(k)))
+        foreach (var key in iconKeys.Where(k => !_icons.ContainsKey(k)))
         {
-            var icon = new TrayIcon { ToolTipText = All.First(m => m.Key == key).Label, IsVisible = true };
+            var icon = new TrayIcon { ToolTipText = L.T(All.First(m => m.Key == key).Label), IsVisible = true };
             icon.Clicked += (_, _) => (Application.Current as App)?.ShowMain();
             icon.Menu = (TrayIcon.GetIcons(Application.Current!)?.FirstOrDefault())?.Menu; // mesmo menu do ícone principal
             _icons[key] = icon;
@@ -71,25 +107,170 @@ public static class TrayReadouts
         }
         TrayIcon.SetIcons(Application.Current!, icons);
         _lastText.Clear();
+        _bandSig = "";
         Update();
+        // O Windows só cria o registro de cada ícone depois que ele aparece: tenta promover em seguida e mais tarde.
+        if (OperatingSystem.IsWindows() && _icons.Count > 0)
+            foreach (var delay in new[] { 1.5, 6 })
+                Avalonia.Threading.DispatcherTimer.RunOnce(Promote, TimeSpan.FromSeconds(delay));
+    }
+
+    private static float? ReadSafe(TrayMetric m)
+    {
+        try { return m.Read(); } catch { return null; }
+    }
+
+    private static string ColorOf(TrayMetric m, float? v, string auto)
+    {
+        var s = Hub.Settings;
+        if (m.Rule != null)
+        {
+            var lvl = OverlayMetrics.Level(m.Rule, v, s.OverlayRules);
+            if (lvl == OverlayLevel.Crit) return s.OverlayCritColor;
+            if (lvl == OverlayLevel.Warn) return s.OverlayWarnColor;
+        }
+        if (s.TrayReadoutColors.TryGetValue(m.Key, out var c)) return c;
+        return auto ?? s.TrayReadoutColor;
     }
 
     private static void Update()
     {
+        if (OperatingSystem.IsWindows()) UpdateBand();
+
         foreach (var (key, icon) in _icons)
         {
             var m = All.First(x => x.Key == key);
-            float? v = null;
-            try { v = m.Read(); } catch { }
-            string text = v is float f ? Math.Round(f).ToString("0", CultureInfo.InvariantCulture) : "–";
+            float? v = ReadSafe(m);
+            string text = v is float f ? Math.Round(m.Unit == "°C" ? Units.Temp(f) : f).ToString("0", CultureInfo.InvariantCulture) : "–";
             if (text.Length > 3) text = "99+";
-            string colorHex = Hub.Settings.TrayReadoutColors.TryGetValue(key, out var c) ? c : Hub.Settings.TrayReadoutColor;
+            string colorHex = ColorOf(m, v, Hub.Settings.TrayReadoutColor);
             string sig = text + colorHex;
             if (_lastText.TryGetValue(key, out var last) && last == sig) continue;
             _lastText[key] = sig;
             icon.Icon = Render(text, colorHex);
-            icon.ToolTipText = v is float fv ? $"{m.Label}: {fv:0.#} {m.Unit}".TrimEnd() : $"{m.Label}: sem leitura";
+            icon.ToolTipText = v != null ? $"{L.T(m.Label)}: {FormatValue(m, v)}" : $"{L.T(m.Label)}: {L.T("sem leitura")}";
         }
+    }
+
+    // ---------------- Faixa na barra de tarefas ----------------
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void EnsureBand()
+    {
+        if (_band is { Alive: true }) return;
+        CloseBand();
+        _band = TaskbarBand.Create();
+        TaskbarBand.Log(_band == null ? "faixa não criada" : "faixa criada");
+        if (_band == null) return;
+        _band.Clicked += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => (Application.Current as App)?.ShowMain());
+        _band.Hover += h => Avalonia.Threading.Dispatcher.UIThread.Post(() => { _bandHover = h; _bandSig = ""; UpdateBand(); });
+        _bandSig = "";
+    }
+
+    private static void CloseBand()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        _band?.Dispose();
+        _band = null;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void UpdateBand()
+    {
+        if (ModeNow != "taskbar") return;
+        var keys = Hub.Settings.TrayReadouts.Where(k => All.Any(m => m.Key == k)).ToList();
+        if (keys.Count == 0) return;
+
+        // O Explorer reiniciou (a faixa morre junto com a barra): recria. Confere a cada 5 s.
+        if (_band == null || (++_bandCheck % 5 == 0 && !_band.Alive)) { EnsureBand(); if (_band == null) return; }
+
+        var (height, scale, horizontal) = TaskbarBand.Measure();
+        bool light = TaskbarBand.LightTaskbar();
+        string auto = light ? "#1B1B1B" : "#FFFFFF";
+        var items = keys.Select(k => All.First(m => m.Key == k))
+                        .Select(m => { var v = ReadSafe(m); return (Label: m.Short + ":", Value: FormatValue(m, v), Color: ColorOf(m, v, auto)); })
+                        .ToList();
+
+        string sig = string.Join("|", items) + $"{height}{scale}{horizontal}{light}{_bandHover}";
+        if (sig == _bandSig) { if (_bandCheck % 5 == 0) _band.Reposition(); return; }
+        _bandSig = sig;
+
+        var frame = RenderBand(items, height, scale, horizontal, auto, light);
+        if (frame != null) _band.SetFrame(frame.Value.Pixels, frame.Value.W, frame.Value.H);
+    }
+
+    /// <summary>
+    /// Desenha as leituras em colunas de duas linhas (barra horizontal com 40 px ou mais) ou numa linha só,
+    /// "CPU: 56%" com o nome na cor do texto da barra e o valor na cor do item (ou de atenção/crítico).
+    /// </summary>
+    private static (byte[] Pixels, int W, int H)? RenderBand(List<(string Label, string Value, string Color)> items,
+                                                              int heightPx, double scale, bool horizontal, string auto, bool light)
+    {
+        double hDip = heightPx / scale;
+        int rows = horizontal ? (hDip >= 40 ? 2 : 1) : 1;
+        double font = rows == 2 ? 12 : 12.5;
+        var face = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Normal);
+        var bold = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
+        IBrush Brush(string hex) { try { return new SolidColorBrush(Color.Parse(hex)); } catch { return Brushes.White; } }
+        var labelBrush = new SolidColorBrush(Color.Parse(auto), 0.78);
+
+        FormattedText Ft(string s, Typeface tf, IBrush b) => new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, tf, font, b);
+
+        var cells = items.Select(i => (L: Ft(i.Label, face, labelBrush), V: Ft(i.Value, bold, Brush(i.Color)))).ToList();
+        const double gapLV = 4, colGap = 12, padX = 6;
+        double lineH = cells.Count > 0 ? cells.Max(c => Math.Max(c.L.Height, c.V.Height)) : 16;
+
+        // Colunas: em duas linhas, itens 0/1 na primeira coluna, 2/3 na segunda...; em vertical, um por linha.
+        var cols = new List<List<int>>();
+        if (horizontal) for (int i = 0; i < cells.Count; i += rows) cols.Add(Enumerable.Range(i, Math.Min(rows, cells.Count - i)).ToList());
+        else cols.Add(Enumerable.Range(0, cells.Count).ToList());
+
+        var colW = cols.Select(c => (LW: c.Max(i => cells[i].L.Width), VW: c.Max(i => cells[i].V.Width))).ToList();
+        double wDip = padX * 2 + colW.Sum(c => c.LW + gapLV + c.VW) + colGap * (cols.Count - 1);
+        double contentH = (horizontal ? rows : cells.Count) * lineH + (horizontal && rows == 2 ? 2 : 0);
+        double hBand = horizontal ? hDip : contentH + 8;
+
+        int wPx = (int)Math.Ceiling(wDip * scale), hPx = (int)Math.Ceiling(hBand * scale);
+        if (wPx <= 0 || hPx <= 0) return null;
+
+        using var rtb = new RenderTargetBitmap(new PixelSize(wPx, hPx), new Vector(96 * scale, 96 * scale));
+        using (var ctx = rtb.CreateDrawingContext())
+        using (ctx.PushRenderOptions(new RenderOptions { TextRenderingMode = TextRenderingMode.Antialias, EdgeMode = EdgeMode.Antialias }))
+        {
+            if (_bandHover)
+            {
+                var hover = new SolidColorBrush(light ? Color.FromArgb(28, 0, 0, 0) : Color.FromArgb(36, 255, 255, 255));
+                ctx.DrawRectangle(hover, null, new RoundedRect(new Rect(1, 4, wDip - 2, hBand - 8), 4));
+            }
+            double x = padX;
+            for (int c = 0; c < cols.Count; c++)
+            {
+                var col = cols[c];
+                double top = (hBand - (col.Count * lineH + (col.Count == 2 ? 2 : 0))) / 2;
+                for (int r = 0; r < col.Count; r++)
+                {
+                    var (lt, vt) = cells[col[r]];
+                    double y = top + r * (lineH + 2);
+                    ctx.DrawText(lt, new Point(x, y + (lineH - lt.Height) / 2));
+                    ctx.DrawText(vt, new Point(x + colW[c].LW + gapLV, y + (lineH - vt.Height) / 2));
+                }
+                x += colW[c].LW + gapLV + colW[c].VW + colGap;
+            }
+        }
+
+        if (Environment.GetEnvironmentVariable("PHANTOM_BAND_PNG") is { Length: > 0 } dump)
+            try { rtb.Save(dump); } catch { }
+
+        int stride = wPx * 4;
+        var buf = new byte[stride * hPx];
+        var handle = System.Runtime.InteropServices.GCHandle.Alloc(buf, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try { rtb.CopyPixels(new PixelRect(0, 0, wPx, hPx), handle.AddrOfPinnedObject(), buf.Length, stride); }
+        finally { handle.Free(); }
+
+        // UpdateLayeredWindow quer BGRA pré-multiplicado; troca R e B se o Skia entregou RGBA.
+        if (rtb.Format is { } fmt && fmt == Avalonia.Platform.PixelFormat.Rgba8888)
+            for (int i = 0; i < buf.Length; i += 4) (buf[i], buf[i + 2]) = (buf[i + 2], buf[i]);
+        return (buf, wPx, hPx);
     }
 
     /// <summary>Desenha o número num ícone 32×32 transparente (o sistema reduz para 16 px conforme a escala da tela).</summary>
@@ -120,8 +301,60 @@ public static class TrayReadouts
         return new WindowIcon(ms);
     }
 
+    // ---------------- Fora da seta ^ (Windows 11) ----------------
+
+    // Pastas conhecidas que o Explorer usa no começo do caminho do programa em NotifyIconSettings.
+    private static readonly Dictionary<string, Environment.SpecialFolder> KnownFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["{6D809377-6AF0-444B-8957-A3773F02200E}"] = Environment.SpecialFolder.ProgramFiles,
+        ["{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}"] = Environment.SpecialFolder.ProgramFilesX86,
+        ["{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}"] = Environment.SpecialFolder.System,
+        ["{F38BF404-1D43-42F2-9305-67DE0B28FC23}"] = Environment.SpecialFolder.Windows,
+    };
+
+    private static string ExpandKnownFolder(string path)
+    {
+        if (path.Length > 38 && path[0] == '{' && path[37] == '}' && KnownFolders.TryGetValue(path[..38], out var sf))
+            return Environment.GetFolderPath(sf) + path[38..];
+        return path;
+    }
+
+    /// <summary>
+    /// Windows 11 guarda em HKCU\Control Panel\NotifyIconSettings, por ícone, se ele fica na barra (IsPromoted = 1)
+    /// ou escondido na seta ^ (o padrão de ícones novos). É o mesmo interruptor de Configurações › Personalização ›
+    /// Barra de tarefas › Outros ícones da bandeja. Liga (ou desliga) só para os ícones de leitura deste programa.
+    /// </summary>
+    private static void Promote()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.ProcessPath is not string exe) return;
+        bool want = true; // modo ícones: sempre à mostra na barra
+        var labels = All.Select(m => m.Label).Concat(All.Select(m => L.T(m.Label))).ToHashSet();
+        bool changed = false;
+        try
+        {
+            using var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings");
+            if (root == null) return; // Windows 10: não existe; lá o usuário arrasta o ícone para a barra
+            foreach (var name in root.GetSubKeyNames())
+            {
+                using var k = root.OpenSubKey(name, writable: true);
+                if (k?.GetValue("ExecutablePath") is not string path || k.GetValue("InitialTooltip") is not string tip) continue;
+                if (!string.Equals(ExpandKnownFolder(path), exe, StringComparison.OrdinalIgnoreCase) || !labels.Contains(tip)) continue;
+                int now = k.GetValue("IsPromoted") is int v ? v : 0;
+                if (now == (want ? 1 : 0)) continue;
+                k.SetValue("IsPromoted", want ? 1 : 0, Microsoft.Win32.RegistryValueKind.DWord);
+                changed = true;
+            }
+        }
+        catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Promover ícones: " + ex.Message); }
+
+        // Reapresenta os ícones para o Explorer reler a escolha na hora.
+        if (changed)
+            foreach (var icon in _icons.Values) { icon.IsVisible = false; icon.IsVisible = true; }
+    }
+
     public static void Stop()
     {
+        CloseBand();
         foreach (var i in _icons.Values) { i.IsVisible = false; i.Dispose(); }
         _icons.Clear();
     }
