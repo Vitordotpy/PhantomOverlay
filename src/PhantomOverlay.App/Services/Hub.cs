@@ -41,6 +41,8 @@ public static class Hub
     public static bool PauseSensors { get; set; }
     /// <summary>Algum benchmark/teste longo em andamento (o AnyBenchRunning || TestRunning do WPF). Quem roda teste liga e desliga.</summary>
     public static bool BenchBusy { get; set; }
+    /// <summary>Esconde o overlay enquanto true (benchmarks de GPU: as consultas ao driver geram engasgos no frametime).</summary>
+    public static bool OverlayPaused { get; set; }
     /// <summary>Motivo da falha ao abrir os sensores (null se abriram).</summary>
     public static string? SensorsError { get; private set; }
 

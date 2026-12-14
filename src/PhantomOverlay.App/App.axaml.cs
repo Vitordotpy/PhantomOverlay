@@ -1,3 +1,5 @@
+using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -129,6 +131,37 @@ public partial class App : Application
             await Task.Delay(1500);
             if (page != null) Hub.Navigate?.Invoke(page);
             await Task.Delay(4000);
+            // PHANTOM_SHOT_SCROLL=<px>: rola a tela aberta antes de capturar (para ver o fim de telas longas).
+            if (_main != null && double.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHOT_SCROLL"), out double dy))
+            {
+                var sv = _main.GetVisualDescendants().OfType<ScrollViewer>()
+                              .FirstOrDefault(s => s.IsEffectivelyVisible && s.Extent.Height > s.Viewport.Height + 1 && s.Viewport.Width > 600);
+                if (sv != null) { sv.Offset = new Vector(0, dy); await Task.Delay(500); }
+            }
+            // PHANTOM_SHOT_OVERLAY=fx,fy,v|h: liga o overlay nessa posição/disposição (só na memória) e salva a janela dele
+            // em <arquivo>.overlay.png, com posição e monitor em <arquivo>.overlay.txt.
+            if (_main != null && Environment.GetEnvironmentVariable("PHANTOM_SHOT_OVERLAY") is { Length: > 0 } ov)
+            {
+                var p = ov.Split(',');
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                Hub.Settings.OverlayPosX = double.Parse(p[0], inv);
+                Hub.Settings.OverlayPosY = double.Parse(p[1], inv);
+                Hub.Settings.OverlayHorizontal = p.Length > 2 && p[2] == "h";
+                var chk = _main.GetLogicalDescendants().OfType<CheckBox>().FirstOrDefault(c => c.Name == "ChkOverlay");
+                if (chk != null) chk.IsChecked = true;
+                await Task.Delay(1500);
+                if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d &&
+                    d.Windows.OfType<Views.OverlayWindow>().FirstOrDefault() is { } ow)
+                {
+                    ow.ApplySettings();
+                    await Task.Delay(1200);
+                    var osz = new PixelSize(Math.Max(1, (int)ow.Bounds.Width), Math.Max(1, (int)ow.Bounds.Height));
+                    using (var ob = new RenderTargetBitmap(osz)) { ob.Render(ow); ob.Save(path + ".overlay.png"); }
+                    var scr = ow.Screens.ScreenFromWindow(ow);
+                    File.WriteAllText(path + ".overlay.txt",
+                        $"pos={ow.Position} size={ow.Bounds.Size} scaling={ow.RenderScaling} visible={ow.IsVisible} screen={scr?.Bounds}");
+                }
+            }
             if (_main != null)
             {
                 var size = new PixelSize((int)_main.Bounds.Width, (int)_main.Bounds.Height);

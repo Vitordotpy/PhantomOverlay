@@ -1,8 +1,10 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Shapes;
+using Avalonia.Input;
 using Avalonia.Media;
+using PhantomOverlay.Services;
 
 namespace PhantomOverlay.Views;
 
@@ -11,18 +13,26 @@ namespace PhantomOverlay.Views;
 /// e nunca rouba o foco. Aparece sobre jogos em tela cheia "sem bordas" e na maioria dos DX11/12 em
 /// tela cheia (que o Windows apresenta via flip); não aparece em tela cheia exclusiva legada.
 /// No Windows os cliques atravessam a janela (WS_EX_TRANSPARENT | WS_EX_LAYERED) e ela segue o monitor do jogo.
+///
+/// Posição livre: Settings.OverlayPosX/Y são frações do espaço livre do monitor (0 = encosta à esquerda/topo,
+/// 1 = à direita/base), então a posição vale em qualquer resolução. No modo de posicionar (SetEditMode) a janela
+/// deixa de ser atravessada pelos cliques e pode ser arrastada; ao soltar, PositionPicked devolve as frações.
 /// </summary>
 public partial class OverlayWindow : Window
 {
-    public string Corner { get; set; } = "TL"; // TL, TR, BL, BR
+    /// <summary>Frações X/Y escolhidas arrastando, e o índice do monitor (em Screens.All) onde a janela ficou.</summary>
+    public event Action<double, double, int>? PositionPicked;
+    /// <summary>Clique duplo no modo de posicionar.</summary>
+    public event Action? EditFinished;
+
+    public bool Editing { get; private set; }
 
     private IntPtr _hwnd, _hook;
     private IntPtr _monitor;                       // monitor do jogo (o da última janela ativa de outro programa)
     private readonly WinEventProc? _onForeground;  // guardado num campo para o GC não coletar o callback
+    private double _appliedScale = -1;
 
-    // Cores do OSD (sempre escuro). Separadas para que uma fase futura possa deixá-las configuráveis.
-    private static readonly IBrush GraphBase = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
-    private static readonly IBrush GraphLine = Brushes.White;
+    private static AppSettings S => Hub.Settings;
 
     public OverlayWindow()
     {
@@ -31,7 +41,7 @@ public partial class OverlayWindow : Window
         {
             _onForeground = (_, _, hwnd, _, _, _, _) => { TrackGame(hwnd); KeepOnTop(); };
             // Mantém os estilos de "clique atravessa / não ativa" mesmo se o Avalonia recalcular os estilos da janela.
-            Win32Properties.AddWindowStylesCallback(this, (style, exStyle) => (style, exStyle | OverlayExStyles));
+            Win32Properties.AddWindowStylesCallback(this, (style, exStyle) => (style, ExStyleFor(exStyle)));
             Opened += (_, _) => ApplyClickThrough();
         }
         SizeChanged += (_, _) => Reposition();
@@ -43,11 +53,111 @@ public partial class OverlayWindow : Window
             else Unhook();
         };
         Closed += (_, _) => Unhook();
+
+        // Modo de posicionar: arrastar com o botão esquerdo; clique duplo conclui.
+        PointerPressed += (_, e) =>
+        {
+            if (!Editing || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+            if (e.ClickCount >= 2) { EditFinished?.Invoke(); return; }
+            BeginMoveDrag(e);
+            PickFromPosition();
+        };
+        PositionChanged += (_, _) => { if (Editing) PickFromPosition(); };
     }
 
-    public void SetScale(double s) => ScaleHost.LayoutTransform = new ScaleTransform(s, s);
+    /// <summary>Reaplica cores, fundo, disposição e tamanho salvos.</summary>
+    public void ApplySettings()
+    {
+        View.ApplyStyle(S);
+        _appliedScale = -1;
+        Reposition();
+    }
+
+    public void Update(FrameStats? f, IReadOnlyList<OverlayLine> lines, IReadOnlySet<string> show, string? extra)
+        => View.Update(f, lines, show, extra);
 
     public void Reposition() => KeepOnTop();
+
+    // ---------------- Modo de posicionar ----------------
+
+    public void SetEditMode(bool on)
+    {
+        Editing = on;
+        View.SetEditMode(on);
+        Cursor = on ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
+        ApplyClickThrough();
+        if (!on) Reposition();
+    }
+
+    private void PickFromPosition()
+    {
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen == null) return;
+        var mon = screen.Bounds;
+        var size = PixelSize.FromSize(Bounds.Size, RenderScaling);
+        int m = EdgeMargin(mon);
+        double fx = Math.Clamp((Position.X - mon.X - m) / (double)Math.Max(1, mon.Width - size.Width - 2 * m), 0, 1);
+        double fy = Math.Clamp((Position.Y - mon.Y - m) / (double)Math.Max(1, mon.Height - size.Height - 2 * m), 0, 1);
+        int index = Screens.All.ToList().IndexOf(screen);
+        PositionPicked?.Invoke(fx, fy, index);
+    }
+
+    // ---------------- Posição, monitor e tamanho ----------------
+
+    /// <summary>Frações salvas; sem elas, o canto antigo.</summary>
+    public static (double X, double Y) Fractions(AppSettings s)
+        => (s.OverlayPosX ?? (s.OverlayCorner.EndsWith('R') ? 1 : 0),
+            s.OverlayPosY ?? (s.OverlayCorner.StartsWith('B') ? 1 : 0));
+
+    /// <summary>
+    /// Escala do conteúdo. Com "ajustar à resolução", o overlay ocupa a mesma fração da tela em qualquer monitor:
+    /// 100% em 1080p, 133% em 1440p, 200% em 4K (descontando a escala de DPI do Windows, que já amplia a janela).
+    /// </summary>
+    public static double EffectiveScale(AppSettings s, int monitorPixelHeight, double dpiScaling)
+    {
+        double scale = s.OverlayScale <= 0 ? 1 : s.OverlayScale;
+        if (s.OverlayAutoScale && monitorPixelHeight > 0)
+            scale *= monitorPixelHeight / 1080.0 / Math.Max(0.5, dpiScaling);
+        return Math.Clamp(scale, 0.3, 5);
+    }
+
+    private static int EdgeMargin(PixelRect mon) => (int)Math.Round(Math.Max(8, mon.Height / 90.0)); // ~12 px em 1080p
+
+    /// <summary>Posição (pixels físicos) no monitor dado pelas frações salvas, sempre dentro da tela.</summary>
+    private static PixelPoint ComputePosition(PixelRect monitor, PixelSize size)
+    {
+        var (fx, fy) = Fractions(S);
+        int m = EdgeMargin(monitor);
+        int x = monitor.X + m + (int)Math.Round(Math.Clamp(fx, 0, 1) * Math.Max(0, monitor.Width - size.Width - 2 * m));
+        int y = monitor.Y + m + (int)Math.Round(Math.Clamp(fy, 0, 1) * Math.Max(0, monitor.Height - size.Height - 2 * m));
+        return new PixelPoint(x, y);
+    }
+
+    /// <summary>Monitor onde o overlay fica: o escolhido, ou o do jogo (Windows), ou o principal.</summary>
+    private PixelRect? TargetMonitor()
+    {
+        var all = Screens.All;
+        if (S.OverlayMonitor >= 0 && S.OverlayMonitor < all.Count) return all[S.OverlayMonitor].Bounds;
+        if (OperatingSystem.IsWindows())
+        {
+            if (_monitor == IntPtr.Zero) _monitor = MonitorFromPoint(new POINT(), MONITOR_DEFAULTTOPRIMARY);
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(_monitor, ref mi))
+            {
+                var r = mi.rcMonitor;
+                return new PixelRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+            }
+        }
+        return (Screens.Primary ?? all.FirstOrDefault())?.Bounds;
+    }
+
+    private void ApplyScale(PixelRect mon)
+    {
+        double s = EffectiveScale(S, mon.Height, RenderScaling);
+        if (Math.Abs(s - _appliedScale) < 0.005) return;
+        _appliedScale = s;
+        ScaleHost.LayoutTransform = new ScaleTransform(s, s);
+    }
 
     private void OnShownOnScreen()
     {
@@ -62,57 +172,49 @@ public partial class OverlayWindow : Window
     }
 
     /// <summary>
-    /// Posição (pixels físicos) no monitor dado: canto escolhido com margem. Ponto único de cálculo, para que um
-    /// posicionamento livre possa substituir os cantos sem mexer no resto.
-    /// </summary>
-    private PixelPoint ComputePosition(PixelRect monitor, PixelSize size)
-    {
-        int m = (int)Math.Round(12 * RenderScaling);
-        int x = Corner.EndsWith('R') ? monitor.Right - size.Width - m : monitor.X + m;
-        int y = Corner.StartsWith('B') ? monitor.Bottom - size.Height - m : monitor.Y + m;
-        return new PixelPoint(x, y);
-    }
-
-    /// <summary>
-    /// Cola no canto escolhido do monitor do jogo (área total, para ficar sobre jogos em tela cheia) e volta para o topo.
-    /// Jogos em janela sem borda (GTA V, Cyberpunk 2077...) também se marcam como "sempre no topo" e, ao serem ativados,
-    /// passam na frente; por isso isto roda a cada troca de janela ativa e a cada atualização do overlay.
+    /// Coloca na posição escolhida do monitor (área total, para ficar sobre jogos em tela cheia) e volta para o topo.
+    /// Jogos em janela sem borda também se marcam como "sempre no topo" e, ao serem ativados, passam na frente;
+    /// por isso isto roda a cada troca de janela ativa e a cada atualização do overlay.
     /// </summary>
     public void KeepOnTop()
     {
         if (!IsVisible) return;
+        var mon = TargetMonitor();
+        if (mon is not PixelRect monitor) return;
+        ApplyScale(monitor);
+
         if (!OperatingSystem.IsWindows())
         {
-            // Fora do Windows: canto do monitor principal (sem acompanhar o jogo nem atravessar cliques).
-            var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
-            if (screen == null) return;
-            var sz = PixelSize.FromSize(Bounds.Size, RenderScaling);
-            Position = ComputePosition(screen.Bounds, sz);
+            if (!Editing) Position = ComputePosition(monitor, PixelSize.FromSize(Bounds.Size, RenderScaling));
             return;
         }
 
         if (_hwnd == IntPtr.Zero) _hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        if (_hwnd == IntPtr.Zero) return;
-        if (_monitor == IntPtr.Zero) _monitor = MonitorFromPoint(new POINT(), MONITOR_DEFAULTTOPRIMARY);
-        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (!GetMonitorInfo(_monitor, ref mi) || !GetWindowRect(_hwnd, out var wr)) return;
-
-        // Tudo em pixels do mesmo sistema de coordenadas (GetMonitorInfo e GetWindowRect), sem conversão de DPI.
-        var r = mi.rcMonitor;
-        var p = ComputePosition(new PixelRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top),
-                                new PixelSize(wr.Right - wr.Left, wr.Bottom - wr.Top));
+        if (_hwnd == IntPtr.Zero || !GetWindowRect(_hwnd, out var wr)) return;
+        if (Editing)
+        {
+            // Enquanto o usuário arrasta, só garante o topo; não puxa de volta.
+            SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            return;
+        }
+        // Tudo em pixels do mesmo sistema de coordenadas (monitor e GetWindowRect), sem conversão de DPI.
+        var p = ComputePosition(monitor, new PixelSize(wr.Right - wr.Left, wr.Bottom - wr.Top));
         SetWindowPos(_hwnd, HWND_TOPMOST, p.X, p.Y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 
-    /// <summary>Cliques atravessam a janela, ela não aparece no Alt+Tab e nunca recebe o foco.</summary>
+    private uint ExStyleFor(uint ex) => Editing
+        ? (ex | WS_EX_LAYERED | WS_EX_TOOLWINDOW) & ~(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)
+        : ex | OverlayExStyles;
+
+    /// <summary>Cliques atravessam a janela (exceto no modo de posicionar), ela não aparece no Alt+Tab e nunca recebe o foco.</summary>
     private void ApplyClickThrough()
     {
         if (!OperatingSystem.IsWindows()) return;
         _hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
         if (_hwnd == IntPtr.Zero) return;
         int ex = GetWindowLong(_hwnd, GWL_EXSTYLE);
-        if ((ex & (int)OverlayExStyles) != (int)OverlayExStyles)
-            SetWindowLong(_hwnd, GWL_EXSTYLE, ex | (int)OverlayExStyles);
+        int want = (int)ExStyleFor((uint)ex);
+        if (ex != want) SetWindowLong(_hwnd, GWL_EXSTYLE, want);
         // Janela "layered" sem atributos não é desenhada: opacidade total, o fundo transparente do Avalonia continua valendo.
         SetLayeredWindowAttributes(_hwnd, 0, 255, LWA_ALPHA);
     }
@@ -133,55 +235,15 @@ public partial class OverlayWindow : Window
         _hook = IntPtr.Zero;
     }
 
-    /// <summary>Atualiza o overlay. <paramref name="show"/> = itens escolhidos (chaves de OverlayMetrics).</summary>
-    public void Update(FrameStats? f, IReadOnlyList<OverlayLine> lines, IReadOnlySet<string> show, string? extra)
+    /// <summary>A área de trabalho (ou a barra de tarefas) está em primeiro plano? Só no Windows; nos outros sistemas, false.</summary>
+    public static bool IsDesktopForeground()
     {
-        bool fps = show.Contains("fps"), ft = show.Contains("frametime");
-        OFpsRow.IsVisible = fps || ft;
-        OFps.IsVisible = OFpsUnit.IsVisible = fps;
-        OFrameTime.IsVisible = ft;
-        OFrameTime.Margin = new Thickness(fps ? 12 : 0, 0, 0, fps ? 4 : 0);
-        OLow.IsVisible = show.Contains("low1");
-        OGraph.IsVisible = show.Contains("graph");
-
-        if (f != null)
-        {
-            OFps.Text = $"{f.Fps:0}";
-            OFrameTime.Text = $"{f.FrameTimeMs:0.0} ms";
-            OLow.Text = $"1% low {f.Low1Fps:0}";
-        }
-        else
-        {
-            OFps.Text = "—";
-            OFrameTime.Text = fps ? "" : "— ms";
-            OLow.Text = "aguardando jogo";
-        }
-        // Rodapé: nome do jogo e/ou hora.
-        var foot = new List<string>();
-        if (show.Contains("game") && f != null) foot.Add(f.ProcessName);
-        if (extra != null) foot.Add(extra);
-        OGame.Text = string.Join("  ·  ", foot);
-        OGame.IsVisible = foot.Count > 0;
-
-        ORows.ItemsSource = lines;
-        ORows.IsVisible = lines.Count > 0;
-        if (OGraph.IsVisible) DrawGraph(f?.RecentFrameTimes);
-    }
-
-    /// <summary>Frametimes recentes: picos para cima = engasgos.</summary>
-    private void DrawGraph(IReadOnlyList<double>? ft)
-    {
-        OGraph.Children.Clear();
-        double w = OGraph.Width, h = OGraph.Height;
-        OGraph.Children.Add(new Line { StartPoint = new Point(0, h - 0.5), EndPoint = new Point(w, h - 0.5), Stroke = GraphBase, StrokeThickness = 1 });
-        if (ft == null || ft.Count < 2) return;
-
-        double max = Math.Max(ft.Max(), ft.Average() * 2); // escala que mostra picos sem achatar o normal
-        double step = w / (ft.Count - 1);
-        var pts = new List<Point>(ft.Count);
-        for (int i = 0; i < ft.Count; i++)
-            pts.Add(new Point(i * step, h - 1 - (h - 2) * Math.Min(1, ft[i] / max)));
-        OGraph.Children.Add(new Polyline { Stroke = GraphLine, StrokeThickness = 1, Points = pts });
+        if (!OperatingSystem.IsWindows()) return false;
+        var fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero) return true;
+        var sb = new StringBuilder(64);
+        GetClassName(fg, sb, sb.Capacity);
+        return sb.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
     }
 
     // ------------------------------------------------------------------ Win32 (só Windows)
@@ -193,9 +255,10 @@ public partial class OverlayWindow : Window
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr h, int index, int value);
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, StringBuilder name, int max);
 
     private static readonly IntPtr HWND_TOPMOST = new(-1);
-    private const uint SWP_NOSIZE = 0x1, SWP_NOACTIVATE = 0x10, SWP_NOOWNERZORDER = 0x200;
+    private const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10, SWP_NOOWNERZORDER = 0x200;
     private const uint EVENT_SYSTEM_FOREGROUND = 0x0003, WINEVENT_OUTOFCONTEXT = 0;
     private const uint MONITOR_DEFAULTTOPRIMARY = 1, MONITOR_DEFAULTTONEAREST = 2;
 

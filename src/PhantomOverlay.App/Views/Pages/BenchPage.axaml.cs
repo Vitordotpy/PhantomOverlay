@@ -109,12 +109,6 @@ public partial class BenchPage : PageBase
         Hub.BenchBusy = IsAnyBenchRunning || StressPage.IsTestRunning;
     }
 
-    /// <summary>
-    /// O overlay também consulta a GPU: é desligado durante as cenas de GPU e religado no final (como no WPF).
-    /// O interruptor mora em outra tela; procura pelo nome na janela principal.
-    /// </summary>
-    private static CheckBox? OverlayToggle()
-        => Hub.MainWindow?.GetLogicalDescendants().OfType<CheckBox>().FirstOrDefault(c => c.Name == "ChkOverlay");
 
     // ---------------- Render (CPU) ----------------
 
@@ -367,15 +361,13 @@ public partial class BenchPage : PageBase
         timer.Start();
         Hub.PauseSensors = true;
         GbGpuNow.Text = "sensores pausados";
-        var overlay = OverlayToggle();
-        bool overlayWasOn = overlay?.IsChecked == true;
-        if (overlayWasOn) overlay!.IsChecked = false; // o overlay também consulta a GPU
+        Hub.OverlayPaused = true; // o overlay também consulta a GPU
 
         // Thread dedicada: a cena roda num loop próprio com prioridade alta.
         var r = await Task.Factory.StartNew(bench.Run, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         timer.Stop();
         Hub.PauseSensors = false;
-        if (overlayWasOn) overlay!.IsChecked = true;
+        Hub.OverlayPaused = false;
         GbGpuNow.Text = "—";
         SetGameBenchRunning(BtnGpuBench, false);
         GbProgress.Value = 0;
@@ -445,13 +437,11 @@ public partial class BenchPage : PageBase
 
         // Igual à cena de jogo: sensores e overlay pausados (consultas ao driver geram engasgos no frametime).
         Hub.PauseSensors = true;
-        var overlay = OverlayToggle();
-        bool overlayWasOn = overlay?.IsChecked == true;
-        if (overlayWasOn) overlay!.IsChecked = false;
+        Hub.OverlayPaused = true;
         var r = await Task.Factory.StartNew(bench.Run, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         timer.Stop();
         Hub.PauseSensors = false;
-        if (overlayWasOn) overlay!.IsChecked = true;
+        Hub.OverlayPaused = false;
         SetGameBenchRunning(BtnRtBench, false);
         RtProgress.Value = 0;
         RtFpsNow.Text = "—";

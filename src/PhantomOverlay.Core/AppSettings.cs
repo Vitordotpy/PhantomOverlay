@@ -105,8 +105,31 @@ public sealed class AppSettings
     public Dictionary<string, string> TrayReadoutColors { get; set; } = new();
 
     // Overlay
+    /// <summary>Canto antigo (TL/TR/BL/BR); só usado para migrar para OverlayPosX/Y.</summary>
     public string OverlayCorner { get; set; } = "TL";
+    /// <summary>Posição livre: fração do espaço livre do monitor (0 = esquerda/topo, 1 = direita/base). null = usar OverlayCorner.</summary>
+    public double? OverlayPosX { get; set; }
+    public double? OverlayPosY { get; set; }
+    /// <summary>Monitor: -1 = segue o monitor do jogo; 0.. = índice fixo.</summary>
+    public int OverlayMonitor { get; set; } = -1;
+    /// <summary>Tamanho fixo (1 = 100%), usado quando OverlayAutoScale = false.</summary>
     public double OverlayScale { get; set; } = 1.0;
+    /// <summary>Escala pela resolução do monitor (1080p = 100%, 1440p = 133%, 4K = 200%), multiplicada por OverlayScale.</summary>
+    public bool OverlayAutoScale { get; set; }
+    /// <summary>Opacidade do fundo em % (0 = só o texto).</summary>
+    public int OverlayOpacity { get; set; } = 78;
+    /// <summary>Tudo numa faixa horizontal em vez de coluna.</summary>
+    public bool OverlayHorizontal { get; set; }
+    /// <summary>"always" = sempre; "nodesktop" = esconde com a área de trabalho em primeiro plano; "games" = só com jogo rodando.</summary>
+    public string OverlayShowMode { get; set; } = "always";
+    /// <summary>Colorir valores pelos limites (normal / atenção / crítico).</summary>
+    public bool OverlayColorize { get; set; } = true;
+    public string OverlayLabelColor { get; set; } = "#8C8C8C";
+    public string OverlayValueColor { get; set; } = "#F5F5F5";
+    public string OverlayWarnColor { get; set; } = "#FFC24B";
+    public string OverlayCritColor { get; set; } = "#FF5A5A";
+    /// <summary>Por item (chave de OverlayMetrics): cor própria e limites. Ausente = padrão de OverlayMetrics.Rules.</summary>
+    public Dictionary<string, OverlayColorRule> OverlayRules { get; set; } = new();
     /// <summary>Itens escolhidos para o overlay (chaves de OverlayMetrics); null = padrão.</summary>
     public List<string>? OverlayItems { get; set; }
 
