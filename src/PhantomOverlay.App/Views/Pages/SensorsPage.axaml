@@ -1,0 +1,92 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                x:Class="PhantomOverlay.Views.Pages.SensorsPage">
+
+    <pages:PageBase.Styles>
+        <!-- Cabeçalho de grupo (hardware): só o nome, sem "Hardware:" nem contagem, como no WPF -->
+        <Style Selector="DataGridRowGroupHeader">
+            <Setter Property="IsPropertyNameVisible" Value="False"/>
+            <Setter Property="IsItemCountVisible" Value="False"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="SublevelIndent" Value="0"/>
+            <Setter Property="MinHeight" Value="52"/>
+        </Style>
+        <Style Selector="DataGridRowGroupHeader /template/ StackPanel">
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+        </Style>
+        <!-- Seleção discreta (o padrão do Fluent fica claro demais sob texto claro) -->
+        <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
+            <Setter Property="Fill" Value="{DynamicResource Hover}"/>
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="DataGridRow:pointerover /template/ Rectangle#BackgroundRectangle">
+            <Setter Property="Fill" Value="{DynamicResource Hover}"/>
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="DataGridRowGroupHeader /template/ ToggleButton#PART_ExpanderButton">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="DataGridColumnHeader">
+            <Setter Property="SeparatorBrush" Value="Transparent"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <Grid Margin="36,30,36,30" RowDefinitions="Auto,Auto,*">
+        <Grid Margin="0,0,0,20">
+            <StackPanel Margin="0,0,280,0">
+                <TextBlock Text="Sensores" Classes="h1"/>
+                <TextBlock x:Name="StatusText" Text="Detectando o hardware…" Classes="sub"/>
+            </StackPanel>
+            <TextBox x:Name="SensorSearch" Width="260" HorizontalAlignment="Right" VerticalAlignment="Center"
+                     PlaceholderText="Buscar sensor ou hardware…" TextChanged="SensorSearch_Changed"/>
+        </Grid>
+        <WrapPanel x:Name="CategoryChips" Grid.Row="1" Margin="0,0,0,14"/>
+        <Border Grid.Row="2" Classes="card" Padding="6,14,6,6">
+            <DataGrid x:Name="SensorGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserResizeColumns="False"
+                      CanUserSortColumns="False">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="SENSOR" Width="*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="TIPO" Width="130">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Category}" Classes="muted" FontSize="13" VerticalAlignment="Center" Margin="12,0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="VALOR" Width="130">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Value}" Classes="mono" FontSize="13" VerticalAlignment="Center" Margin="12,0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="MÍN." Width="120">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Min}" Classes="mono muted" FontSize="13" VerticalAlignment="Center" Margin="12,0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="MÁX." Width="120">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Max}" Classes="mono muted" FontSize="13" VerticalAlignment="Center" Margin="12,0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+    </Grid>
+</pages:PageBase>

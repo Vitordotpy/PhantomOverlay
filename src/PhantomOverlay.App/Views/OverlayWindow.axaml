@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:PhantomOverlay.Views"
+        x:Class="PhantomOverlay.Views.OverlayWindow"
+        Title="PhantomOverlay overlay" WindowDecorations="None" Background="Transparent"
+        TransparencyLevelHint="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        CanResize="False" Focusable="False" SizeToContent="WidthAndHeight" UseLayoutRounding="True"
+        WindowStartupLocation="Manual">
+    <LayoutTransformControl x:Name="ScaleHost">
+        <views:OverlayView x:Name="View"/>
+    </LayoutTransformControl>
+</Window>

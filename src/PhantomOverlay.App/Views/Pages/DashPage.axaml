@@ -1,0 +1,227 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                xmlns:c="clr-namespace:PhantomOverlay.Controls"
+                xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+                x:Class="PhantomOverlay.Views.Pages.DashPage">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20,6,24,20">
+
+            <!-- Linha 1: gráfico grande + desempenho -->
+            <Grid Margin="0,0,0,16" ColumnDefinitions="*,16,330">
+
+                <Border Classes="card" Padding="24,20">
+                    <StackPanel>
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock x:Name="DashChartLabel" Text="CPU · TEMPERATURA" Classes="label" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="DashChartDelta" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                                <TextBlock x:Name="DashChartValue" Text="—" Classes="hero mono" Margin="0,6,0,0"/>
+                            </StackPanel>
+                            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,6">
+                                <TextBlock Text="GPU" Classes="label" HorizontalAlignment="Right" Margin="0,0,0,2"/>
+                                <TextBlock x:Name="DashChartValue2" Text="—" Classes="mono" FontSize="22"
+                                           Foreground="{DynamicResource Muted}" HorizontalAlignment="Right"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,16,0,8">
+                            <StackPanel x:Name="DashRangePanel" Orientation="Horizontal">
+                                <RadioButton Classes="chip" GroupName="DashRange" Content="1 MIN" Tag="60" IsCheckedChanged="DashOption_Checked"/>
+                                <RadioButton Classes="chip" GroupName="DashRange" Content="5 MIN" Tag="300" IsChecked="True" IsCheckedChanged="DashOption_Checked"/>
+                                <RadioButton Classes="chip" GroupName="DashRange" Content="15 MIN" Tag="900" IsCheckedChanged="DashOption_Checked"/>
+                            </StackPanel>
+                            <StackPanel x:Name="DashMetricPanel" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <RadioButton Classes="chip" GroupName="DashMetric" Content="Temperatura" Tag="temp" IsChecked="True" IsCheckedChanged="DashOption_Checked"/>
+                                <RadioButton Classes="chip" GroupName="DashMetric" Content="Carga" Tag="load" IsCheckedChanged="DashOption_Checked"/>
+                                <RadioButton Classes="chip" GroupName="DashMetric" Content="Consumo" Tag="power" IsCheckedChanged="DashOption_Checked"/>
+                            </StackPanel>
+                        </Grid>
+                        <c:DashChart x:Name="DashChart" Height="210" SizeChanged="DashChart_SizeChanged"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Rectangle Width="14" Height="2" Fill="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="CPU" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,0,16,0"/>
+                            <Line StartPoint="0,0" EndPoint="14,0" Stroke="{DynamicResource Muted}" StrokeThickness="1" StrokeDashArray="3,2"
+                                  VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="GPU" Foreground="{DynamicResource Muted}" FontSize="11"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Desempenho -->
+                <Border Grid.Column="2" Classes="card" Padding="22,20">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Bottom" Classes="primary" Content="RODAR BENCHMARK" Margin="0,14,0,0"
+                                Padding="20,13" HorizontalAlignment="Stretch" Click="DashBench_Click"/>
+                        <StackPanel>
+                            <TextBlock Text="DESEMPENHO · PHANTOM BENCH" Classes="label" Margin="0,0,0,4"/>
+                            <Grid>
+                                <TextBlock x:Name="DashScore" Text="—" Classes="hero mono"/>
+                                <TextBlock x:Name="DashScoreDelta" Foreground="{DynamicResource Muted}" FontSize="12"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+                            <TextBlock x:Name="DashScoreSub" Text="multi-core · nenhum teste ainda" Foreground="{DynamicResource Faint}" FontSize="11" Margin="0,2,0,0"/>
+                            <Border Height="1" Background="{DynamicResource Line}" Margin="0,16"/>
+                            <ItemsControl x:Name="DashScores">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,3">
+                                            <TextBlock Text="{Binding Key}" Foreground="{DynamicResource Muted}"/>
+                                            <TextBlock Text="{Binding Value}" Classes="mono" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <!-- Caixa interna -->
+                            <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14"
+                                    Padding="14,4" Margin="0,14,0,0">
+                                <StackPanel>
+                                    <Grid Margin="0,10">
+                                        <TextBlock Text="CPU" Foreground="{DynamicResource Muted}"/>
+                                        <TextBlock x:Name="DashCpuName" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="50,0,0,0"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{DynamicResource Line}"/>
+                                    <Grid Margin="0,10">
+                                        <TextBlock Text="GPU" Foreground="{DynamicResource Muted}"/>
+                                        <TextBlock x:Name="DashGpuName" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="50,0,0,0"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- Linha 2: tabela de componentes -->
+            <Border Classes="card" Padding="22,14,22,8" Margin="0,0,0,16">
+                <StackPanel>
+                    <Grid Margin="0,4,0,10" ColumnDefinitions="2.2*,*,*,*,*,56">
+                        <TextBlock Text="COMPONENTE" Classes="label" Margin="0"/>
+                        <TextBlock Grid.Column="1" Text="TEMPERATURA" Classes="label" Margin="0"/>
+                        <TextBlock Grid.Column="2" Text="CARGA" Classes="label" Margin="0"/>
+                        <TextBlock Grid.Column="3" Text="CLOCK" Classes="label" Margin="0"/>
+                        <TextBlock Grid.Column="4" Text="CONSUMO / USO" Classes="label" Margin="0"/>
+                        <TextBlock Grid.Column="5" Text="VER" Classes="label" Margin="0" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <ItemsControl x:Name="DashComponents">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,11">
+                                    <Grid ColumnDefinitions="2.2*,*,*,*,*,56">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Hover}" Margin="0,0,12,0">
+                                                <mi:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15"
+                                                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontSize="13"/>
+                                                <TextBlock Text="{Binding Model}" Foreground="{DynamicResource Faint}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding Temp}" Classes="mono" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Load}" Classes="mono" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding Clock}" Classes="mono muted" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="4" Text="{Binding Power}" Classes="mono muted" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="5" Classes="caption" Width="30" Height="30" CornerRadius="8"
+                                                HorizontalAlignment="Right" Tag="{Binding Target}" Click="DashGo_Click" ToolTip.Tip="Abrir detalhes">
+                                            <mi:MaterialIcon Kind="ArrowRight" Width="15" Height="15"/>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Linha 3: anéis de memória, eventos e saúde -->
+            <Grid ColumnDefinitions="*,16,*,16,*">
+
+                <!-- Anéis concêntricos -->
+                <Border Classes="card" Padding="22,20">
+                    <StackPanel>
+                        <TextBlock Text="MEMÓRIA E DISCO" Classes="label" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="DashMemHero" Text="—" Classes="hero mono" FontSize="28"/>
+                        <TextBlock x:Name="DashMemSub" Foreground="{DynamicResource Faint}" FontSize="11" Margin="0,2,0,8"/>
+                        <c:DashRings x:Name="DashRings" Width="190" Height="190" HorizontalAlignment="Center" Margin="0,4,0,8"/>
+                        <ItemsControl x:Name="DashRingLegend">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,3">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="8" Height="8" Fill="{Binding Swatch}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Value}" Classes="mono" FontSize="12" HorizontalAlignment="Right"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Eventos recentes -->
+                <Border Grid.Column="2" Classes="card" Padding="22,20">
+                    <StackPanel>
+                        <TextBlock Text="Eventos recentes" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock x:Name="DashEventsEmpty" Text="Nada ainda. Benchmarks, testes e dispositivos conectados aparecem aqui."
+                                   Foreground="{DynamicResource Faint}" TextWrapping="Wrap" FontSize="12"/>
+                        <ItemsControl x:Name="DashEvents">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,12">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{DynamicResource Fg}" Margin="0,0,12,0">
+                                                <mi:MaterialIcon Kind="{Binding Icon}" Width="16" Height="16" Foreground="{DynamicResource Ink}"
+                                                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                <TextBlock Text="{Binding Value}" Classes="mono" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                                <TextBlock Text="{Binding When}" Foreground="{DynamicResource Muted}" FontSize="11" HorizontalAlignment="Right"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Saúde do PC: lista de verificação + ação -->
+                <Border Grid.Column="4" Classes="card" Padding="22,20">
+                    <DockPanel>
+                        <Button x:Name="BtnOptimize" DockPanel.Dock="Bottom" Classes="primary" Content="OTIMIZAÇÃO" Padding="20,13"
+                                Margin="0,14,0,0" HorizontalAlignment="Stretch" Click="DashOptimize_Click"/>
+                        <StackPanel>
+                            <TextBlock Text="Saúde do PC" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <ItemsControl x:Name="DashHealth">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,11">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <Panel Margin="0,0,12,0" VerticalAlignment="Top">
+                                                    <mi:MaterialIcon Kind="CheckboxBlankOutline" Width="18" Height="18"
+                                                                     Foreground="{DynamicResource Faint}" IsVisible="{Binding !Ok}"/>
+                                                    <mi:MaterialIcon Kind="CheckboxMarked" Width="18" Height="18"
+                                                                     Foreground="{DynamicResource Fg}" IsVisible="{Binding Ok}"/>
+                                                </Panel>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</pages:PageBase>

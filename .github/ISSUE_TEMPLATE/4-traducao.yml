@@ -1,0 +1,45 @@
+name: "🌐 Tradução / Translation"
+description: Texto errado, estranho ou que ficou em outro idioma (português, English, español).
+title: "[Tradução] "
+labels: ["tradução"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por ajudar a deixar o app bom no seu idioma! / Thanks for helping with translations!
+        As traduções ficam em `src/PhantomOverlay.Core/i18n/*.json`: se preferir, mande um pull request direto.
+
+  - type: dropdown
+    id: idioma
+    attributes:
+      label: Idioma / Language
+      options:
+        - English
+        - Español
+        - Português
+        - Quero um idioma novo / New language
+    validations:
+      required: true
+
+  - type: input
+    id: tela
+    attributes:
+      label: Em qual tela? / Which screen?
+      placeholder: "Ex.: Disk Mark, Configurações, instalador"
+    validations:
+      required: true
+
+  - type: textarea
+    id: texto
+    attributes:
+      label: Texto atual e como deveria ficar / Current text and suggestion
+      placeholder: |
+        Atual / current: "Run benchmark"
+        Sugestão / suggestion: "Start benchmark"
+    validations:
+      required: true
+
+  - type: textarea
+    id: imagem
+    attributes:
+      label: Print (opcional) / Screenshot (optional)

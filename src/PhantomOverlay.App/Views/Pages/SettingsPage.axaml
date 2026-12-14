@@ -1,0 +1,99 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                x:Class="PhantomOverlay.Views.Pages.SettingsPage">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="36,30,36,30" MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock Text="Configurações" Classes="h1"/>
+            <TextBlock Text="Tudo o que você muda no app fica salvo e volta igual na próxima vez." Classes="sub" Margin="0,4,0,24"/>
+
+            <!-- ===== Inicialização e janela ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="INICIALIZAÇÃO E JANELA" Classes="label" Margin="0"/>
+                    <CheckBox x:Name="ChkAutoStart" Classes="nopersist" Content="Iniciar junto com o sistema"/>
+                    <TextBlock x:Name="AutoStartNote" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="46,-8,0,0"/>
+                    <CheckBox x:Name="ChkStartMin" Classes="nopersist" Content="Ao iniciar com o sistema, abrir só na bandeja"/>
+                    <CheckBox x:Name="ChkCloseToTray" Classes="nopersist" Content="Fechar a janela minimiza para a bandeja (Sair pelo ícone da bandeja)"/>
+                    <CheckBox x:Name="ChkLight" Classes="nopersist" Content="Modo claro"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Idioma e unidades ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="IDIOMA E UNIDADES" Classes="label" Margin="0"/>
+                    <Grid ColumnDefinitions="200,280" RowDefinitions="Auto,Auto" RowSpacing="12">
+                        <TextBlock Text="Idioma" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="CmbLanguage" Grid.Column="1" Classes="nopersist" HorizontalAlignment="Stretch"/>
+                        <TextBlock Grid.Row="1" Text="Temperatura" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                            <RadioButton x:Name="RbCelsius" Classes="chip nopersist" GroupName="TempUnit" Content="Celsius (°C)" Margin="0,0,6,0"/>
+                            <RadioButton x:Name="RbFahrenheit" Classes="chip nopersist" GroupName="TempUnit" Content="Fahrenheit (°F)"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="LanguageNote" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="False"
+                               Text="O app vai reiniciar para trocar o idioma."/>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Atualizações ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="ATUALIZAÇÕES" Classes="label" Margin="0"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel>
+                            <TextBlock x:Name="VersionText" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="UpdateStatus" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <Button x:Name="BtnNotes" Classes="outline" Content="NOTAS" Padding="16,9" IsVisible="False" Click="BtnNotes_Click"/>
+                            <Button x:Name="BtnUpdateNow" Classes="primary" Content="ATUALIZAR AGORA" Padding="16,9" IsVisible="False" Click="BtnUpdateNow_Click"/>
+                            <Button x:Name="BtnCheck" Classes="outline" Content="VERIFICAR AGORA" Padding="16,9" Click="BtnCheck_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar x:Name="UpdateProgress" IsVisible="False" Height="4" Minimum="0" Maximum="1"/>
+                    <CheckBox x:Name="ChkAutoCheck" Classes="nopersist" Content="Procurar atualizações ao abrir o app"/>
+                    <CheckBox x:Name="ChkAutoInstall" Classes="nopersist" Content="Instalar sozinho quando houver versão nova (senão só avisa)"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Bandeja ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="LEITURAS AO LADO DA BANDEJA" Classes="label" Margin="0"/>
+                    <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"
+                               Text="Os itens escolhidos ficam sempre à mostra ao lado do relógio, atualizados a cada segundo. Valores acima dos limites do overlay mudam para a cor de atenção ou crítica."/>
+                    <WrapPanel x:Name="TrayModePanel">
+                        <RadioButton x:Name="RbTrayTaskbar" Classes="chip nopersist" GroupName="TrayMode" Content="Texto na barra de tarefas" Margin="0,0,6,6"/>
+                        <RadioButton x:Name="RbTrayIcons" Classes="chip nopersist" GroupName="TrayMode" Content="Ícones na bandeja" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TrayModeNote" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <ItemsControl x:Name="TrayList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+                        <TextBlock Text="Cor padrão do valor" VerticalAlignment="Center"/>
+                        <ColorPicker x:Name="TrayColor" Classes="nopersist" IsAlphaEnabled="False"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Dados ===== -->
+            <Border Classes="card">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="DADOS" Classes="label" Margin="0"/>
+                    <TextBlock x:Name="DataFolder" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Classes="outline" Content="ABRIR PASTA" Padding="16,9" Click="BtnOpenFolder_Click"/>
+                        <Button Classes="outline" Content="RESTAURAR PADRÕES" Padding="16,9" Click="BtnReset_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</pages:PageBase>

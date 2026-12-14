@@ -1,0 +1,209 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace PhantomOverlay;
+
+public sealed record BenchRun(DateTime Date, double? Multi, double? Single, bool Sustained, string Cpu);
+
+/// <summary>Resultado dos benchmarks de jogo (Test = "gpu", "sim" ou "mem"). Score é usado para a barra do histórico.</summary>
+public sealed record BenchRecord(DateTime Date, string Test, double Score, string Summary);
+
+/// <summary>Programa extra que abre antes do jogo (ex.: ferramenta de comando/monitoramento) e pode fechar junto com ele.</summary>
+public sealed class HelperProgram
+{
+    public string Path { get; set; } = "";
+    public string Args { get; set; } = "";
+    public bool CloseWithGame { get; set; } = true;
+    public string Display => System.IO.Path.GetFileName(Path) + (string.IsNullOrWhiteSpace(Args) ? "" : " " + Args);
+}
+
+/// <summary>Perfil de um jogo na aba JOGOS: desempenho, argumentos de gráficos e programas auxiliares.</summary>
+public sealed class GameProfile
+{
+    public string Priority { get; set; } = "normal";   // normal | above | high
+    public bool HighPerfPlan { get; set; }
+    public bool GpuHigh { get; set; }
+    public bool DisableFso { get; set; }
+    public string? ExePath { get; set; }
+    public string WinMode { get; set; } = "default";   // default | full | borderless | window
+    public string Res { get; set; } = "default";       // default | 1280x720 | 1920x1080 | 2560x1440 | 3840x2160
+    public int Hz { get; set; }                        // 0 = não definir
+    public string Style { get; set; } = "source";      // source | unity | unreal
+    public string Extra { get; set; } = "";
+    public List<HelperProgram> Helpers { get; set; } = new();
+}
+
+/// <summary>Jogo adicionado à mão (qualquer .exe).</summary>
+public sealed class CustomGame
+{
+    public string Name { get; set; } = "";
+    public string Exe { get; set; } = "";
+    public string Args { get; set; } = "";
+}
+
+/// <summary>Configurações em %AppData%\PhantomOverlay. A chave da API é cifrada com DPAPI (só este usuário do Windows a lê).</summary>
+public sealed class AppSettings
+{
+    public static string Folder { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PhantomOverlay");
+    private static string FilePath => Path.Combine(Folder, "settings.json");
+
+    public string? HowManyFpsKeyProtected { get; set; }
+
+    // PHANTOM BENCH: últimos resultados (mais recente primeiro)
+    public List<BenchRun> BenchRuns { get; set; } = new();
+    public List<BenchRecord> BenchRecords { get; set; } = new();
+
+    // OTIMIZAÇÃO: valores originais dos ajustes do Windows antes da primeira alteração ("<ausente>" = não existia)
+    public Dictionary<string, string?> TweakBackup { get; set; } = new();
+    /// <summary>ComDB original (reservas de números COM) antes da primeira "liberação".</summary>
+    public byte[]? ComDbBackup { get; set; }
+    /// <summary>Programas de inicialização removidos, para "Restaurar removidos".</summary>
+    public List<StartupBackup> StartupRemoved { get; set; } = new();
+
+    // JOGOS
+    public Dictionary<string, GameProfile> GameProfiles { get; set; } = new();
+    public List<CustomGame> CustomGames { get; set; } = new();
+
+    // Aparência
+    public bool LightTheme { get; set; }
+
+    // Janela e bandeja
+    /// <summary>Fechar a janela esconde o app na bandeja em vez de encerrar.</summary>
+    public bool CloseToTray { get; set; } = true;
+    /// <summary>Ao iniciar com o sistema, abrir só na bandeja.</summary>
+    public bool StartMinimized { get; set; } = true;
+    /// <summary>Posição e tamanho da janela (pixels de tela); null = centralizada no tamanho padrão.</summary>
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+    public double? WindowWidth { get; set; }
+    public double? WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
+    /// <summary>Última tela aberta (reabre nela).</summary>
+    public string? LastPage { get; set; }
+    /// <summary>Categorias do menu abertas.</summary>
+    public List<string> OpenNavGroups { get; set; } = new();
+    /// <summary>Estado dos controles de cada tela (interruptores, chips, sliders, caixas de texto): "Tela.Controle" → valor.</summary>
+    public Dictionary<string, string> UiState { get; set; } = new();
+
+    // Idioma e unidades
+    /// <summary>Idioma da interface ("pt", "en", "es"); vazio = do sistema.</summary>
+    public string Language { get; set; } = "";
+    /// <summary>Mostrar temperaturas em °F.</summary>
+    public bool Fahrenheit { get; set; }
+
+    // Atualizações
+    public bool AutoCheckUpdates { get; set; } = true;
+    /// <summary>Baixar e instalar sozinho quando houver versão nova (senão só avisa).</summary>
+    public bool AutoInstallUpdates { get; set; }
+    public DateTime? LastUpdateCheck { get; set; }
+    /// <summary>Versão que o usuário mandou ignorar.</summary>
+    public string? SkippedVersion { get; set; }
+
+    // Leituras fixas na bandeja (um ícone com o número por item)
+    /// <summary>Chaves de TrayMetrics (ex.: "cpu.temp", "gpu.load").</summary>
+    public List<string> TrayReadouts { get; set; } = new();
+    /// <summary>Cor do texto dos ícones da bandeja (#RRGGBB).</summary>
+    public string TrayReadoutColor { get; set; } = "#FFFFFF";
+    /// <summary>Onde mostrar as leituras: "taskbar" = texto dentro da barra de tarefas (Windows); "icons" = um ícone por item na bandeja.</summary>
+    public string TrayReadoutsMode { get; set; } = OperatingSystem.IsWindows() ? "taskbar" : "icons";
+    /// <summary>Cor por item (sobrepõe TrayReadoutColor).</summary>
+    public Dictionary<string, string> TrayReadoutColors { get; set; } = new();
+
+    // Overlay
+    /// <summary>Canto antigo (TL/TR/BL/BR); só usado para migrar para OverlayPosX/Y.</summary>
+    public string OverlayCorner { get; set; } = "TL";
+    /// <summary>Posição livre: fração do espaço livre do monitor (0 = esquerda/topo, 1 = direita/base). null = usar OverlayCorner.</summary>
+    public double? OverlayPosX { get; set; }
+    public double? OverlayPosY { get; set; }
+    /// <summary>Monitor: -1 = segue o monitor do jogo; 0.. = índice fixo.</summary>
+    public int OverlayMonitor { get; set; } = -1;
+    /// <summary>Tamanho fixo (1 = 100%), usado quando OverlayAutoScale = false.</summary>
+    public double OverlayScale { get; set; } = 1.0;
+    /// <summary>Escala pela resolução do monitor (1080p = 100%, 1440p = 133%, 4K = 200%), multiplicada por OverlayScale.</summary>
+    public bool OverlayAutoScale { get; set; }
+    /// <summary>Opacidade do fundo em % (0 = só o texto).</summary>
+    public int OverlayOpacity { get; set; } = 78;
+    /// <summary>Tudo numa faixa horizontal em vez de coluna.</summary>
+    public bool OverlayHorizontal { get; set; }
+    /// <summary>"always" = sempre; "nodesktop" = esconde com a área de trabalho em primeiro plano; "games" = só com jogo rodando.</summary>
+    public string OverlayShowMode { get; set; } = "always";
+    /// <summary>Colorir valores pelos limites (normal / atenção / crítico).</summary>
+    public bool OverlayColorize { get; set; } = true;
+    public string OverlayLabelColor { get; set; } = "#8C8C8C";
+    public string OverlayValueColor { get; set; } = "#F5F5F5";
+    /// <summary>Tamanho do texto do overlay (sensores, 1% low, frametime), em pontos a 100%.</summary>
+    public double OverlayTextSize { get; set; } = 12;
+    /// <summary>Tamanho do número de FPS, em pontos a 100%.</summary>
+    public double OverlayFpsSize { get; set; } = 24;
+    public string OverlayWarnColor { get; set; } = "#FFC24B";
+    public string OverlayCritColor { get; set; } = "#FF5A5A";
+    /// <summary>Por item (chave de OverlayMetrics): cor própria e limites. Ausente = padrão de OverlayMetrics.Rules.</summary>
+    public Dictionary<string, OverlayColorRule> OverlayRules { get; set; } = new();
+    /// <summary>Itens escolhidos para o overlay (chaves de OverlayMetrics); null = padrão.</summary>
+    public List<string>? OverlayItems { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore] // nunca gravar a chave em texto puro
+    public string? HowManyFpsKey
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(HowManyFpsKeyProtected)) return null;
+            try
+            {
+                var bytes = ProtectedData.Unprotect(Convert.FromBase64String(HowManyFpsKeyProtected), null, DataProtectionScope.CurrentUser);
+                return Encoding.UTF8.GetString(bytes);
+            }
+            catch { return null; }
+        }
+        set
+        {
+            HowManyFpsKeyProtected = string.IsNullOrWhiteSpace(value)
+                ? null
+                : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value.Trim()), null, DataProtectionScope.CurrentUser));
+        }
+    }
+
+    /// <summary>Pasta usada antes da troca de nome; o conteúdo é copiado uma vez para a pasta nova.</summary>
+    private static string LegacyFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ResetExplode");
+
+    private static void MigrateLegacyFolder()
+    {
+        try
+        {
+            if (Directory.Exists(Folder) || !Directory.Exists(LegacyFolder)) return;
+            foreach (var src in Directory.EnumerateFiles(LegacyFolder, "*", SearchOption.AllDirectories))
+            {
+                var dst = Path.Combine(Folder, Path.GetRelativePath(LegacyFolder, src));
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                File.Copy(src, dst, overwrite: false);
+            }
+        }
+        catch { }
+    }
+
+    public static AppSettings Load()
+    {
+        MigrateLegacyFolder();
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+        }
+        catch { }
+        return new AppSettings();
+    }
+
+    /// <summary>Não grava nada em disco (modo --screenshot de desenvolvimento, para não mexer nas configurações reais).</summary>
+    public static bool ReadOnly { get; set; }
+
+    public void Save()
+    {
+        if (ReadOnly) return;
+        Directory.CreateDirectory(Folder);
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+    }
+}

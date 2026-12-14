@@ -1,0 +1,108 @@
+name: "🐞 Algo não está funcionando / Something is broken"
+description: Uma tela dá erro, um sensor não aparece, o overlay não mostra, o instalador falha...
+title: "[Problema] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por avisar! Responda o que souber: **nenhum campo exige conhecimento técnico**.
+        Se não souber alguma resposta, deixe em branco. *English is fine too.*
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Onde está o problema?
+      options:
+        - O app não abre ou fecha sozinho
+        - Sensores (temperatura, uso, consumo) vazios ou errados
+        - Overlay (não aparece no jogo, FPS errado, posição, cores)
+        - Leituras na barra de tarefas / bandeja
+        - Benchmark ou stress test
+        - Disk Info / Disk Mark / Uso do espaço
+        - Biblioteca de jogos / FPS estimado
+        - Otimização, Inicialização, Drivers ou Instalar apps
+        - Iluminação (iCUE, OpenRGB, Razer)
+        - Maker (portas COM, drivers seriais)
+        - Instalador ou atualização automática
+        - Tradução (texto errado ou em outro idioma)
+        - Outra coisa
+    validations:
+      required: true
+
+  - type: textarea
+    id: descricao
+    attributes:
+      label: Conte o que aconteceu
+      description: Com suas palavras. O que você esperava e o que aconteceu de verdade?
+      placeholder: "Ex.: abri o Valorant com o overlay ligado e ele não apareceu."
+    validations:
+      required: true
+
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como fazer o problema acontecer de novo (opcional)
+      placeholder: |
+        1. Abri a tela ...
+        2. Cliquei em ...
+        3. Aconteceu ...
+
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Qual sistema?
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: linux
+    attributes:
+      label: Se for Linux, qual distribuição e ambiente gráfico?
+      placeholder: "Ex.: Ubuntu 24.04 com GNOME, Fedora 41 com KDE"
+
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do PhantomOverlay
+      description: Aparece no canto de baixo do menu lateral (ex.: v0.20.0) e em Configurações › Atualizações.
+      placeholder: "Ex.: 0.20.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: instalacao
+    attributes:
+      label: Como você instalou?
+      options:
+        - Pelo instalador (PhantomOverlay-Setup)
+        - Versão portátil (.zip / .tar.gz)
+        - Compilei pelo código
+        - Não sei
+    validations:
+      required: true
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Processador e placa de vídeo (opcional)
+      description: Aparecem na tela Sistema.
+      placeholder: "Ex.: Core i5-14400F, RTX 3050"
+
+  - type: textarea
+    id: relatorio
+    attributes:
+      label: Relatório do sistema (ajuda muito!)
+      description: |
+        Na tela **Sistema**, use **Exportar relatório** e arraste o arquivo HTML para esta caixa.
+        O número de série dos discos sai escondido no relatório.
+
+  - type: textarea
+    id: imagens
+    attributes:
+      label: Prints ou vídeo (opcional)
+      description: Arraste imagens para esta caixa. Uma foto da tela com o erro já ajuda.

@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Instalador do PhantomOverlay (Windows e Linux), em C# + Avalonia.
+       O app publicado (pasta self-contained) vai dentro dele como um .zip embutido (recurso "payload.zip"):
+         dotnet publish -c Release -r win-x64 -p:PublishSingleFile=true -p:PayloadZip=C:\caminho\app-win-x64.zip
+       Sem PayloadZip o projeto compila assim mesmo (útil para mexer na interface) e o instalador avisa "payload ausente".
+       Caminho relativo em PayloadZip é relativo a esta pasta (ex.: ..\..\artifacts\app-win-x64.zip). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>PhantomOverlay.Installer</RootNamespace>
+    <AssemblyName>PhantomOverlay-Setup</AssemblyName>
+    <Product>PhantomOverlay</Product>
+    <Company>Vitordotpy</Company>
+    <Authors>Vitordotpy</Authors>
+    <AssemblyTitle>Instalador do PhantomOverlay</AssemblyTitle>
+    <!-- Mesma versão do app: lida do PhantomOverlay.App.csproj quando não vem -p:Version (o CI passa a da tag). -->
+    <Version Condition="'$(Version)' == ''">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\PhantomOverlay.App\PhantomOverlay.App.csproj')), '&lt;Version&gt;\s*([^&lt;\s]+)\s*&lt;/Version&gt;').Groups[1].Value)</Version>
+    <!-- Pede administrador no Windows (instala em Arquivos de Programas e grava em HKLM). Ignorado no Linux. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\PhantomOverlay.App\Assets\app.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Atalhos .lnk e Agendador de Tarefas via COM (sem trimming). -->
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <PublishTrimmed>false</PublishTrimmed>
+    <!-- Arquivo único: comprime o runtime e o Avalonia (o instalador cai pela metade; o payload já vem compactado). -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\PhantomOverlay.App\Assets\app.ico" Link="Assets\app.ico" />
+    <AvaloniaResource Include="..\PhantomOverlay.App\Assets\logo.png" Link="Assets\logo.png" />
+    <!-- Ícone que o Linux recebe em ~/.local/share/icons/hicolor/256x256/apps/phantomoverlay.png -->
+    <EmbeddedResource Include="..\PhantomOverlay.App\Assets\logo.png" LogicalName="logo.png" Link="Assets\logo-embedded.png" />
+    <!-- Traduções do instalador (L.cs): mesmos arquivos i18n do app, só os do instalador. -->
+    <EmbeddedResource Include="..\PhantomOverlay.Core\i18n\installer.*.json" LogicalName="i18n/%(Filename)%(Extension)" Link="i18n\%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+
+  <!-- Payload: o app publicado, compactado. -->
+  <PropertyGroup>
+    <_PayloadFull Condition="'$(PayloadZip)' != ''">$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(PayloadZip)'))))</_PayloadFull>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_PayloadFull)' != '' and Exists('$(_PayloadFull)')">
+    <EmbeddedResource Include="$(_PayloadFull)" LogicalName="payload.zip" Link="payload.zip" />
+  </ItemGroup>
+  <Target Name="PhantomPayloadCheck" BeforeTargets="CoreCompile">
+    <Error Condition="'$(_PayloadFull)' != '' and !Exists('$(_PayloadFull)')"
+           Text="PayloadZip não encontrado: $(_PayloadFull)" />
+    <Message Importance="high" Condition="'$(_PayloadFull)' == ''"
+             Text="PhantomOverlay-Setup: compilando SEM o app embutido (payload ausente). Passe -p:PayloadZip=... para gerar o instalador de verdade." />
+    <Message Importance="high" Condition="'$(_PayloadFull)' != '' and Exists('$(_PayloadFull)')"
+             Text="PhantomOverlay-Setup $(Version): payload embutido de $(_PayloadFull)" />
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+  </ItemGroup>
+
+</Project>

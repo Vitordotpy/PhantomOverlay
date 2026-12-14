@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Lógica do PhantomOverlay sem interface: coleta de hardware, sensores, benchmarks, discos, configurações.
+       Parte do código só funciona no Windows (WMI, ETW, Direct3D, registro); cada chamada é protegida em tempo de execução
+       com OperatingSystem.IsWindows() pela interface, por isso o aviso CA1416 fica desligado aqui. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>PhantomOverlay</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Sempre otimizado: o PHANTOM BENCH e os stress tests precisam do JIT otimizado também em Debug -->
+    <Optimize>true</Optimize>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <!-- Drivers seriais oficiais embutidos (MAKER): cada pasta Drivers\<chip> vira recurso e é extraída na hora de instalar.
+       Para incluir outro, basta criar a pasta com o .inf/.cat/.sys e ligá-la em MakerDrivers.Chips (Bundle). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Drivers\**\*" Exclude="Drivers\*.md;Drivers\*.txt" LogicalName="Drivers/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="i18n\*.json" Exclude="i18n\installer.*.json" LogicalName="i18n/%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A interface (assembly PhantomOverlay) usa tipos internos da lógica. -->
+    <InternalsVisibleTo Include="PhantomOverlay" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.8" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.16" />
+    <PackageReference Include="System.Management" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.Direct3D12" Version="3.8.3" />
+    <PackageReference Include="Vortice.Dxc" Version="3.8.3" />
+  </ItemGroup>
+
+</Project>

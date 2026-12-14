@@ -1,0 +1,27 @@
+name: "❓ Dúvida / Question"
+description: Não sabe como fazer algo no PhantomOverlay? Pergunte aqui.
+title: "[Dúvida] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes, dê uma olhada no [guia do projeto](https://github.com/Vitordotpy/PhantomOverlay#readme):
+        a resposta pode já estar lá.
+
+  - type: textarea
+    id: duvida
+    attributes:
+      label: Qual é a sua dúvida?
+      placeholder: "Ex.: como deixo o overlay só no segundo monitor?"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Qual sistema?
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux

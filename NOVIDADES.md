@@ -1,7 +1,60 @@
+## Novidades da v0.20
+
+**Idiomas**
+- O app inteiro (e o instalador) agora em **português, inglês e espanhol**. Escolha em Configurações › Idioma e unidades;
+  "Automático" segue o idioma do sistema. Números no formato do idioma escolhido.
+
+**Leituras na barra de tarefas**
+- Novo modo **texto na barra de tarefas** (Windows): "CPU: 56%", "GPU: 61°C", "RAM: 69%"... direto na barra, à esquerda da seta ^,
+  com a cor do texto acompanhando a barra (clara ou escura) e mudando para atenção/crítico pelos limites do overlay.
+  Some junto com a barra em jogos de tela cheia; clique para abrir o app.
+- O modo de ícones na bandeja continua disponível e agora já fica fixado na barra, fora da seta ^ (Windows 11).
+
+**Temperatura em °C ou °F**
+- Escolha a unidade em Configurações; vale para todas as telas, overlay, barra de tarefas e relatório.
+  Limites digitados (stress test, overlay, alerta de disco) aparecem na unidade escolhida.
+
+**Overlay**
+- Tamanho da fonte ajustável: **fonte do texto** (8 a 32 pt) e **fonte do FPS** (10 a 72 pt), separadas.
+
+## Novidades da v0.19
+
+**Agora é PhantomOverlay**
+- Novo nome, novo ícone e app reescrito sobre .NET 10 e Avalonia, base para a versão de Linux.
+  Configurações e históricos da versão anterior são trazidos automaticamente na primeira abertura.
+
+**Instalador e atualização automática**
+- Instalador próprio para Windows (`PhantomOverlay-Setup-win-x64.exe`) e Linux (`PhantomOverlay-Setup-linux-x64`):
+  atalhos no menu, entrada em "Aplicativos instalados" e desinstalação limpa (apagar as configurações é opcional).
+- O app procura versões novas nas releases do GitHub ao abrir e a cada 12 h. Avisa ou, se você preferir, baixa,
+  confere o SHA-256 e atualiza sozinho, mantendo as configurações. Também há a versão portátil em .zip / .tar.gz.
+
+**Configurações (nova tela)**
+- Iniciar junto com o sistema (no Windows por tarefa agendada, porque o app precisa de administrador), abrindo só na bandeja.
+- Fechar a janela minimiza para a bandeja; "Sair" fica no menu do ícone.
+- Leituras fixas na bandeja, ao lado do relógio: temperatura, uso e consumo de CPU e GPU, VRAM, RAM e FPS,
+  um ícone com o número para cada item, com cor escolhida por item.
+- Tudo fica salvo: posição e tamanho da janela, última tela aberta, categorias abertas e o estado das opções de cada tela.
+
+**Overlay**
+- Posição livre: arraste numa miniatura do monitor, use os atalhos de canto e centro ou arraste o próprio overlay na tela.
+  A posição é proporcional e vale em qualquer resolução. Monitor fixo ou o do jogo.
+- Tamanho de 50% a 250%, com opção de acompanhar a resolução (100% em 1080p, 133% em 1440p, 200% em 4K);
+  fundo com transparência ajustável; disposição em coluna ou faixa horizontal.
+- Cores: rótulos e valores à sua escolha e limites de atenção e crítico por item (temperatura, uso, FPS, frametime...).
+- Quando aparece: sempre, fora da área de trabalho ou só com jogo aberto. Pré-visualização ao vivo na própria tela.
+
+**Discos**
+- **Disk Info**: S.M.A.R.T. completo de cada disco (SATA, NVMe e USB), com saúde, temperatura, horas ligado, dados lidos
+  e gravados, recursos, tabela de atributos e alerta de temperatura.
+- **Disk Mark**: SEQ1M Q8T1, SEQ1M Q1T1, RND4K Q32T16 e RND4K Q1T1 de leitura e escrita, com fila real e sem cache,
+  perfis, várias passadas e histórico.
+- **Uso do espaço**: mapa do que ocupa o disco, com zoom por pasta, cores por tipo de arquivo, filtros e a lista dos maiores itens.
+
 ## Novidades da v0.17
 
 **Correções e melhorias pedidas pela comunidade**
-- **Clock da CPU (#13):** a Visão Geral, o overlay e o RESET BENCH agora mostram o clock dos núcleos que estão trabalhando
+- **Clock da CPU (#13):** a Visão Geral, o overlay e o PHANTOM BENCH agora mostram o clock dos núcleos que estão trabalhando
   (carga a partir de 10%), como o Gerenciador de Tarefas, em vez da média de todos os núcleos, que caía por causa dos parados.
 - **Stress test (#7):** o registro agora é redimensionável (arraste a divisória entre o gráfico e o registro) e mostra CPU, GPU e RAM da máquina.
 - **Sistema (#7):** a data de instalação do Windows aparece em Sistema operacional, e Placa-mãe e BIOS ganhou o bloco
@@ -9,25 +62,25 @@
 - **Discos (#7):** novo teste de **setores defeituosos**, só leitura (modo rápido de 10% ou completo), com cancelamento.
 - **Janela maximizada (#7):** não fica mais atrás da barra de tarefas, em qualquer lado da tela.
 - **Segurança (#5):** `SECURITY.md` com canal privado para relatar vulnerabilidades, e `SHA256SUMS.txt` em cada release.
-- **Windows 32 bits (#6):** as releases trazem também `ResetExplode-x86.exe` (experimental: sensores de CPU, ray tracing e
+- **Windows 32 bits (#6):** as releases trazem também `PhantomOverlay-x86.exe` (experimental: sensores de CPU, ray tracing e
   iluminação Corsair podem não estar disponíveis em 32 bits).
 
 ## Novidades da v0.16
 
-**Nova página · RESET FERRAMENTAS › Inicialização**
+**Nova página · FERRAMENTAS › Inicialização**
 - Lista os programas que abrem junto com o Windows: chaves Run do registro (usuário, todos os usuários, 32 e 64 bits)
   e pastas Inicializar, com descrição, fabricante e aviso quando o arquivo do programa não existe mais.
 - Interruptor para ativar/desativar, igual ao Gerenciador de Tarefas: a entrada continua lá e pode ser religada.
 - Botão **REMOVER** com confirmação; o programa continua instalado e tudo pode ser desfeito em **Restaurar removidos**.
 
-**Nova página · RESET FERRAMENTAS › Instalar apps**
+**Nova página · FERRAMENTAS › Instalar apps**
 - Os essenciais depois de formatar o PC: Steam, Google Chrome, Discord, Lightshot, 7-Zip, WinRAR e VLC.
 - Instala pelo winget (instalador de pacotes da Microsoft que já vem no Windows): versão oficial mais recente,
   sem janelas, um app de cada vez, com o resultado de cada um na lista.
 - Mostra o que já está instalado; se o winget ainda não existir (PC recém-formatado), um botão abre a Microsoft Store
   para atualizar o "Instalador de Aplicativo".
 
-**Nova categoria · RESET MAKER** (Arduino, ESP32 e conversores USB-serial)
+**Nova categoria · MAKER** (Arduino, ESP32 e conversores USB-serial)
 - **Portas COM**: a limpeza de dispositivos fantasmas e de números COM presos saiu de Otimização e ganhou página própria.
 - **Drivers seriais**: diagnóstico das placas com CH340/CH341, CP2102/CP210x, FTDI, Prolific PL2303 e Arduino
   (sem driver, código 10, código 43, FTDI falsificado travado em PID 0000), com a orientação de cada caso.
@@ -53,7 +106,7 @@
   ocupado, temperatura, clock médio, clock máximo, consumo); RAM (GB, %); nome do jogo e hora. Atalhos SÓ FPS, PADRÃO e TUDO.
 - Cada componente vira uma linha só com os itens escolhidos; a escolha fica salva e vale na hora.
 
-**RESET JOGOS**
+**JOGOS**
 - Novo atalho em Extras: **-allow_third_party_software** (CS2), que libera captura de jogo do OBS, ReShade e overlays
   bloqueados pelo modo confiável; o aviso sobre o Fator de Confiança aparece ao passar o mouse.
 

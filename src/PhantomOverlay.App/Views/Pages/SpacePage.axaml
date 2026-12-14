@@ -1,0 +1,156 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                xmlns:c="clr-namespace:PhantomOverlay.Controls"
+                xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+                x:Class="PhantomOverlay.Views.Pages.SpacePage">
+
+    <pages:PageBase.Styles>
+        <!-- Linha clicável da lista "maiores itens" e partes do caminho (breadcrumb) -->
+        <Style Selector="Button.spacerow">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.spacerow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Hover}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="Button.spacerow:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Line}"/>
+        </Style>
+        <Style Selector="Button.crumb">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.crumb:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Hover}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="Button.crumb.current">
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="Button.crumb:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <Grid Margin="36,30,36,26" RowDefinitions="Auto,Auto,Auto,*">
+        <!-- Título -->
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="Uso do espaço" Classes="h1"/>
+            <TextBlock x:Name="SpaceSub" Classes="sub"
+                       Text="Mapa do que ocupa o disco: cada retângulo tem a área proporcional ao tamanho. Clique para entrar numa pasta."/>
+        </StackPanel>
+
+        <!-- Onde escanear + ações -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <WrapPanel x:Name="TargetChips" VerticalAlignment="Center">
+                <!-- chips das unidades entram aqui pelo código -->
+            </WrapPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top">
+                <Button x:Name="BtnPick" Classes="outline" Padding="16,9" Click="BtnPick_Click"
+                        ToolTip.Tip="Escolher uma pasta qualquer para escanear">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <mi:MaterialIcon Kind="FolderSearchOutline" Width="16" Height="16"/>
+                        <TextBlock Text="ESCOLHER PASTA…"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="BtnStop" Classes="outline" Content="PARAR" Padding="16,9" IsEnabled="False" Click="BtnStop_Click"/>
+                <Button x:Name="BtnScan" Classes="primary" Content="ESCANEAR" Padding="22,9" Click="BtnScan_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- Andamento -->
+        <StackPanel Grid.Row="2" Margin="0,0,0,12" MinHeight="34">
+            <ProgressBar x:Name="ScanBar" Height="3" MinHeight="3" Minimum="0" Maximum="1" Opacity="0" Margin="0,0,0,8"/>
+            <Grid ColumnDefinitions="Auto,*">
+                <TextBlock x:Name="ScanStatus" FontSize="12.5" Text="Escolha uma unidade ou pasta e clique em ESCANEAR."/>
+                <TextBlock x:Name="ScanPath" Grid.Column="1" Classes="faint" FontSize="12" Margin="14,0,0,0"
+                           TextTrimming="PathSegmentEllipsis" MaxLines="1"/>
+            </Grid>
+        </StackPanel>
+
+        <Grid Grid.Row="3" ColumnDefinitions="*,16,310">
+            <!-- Mapa -->
+            <Border Classes="card" Padding="14,10,14,12">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                        <Button x:Name="BtnUp" Classes="crumb" Padding="6,4" Margin="0,0,6,0" Click="BtnUp_Click"
+                                ToolTip.Tip="Subir um nível (roda do mouse para cima ou botão voltar do mouse)">
+                            <mi:MaterialIcon Kind="ArrowUp" Width="15" Height="15"/>
+                        </Button>
+                        <WrapPanel x:Name="Crumbs" Grid.Column="1" VerticalAlignment="Center"/>
+                    </Grid>
+                    <c:SpaceTreemap x:Name="Map" Grid.Row="1"/>
+                    <WrapPanel x:Name="Legend" Grid.Row="2" Margin="0,10,0,0"/>
+                </Grid>
+            </Border>
+
+            <!-- Lateral -->
+            <Border Grid.Column="2" Classes="card" Padding="16,14,10,14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="RESUMO" Classes="label"/>
+                        <Grid x:Name="SummaryGrid" ColumnDefinitions="*,Auto" Margin="0,0,0,6"/>
+
+                        <TextBlock Text="EXIBIÇÃO" Classes="label" Margin="0,14,0,8"/>
+                        <WrapPanel>
+                            <RadioButton x:Name="ColorByType" Classes="chip" GroupName="spaceColor" Content="Cor por tipo" IsChecked="True"
+                                         IsCheckedChanged="ColorMode_Changed"/>
+                            <RadioButton x:Name="ColorByDepth" Classes="chip" GroupName="spaceColor" Content="Por profundidade"
+                                         IsCheckedChanged="ColorMode_Changed"/>
+                        </WrapPanel>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                            <TextBlock Text="Tamanho mínimo" Classes="muted" FontSize="12"/>
+                            <TextBlock x:Name="MinSizeText" Grid.Column="1" FontSize="12" Text="Todos"/>
+                        </Grid>
+                        <Slider x:Name="MinSize" Minimum="0" Maximum="6" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Value="0" ValueChanged="MinSize_Changed" Margin="0,-4,0,0"/>
+                        <TextBox x:Name="ExtFilter" PlaceholderText="Destacar extensões: .mp4, .mkv" Margin="0,2,0,0"
+                                 TextChanged="ExtFilter_Changed"/>
+
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,18,0,6">
+                            <TextBlock Text="MAIORES ITENS AQUI" Classes="label" Margin="0"/>
+                            <TextBlock x:Name="ListCount" Grid.Column="1" Classes="faint" FontSize="11"/>
+                        </Grid>
+                        <ItemsControl x:Name="BigList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Classes="spacerow" Click="BigItem_Click" ToolTip.Tip="{Binding Path}">
+                                        <Grid ColumnDefinitions="18,*,Auto" RowDefinitions="Auto,Auto">
+                                            <Grid Grid.RowSpan="2" VerticalAlignment="Top" Margin="0,2,0,0">
+                                                <mi:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14" Foreground="{Binding Swatch}"
+                                                                 HorizontalAlignment="Left"/>
+                                            </Grid>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding SizeText}" Classes="mono" FontSize="11.5" Margin="8,0,0,0"
+                                                       HorizontalAlignment="Right"/>
+                                            <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+                                                <ProgressBar Value="{Binding Fraction}" Minimum="0" Maximum="1" Height="3" MinHeight="3"
+                                                             VerticalAlignment="Center" Foreground="{Binding Swatch}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding PctText}" Classes="muted" FontSize="10.5"
+                                                           Margin="8,0,0,0" MinWidth="34" TextAlignment="Right"/>
+                                            </Grid>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</pages:PageBase>

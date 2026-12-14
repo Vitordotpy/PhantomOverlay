@@ -1,0 +1,168 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                x:Class="PhantomOverlay.Views.Pages.OcPage">
+
+    <pages:PageBase.Styles>
+        <!-- Veredito INSTÁVEL: cartão invertido (fundo claro, texto escuro), como no WPF -->
+        <Style Selector="Border#OcVerdictCard">
+            <Setter Property="Background" Value="{DynamicResource Card}"/>
+        </Style>
+        <Style Selector="Border#OcVerdictCard.bad">
+            <Setter Property="Background" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="Border#OcVerdictCard.bad TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        </Style>
+        <Style Selector="ProgressBar.thin">
+            <Setter Property="MinHeight" Value="4"/>
+            <Setter Property="Height" Value="4"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="1"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="36,30,36,30">
+            <StackPanel Margin="0,0,0,20">
+                <TextBlock Text="OVERCLOCK" Classes="h1"/>
+                <TextBlock Text="Ajustes da GPU, verificador de estabilidade e guia de overclock na BIOS" Classes="sub"/>
+            </StackPanel>
+
+            <!-- GPU: limite de energia e teto de clock -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock x:Name="OcGpuTitle" Classes="label" Text="GPU"/>
+                    <TextBlock x:Name="OcGpuState" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+
+                    <Grid>
+                        <TextBlock Text="LIMITE DE ENERGIA" Classes="label"/>
+                        <TextBlock x:Name="OcPowerValue" Classes="mono" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <Slider x:Name="OcPower" Minimum="175" Maximum="300" Value="250" TickFrequency="5"
+                            IsSnapToTickEnabled="True" ValueChanged="OcPower_Changed"/>
+                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,16"
+                               Text="Mais energia = clocks mais altos sustentados (e mais calor). Menos energia = PC mais frio e silencioso."/>
+
+                    <TextBlock Text="TETO DE CLOCK (UNDERVOLT)" Classes="label"/>
+                    <WrapPanel x:Name="OcClockPanel" Margin="0,4,0,0"/>
+                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,16"
+                               Text="Limitar o clock máximo faz a placa usar menos tensão: costuma perder 1–3% de FPS e economizar bastante energia e calor. &quot;Sem teto&quot; é o comportamento normal."/>
+
+                    <WrapPanel>
+                        <Button x:Name="BtnOcApply" Classes="primary" Content="APLICAR"
+                                Padding="20,9" Margin="0,0,10,8" Click="BtnOcApply_Click"/>
+                        <Button x:Name="BtnOcReset" Classes="outline" Content="RESTAURAR PADRÃO"
+                                Padding="20,9" Margin="0,0,10,8" Click="BtnOcReset_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="OcGpuResult" TextWrapping="Wrap"/>
+                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Text="Ajustes temporários: voltam ao padrão ao reiniciar o PC. Usa só os controles oficiais do driver NVIDIA (NVML); offset de clock/memória não é liberado por essa via no Windows."/>
+                </StackPanel>
+            </Border>
+
+            <!-- Verificador de estabilidade -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="VERIFICADOR DE ESTABILIDADE" Classes="label"/>
+                    <TextBlock Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
+                               Text="Depois de mudar algo (aqui ou na BIOS): mede a nota, roda stress, vigia temperatura e procura erros de hardware (WHEA) e reinícios do driver de vídeo no registro do Windows."/>
+
+                    <TextBlock Text="CONFIGURAÇÃO TESTADA" Classes="label"/>
+                    <TextBox x:Name="OcLabel" PlaceholderText="ex.: PBO + Curve Optimizer -15, GPU 220 W" Margin="0,0,0,12"/>
+
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,36,0">
+                            <TextBlock Text="TESTAR" Classes="label"/>
+                            <StackPanel x:Name="OcTargetPanel" Orientation="Horizontal">
+                                <RadioButton Classes="chip" GroupName="OcTarget" Content="CPU + RAM" Tag="cpu" Margin="0,0,6,0" IsChecked="True"/>
+                                <RadioButton x:Name="OcTargetGpu" Classes="chip" GroupName="OcTarget" Content="GPU" Tag="gpu" Margin="0,0,6,0"/>
+                                <RadioButton x:Name="OcTargetBoth" Classes="chip" GroupName="OcTarget" Content="Ambos" Tag="both" Margin="0"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="DURAÇÃO" Classes="label"/>
+                            <StackPanel x:Name="OcDurPanel" Orientation="Horizontal">
+                                <RadioButton Classes="chip" GroupName="OcDur" Content="5 min" Tag="5" Margin="0,0,6,0"/>
+                                <RadioButton Classes="chip" GroupName="OcDur" Content="15 min" Tag="15" Margin="0,0,6,0" IsChecked="True"/>
+                                <RadioButton Classes="chip" GroupName="OcDur" Content="30 min" Tag="30" Margin="0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </WrapPanel>
+
+                    <Button x:Name="BtnOcCheck" Classes="primary" Content="INICIAR VERIFICAÇÃO"
+                            HorizontalAlignment="Left" Padding="24,10" Margin="0,14,0,0" Click="BtnOcCheck_Click"/>
+
+                    <ProgressBar x:Name="OcProgress" Classes="thin" Value="0" Margin="0,12,0,8"/>
+                    <TextBlock x:Name="OcStatus" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+
+                    <Border x:Name="OcVerdictCard" BorderBrush="{DynamicResource LineStrong}"
+                            BorderThickness="1" Padding="14,10" Margin="0,12,0,0" IsVisible="False">
+                        <StackPanel>
+                            <TextBlock x:Name="OcVerdict" FontSize="22" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="OcVerdictWhy" TextWrapping="Wrap" Margin="0,3,0,8"/>
+                            <ItemsControl x:Name="OcResult">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,2" ColumnDefinitions="Auto,*">
+                                            <TextBlock Text="{Binding Key}" Opacity="0.7" Margin="0,0,16,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono"
+                                                       HorizontalAlignment="Right" TextWrapping="Wrap"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="ERROS DE HARDWARE RECENTES" Classes="label" Margin="0,16,0,4"/>
+                    <TextBlock x:Name="OcRecentErrors" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+
+                    <TextBlock Text="HISTÓRICO" Classes="label" Margin="0,16,0,8"/>
+                    <ItemsControl x:Name="OcHistory">
+                        <ItemsControl.ItemTemplate>
+                            <!-- "Meter" do WPF: rótulo, valor e barra fina -->
+                            <DataTemplate>
+                                <Grid Margin="0,0,0,12" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*">
+                                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Muted}" Margin="0,0,12,0"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono" HorizontalAlignment="Right"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="thin" Margin="0,6,0,0" Value="{Binding Fraction}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Guia de overclock na BIOS -->
+            <Border Classes="card">
+                <StackPanel>
+                    <TextBlock x:Name="OcGuideTitle" Text="GUIA: OVERCLOCK NA BIOS" Classes="label"/>
+                    <TextBlock x:Name="OcGuideIntro" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <ItemsControl x:Name="OcGuide">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,12,0,0" ColumnDefinitions="36,*">
+                                    <Border Width="24" Height="24" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1"
+                                            VerticalAlignment="Top" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding Number}" Classes="mono" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding Where}" Classes="mono" FontSize="11.5"
+                                                   Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                        <TextBlock Text="{Binding Text}" FontSize="12.5" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</pages:PageBase>

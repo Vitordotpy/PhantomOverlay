@@ -1,0 +1,13 @@
+# Os formulários acima cobrem a maioria dos casos; a issue em branco continua disponível
+# para quem prefere texto livre.
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 Guia do projeto (instalação, telas, perguntas comuns)
+    url: https://github.com/Vitordotpy/PhantomOverlay#readme
+    about: Leia antes de abrir uma issue - talvez a resposta já esteja lá.
+  - name: ⬇️ Baixar a versão mais recente
+    url: https://github.com/Vitordotpy/PhantomOverlay/releases/latest
+    about: Muitos problemas já foram resolvidos em versões novas.
+  - name: 🔒 Falha de segurança
+    url: https://github.com/Vitordotpy/PhantomOverlay/security/policy
+    about: Não abra issue pública para falhas de segurança; veja como avisar em particular.

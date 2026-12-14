@@ -1,0 +1,219 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                x:Class="PhantomOverlay.Views.Pages.StressPage">
+
+    <pages:PageBase.Styles>
+        <!-- Cartões de leitura (linha de 8) -->
+        <Style Selector="Border.stat">
+            <Setter Property="Margin" Value="4,0"/>
+            <Setter Property="Padding" Value="14"/>
+        </Style>
+        <Style Selector="TextBlock.statvalue">
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontFamily" Value="{DynamicResource Mono}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="TextBlock.statsub">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <!-- Alerta = cartão invertido (claro com texto escuro no tema escuro) -->
+        <Style Selector="Border.stat.alert">
+            <Setter Property="Background" Value="{DynamicResource Fg}"/>
+        </Style>
+        <Style Selector="Border.stat.alert TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <Grid Margin="36,30,36,30">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="140"/>
+            <RowDefinition Height="10"/>
+            <RowDefinition Height="170" MinHeight="90"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,20">
+            <TextBlock Text="Stress test" Classes="h1"/>
+            <TextBlock Text="Carga máxima com corte automático por temperatura" Classes="sub"/>
+        </StackPanel>
+
+        <!-- Configuração -->
+        <Border Grid.Row="1" Classes="card" Margin="0,0,0,14">
+            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+
+                <!-- Linha 1: geral + CPU/RAM -->
+                <WrapPanel>
+                    <StackPanel Margin="0,0,36,0">
+                        <TextBlock Text="COMPONENTES" Classes="label"/>
+                        <StackPanel Orientation="Horizontal" Height="30">
+                            <CheckBox x:Name="ChkCpu" Content="CPU" IsChecked="True" Margin="0,0,20,0"/>
+                            <CheckBox x:Name="ChkRam" Content="RAM" IsCheckedChanged="ChkRam_Click" Margin="0,0,20,0"/>
+                            <CheckBox x:Name="ChkGpu" Content="GPU" IsCheckedChanged="ChkGpu_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,36,0">
+                        <TextBlock Text="USO DA RAM LIVRE" Classes="label"/>
+                        <StackPanel x:Name="RamFractionPanel" Orientation="Horizontal" IsEnabled="False">
+                            <RadioButton Classes="chip" GroupName="Stress.Ram" Content="40%" Tag="0.4" Margin="0,0,6,0"/>
+                            <RadioButton Classes="chip" GroupName="Stress.Ram" Content="60%" Tag="0.6" Margin="0,0,6,0" IsChecked="True"/>
+                            <RadioButton Classes="chip" GroupName="Stress.Ram" Content="80%" Tag="0.8" Margin="0"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,20,0">
+                        <TextBlock x:Name="LblCpuLimit" Text="LIMITE CPU °C" Classes="label"/>
+                        <TextBox x:Name="TempLimit" Text="90" Width="80"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,20,0">
+                        <TextBlock x:Name="LblGpuLimit" Text="LIMITE GPU °C" Classes="label"/>
+                        <TextBox x:Name="GpuTempLimit" Text="85" Width="80" IsEnabled="False"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,20,0">
+                        <TextBlock Text="DURAÇÃO (MIN)" Classes="label"/>
+                        <TextBox x:Name="TxtDuration" Text="10" Width="80" PlaceholderText="0 = ∞"/>
+                    </StackPanel>
+                </WrapPanel>
+
+                <!-- Linha 2: GPU (estilo FurMark) -->
+                <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,14,0,0">
+                    <StackPanel>
+                        <WrapPanel x:Name="GpuOptions" IsEnabled="False">
+                            <StackPanel Margin="0,0,24,0">
+                                <TextBlock Text="GPU · RESOLUÇÃO" Classes="label"/>
+                                <StackPanel x:Name="GpuResPanel" Orientation="Horizontal">
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuRes" Content="720p" Tag="1280x720" Margin="0,0,6,0"/>
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuRes" Content="1080p" Tag="1920x1080" Margin="0,0,6,0" IsChecked="True"/>
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuRes" Content="1440p" Tag="2560x1440" Margin="0,0,6,0"/>
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuRes" Content="Tela cheia" Tag="full" Margin="0"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,24,0">
+                                <TextBlock Text="ANTI-ALIASING" Classes="label"/>
+                                <StackPanel x:Name="GpuMsaaPanel" Orientation="Horizontal">
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuMsaa" Content="Off" Tag="1" Margin="0,0,6,0"/>
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuMsaa" Content="4x MSAA" Tag="4" Margin="0,0,6,0" IsChecked="True"/>
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuMsaa" Content="8x MSAA" Tag="8" Margin="0"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,24,0">
+                                <TextBlock Text="INTENSIDADE" Classes="label"/>
+                                <StackPanel x:Name="GpuIntensityPanel" Orientation="Horizontal">
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuInt" Content="Normal" Tag="96,32" Margin="0,0,6,0"/>
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuInt" Content="Alta" Tag="128,48" Margin="0,0,6,0" IsChecked="True"/>
+                                    <RadioButton Classes="chip" GroupName="Stress.GpuInt" Content="Extrema" Tag="160,64" Margin="0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </WrapPanel>
+                        <TextBlock x:Name="GpuWinOnlyNote" IsVisible="False" Foreground="{DynamicResource Faint}" FontSize="12" TextWrapping="Wrap"
+                                   Text="O stress de GPU usa Direct3D e só está disponível no Windows."/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Center" Margin="20,0,0,0">
+                    <Button x:Name="BtnStress" Classes="primary" Content="INICIAR" MinWidth="150" Click="BtnStress_Click"/>
+                    <TextBlock x:Name="StressHint" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" FontSize="12"
+                               MaxWidth="220" Margin="0,10,0,0" TextAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Leituras -->
+        <UniformGrid Grid.Row="2" Columns="8" Margin="-4,0,-4,14">
+            <Border x:Name="StatusCard" Classes="card stat">
+                <StackPanel>
+                    <TextBlock x:Name="StStatusLabel" Text="STATUS" Classes="label"/>
+                    <TextBlock x:Name="StStatus" Text="Parado" FontSize="18" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="card stat">
+                <StackPanel>
+                    <TextBlock Text="TEMPO" Classes="label"/>
+                    <TextBlock x:Name="StElapsed" Text="00:00:00" Classes="statvalue"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="card stat">
+                <StackPanel>
+                    <TextBlock Text="TEMP. CPU" Classes="label"/>
+                    <TextBlock x:Name="StTemp" Text="—" Classes="statvalue"/>
+                    <TextBlock x:Name="StTempMax" Text="máx. —" Classes="statsub"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="card stat">
+                <StackPanel>
+                    <TextBlock Text="CONSUMO CPU" Classes="label"/>
+                    <TextBlock x:Name="StPower" Text="—" Classes="statvalue"/>
+                    <TextBlock x:Name="StLoad" Text="carga —" Classes="statsub"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="card stat">
+                <StackPanel>
+                    <TextBlock Text="TEMP. GPU" Classes="label"/>
+                    <TextBlock x:Name="StGpuTemp" Text="—" Classes="statvalue"/>
+                    <TextBlock x:Name="StGpuTempMax" Text="máx. —" Classes="statsub"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="card stat">
+                <StackPanel>
+                    <TextBlock Text="CONSUMO GPU" Classes="label"/>
+                    <TextBlock x:Name="StGpuPower" Text="—" Classes="statvalue"/>
+                    <TextBlock x:Name="StGpuCap" Text="—" Classes="statsub"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="card stat">
+                <StackPanel>
+                    <TextBlock Text="FPS (GPU)" Classes="label"/>
+                    <TextBlock x:Name="StFps" Text="—" Classes="statvalue"/>
+                    <TextBlock x:Name="StFpsAvg" Text="média —" Classes="statsub"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="card stat">
+                <StackPanel>
+                    <TextBlock Text="RAM" Classes="label"/>
+                    <TextBlock x:Name="StRam" Text="—" Classes="statvalue"/>
+                    <TextBlock Text="passes / erros" Classes="statsub"/>
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- Gráfico -->
+        <Border Grid.Row="3" Classes="card" Margin="0" Padding="18,14,18,12">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <TextBlock Text="TEMPERATURAS — ÚLTIMOS 5 MIN" Classes="label" Margin="0"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Rectangle Width="14" Height="2" Fill="{DynamicResource Fg}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="CPU" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,0,16,0"/>
+                        <Rectangle Width="14" Height="2" Fill="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="GPU" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,0,16,0"/>
+                        <Line StartPoint="0,0" EndPoint="14,0" Stroke="{DynamicResource Muted}" StrokeThickness="1" StrokeDashArray="3,2"
+                              VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="limites" Foreground="{DynamicResource Muted}" FontSize="11"/>
+                    </StackPanel>
+                </Grid>
+                <Canvas x:Name="TempChart" ClipToBounds="True" Background="Transparent" SizeChanged="TempChart_SizeChanged"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Divisória: arraste para aumentar ou diminuir o registro -->
+        <GridSplitter Grid.Row="4" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                      ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="Transparent"
+                      ToolTip.Tip="Arraste para redimensionar o registro"/>
+
+        <!-- Log -->
+        <Border Grid.Row="5" Classes="card" Padding="18,14,10,10">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="REGISTRO" Classes="label"/>
+                <TextBlock x:Name="StressHw" DockPanel.Dock="Top" Foreground="{DynamicResource Muted}" FontSize="12"
+                           TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <ListBox x:Name="StressLog" Classes="plain" FontFamily="{DynamicResource Mono}" FontSize="12"
+                         Foreground="{DynamicResource Muted}"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</pages:PageBase>

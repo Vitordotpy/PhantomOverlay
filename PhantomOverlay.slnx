@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PhantomOverlay.App/PhantomOverlay.App.csproj" />
+    <Project Path="src/PhantomOverlay.Core/PhantomOverlay.Core.csproj" />
+    <Project Path="src/PhantomOverlay.Installer/PhantomOverlay.Installer.csproj" />
+  </Folder>
+</Solution>
