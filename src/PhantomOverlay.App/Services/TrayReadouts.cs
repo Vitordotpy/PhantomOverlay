@@ -15,7 +15,8 @@ public sealed record TrayMetric(string Key, string Label, string Short, string U
 
 /// <summary>
 /// Leituras fixas ao lado do relógio. Dois jeitos (Settings.TrayReadoutsMode):
-/// "taskbar" (Windows): texto "CPU: 56%" dentro da barra de tarefas, à esquerda da bandeja (TaskbarBand);
+/// "taskbar": texto "CPU: 56%" dentro da barra de tarefas, à esquerda da bandeja (Windows: TaskbarBand), ou ao lado
+///            do ícone do app no painel (Linux: LinuxPanelLabel, rótulo do AppIndicator; sem cores por item);
 /// "icons": um ícone na bandeja por item, com o número desenhado (no Windows 11 promovido para fora da seta ^).
 /// Atualiza a cada segundo.
 /// </summary>
@@ -52,7 +53,13 @@ public static class TrayReadouts
         };
     }
 
-    private static string ModeNow => OperatingSystem.IsWindows() && Hub.Settings.TrayReadoutsMode == "taskbar" ? "taskbar" : "icons";
+    private static string ModeNow =>
+        Hub.Settings.TrayReadoutsMode == "taskbar" && (OperatingSystem.IsWindows() || (OperatingSystem.IsLinux() && !_panelFailed))
+            ? "taskbar" : "icons";
+
+    // Linux: item de painel com rótulo (modo "taskbar").
+    private static LinuxPanelLabel? _panel;
+    private static bool _panelCreating, _panelFailed;
 
     private static readonly Dictionary<string, TrayIcon> _icons = new();
     private static readonly Dictionary<string, string> _lastText = new();
@@ -83,6 +90,11 @@ public static class TrayReadouts
         {
             if (taskbar && wanted.Count > 0) EnsureBand();
             else CloseBand();
+        }
+        if (OperatingSystem.IsLinux())
+        {
+            if (taskbar && wanted.Count > 0) EnsurePanel();
+            else ClosePanel();
         }
 
         // Ícones na bandeja
@@ -136,6 +148,7 @@ public static class TrayReadouts
     private static void Update()
     {
         if (OperatingSystem.IsWindows()) UpdateBand();
+        if (_panel != null) UpdatePanel();
 
         foreach (var (key, icon) in _icons)
         {
@@ -150,6 +163,47 @@ public static class TrayReadouts
             icon.Icon = Render(text, colorHex);
             icon.ToolTipText = v != null ? $"{L.T(m.Label)}: {FormatValue(m, v)}" : $"{L.T(m.Label)}: {L.T("sem leitura")}";
         }
+    }
+
+    // ---------------- Linux: rótulo no painel ----------------
+
+    private static void EnsurePanel()
+    {
+        if (_panel != null || _panelCreating) return;
+        _panelCreating = true;
+        var app = Application.Current as App;
+        _ = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            var panel = await LinuxPanelLabel.CreateAsync(() => app?.ShowMain(), () => app?.Exit());
+            _panelCreating = false;
+            if (panel == null)
+            {
+                _panelFailed = true; // sem painel que aceite o item: volta aos ícones
+                Apply();
+                return;
+            }
+            if (ModeNow != "taskbar" || !Hub.Settings.TrayReadouts.Any(k => All.Any(m => m.Key == k))) { panel.Dispose(); return; }
+            _panel = panel;
+            App.SetMainTrayVisible(false); // o item do rótulo já tem o ícone e o menu do app
+            UpdatePanel();
+        });
+    }
+
+    private static void ClosePanel()
+    {
+        if (_panel == null) return;
+        _panel.Dispose();
+        _panel = null;
+        App.SetMainTrayVisible(true);
+    }
+
+    private static void UpdatePanel()
+    {
+        var metrics = Hub.Settings.TrayReadouts.Select(k => All.FirstOrDefault(m => m.Key == k)).OfType<TrayMetric>().ToList();
+        var values = metrics.Select(m => (m, v: ReadSafe(m))).ToList();
+        string label = string.Join("   ", values.Select(x => $"{x.m.Short}: {FormatValue(x.m, x.v)}"));
+        string tip = string.Join("\n", values.Select(x => $"{L.T(x.m.Label)}: {(x.v != null ? FormatValue(x.m, x.v) : L.T("sem leitura"))}"));
+        _panel?.Set(label, tip);
     }
 
     // ---------------- Faixa na barra de tarefas ----------------
@@ -357,6 +411,8 @@ public static class TrayReadouts
     public static void Stop()
     {
         CloseBand();
+        _panel?.Dispose();
+        _panel = null;
         foreach (var i in _icons.Values) { i.IsVisible = false; i.Dispose(); }
         _icons.Clear();
     }

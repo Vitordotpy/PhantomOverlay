@@ -94,6 +94,12 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Mostra ou esconde o ícone principal da bandeja (no Linux, o rótulo do painel o substitui).</summary>
+    public static void SetMainTrayVisible(bool visible)
+    {
+        if ((Current as App)?._tray is { } t) t.IsVisible = visible;
+    }
+
     public void ShowMain()
     {
         if (_main == null) return;
