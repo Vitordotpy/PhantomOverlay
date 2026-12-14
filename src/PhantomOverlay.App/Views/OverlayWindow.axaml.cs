@@ -14,7 +14,7 @@ namespace PhantomOverlay.Views;
 /// tela cheia (que o Windows apresenta via flip); não aparece em tela cheia exclusiva legada.
 /// No Windows os cliques atravessam a janela (WS_EX_TRANSPARENT | WS_EX_LAYERED) e ela segue o monitor do jogo.
 ///
-/// Posição livre: Settings.OverlayPosX/Y são frações do espaço livre do monitor (0 = encosta à esquerda/topo,
+/// Posição livre: OverlayStyle.PosX/Y (do perfil em uso) são frações do espaço livre do monitor (0 = encosta à esquerda/topo,
 /// 1 = à direita/base), então a posição vale em qualquer resolução. No modo de posicionar (SetEditMode) a janela
 /// deixa de ser atravessada pelos cliques e pode ser arrastada; ao soltar, PositionPicked devolve as frações.
 /// </summary>
@@ -27,12 +27,17 @@ public partial class OverlayWindow : Window
 
     public bool Editing { get; private set; }
 
+    /// <summary>Captura de desenvolvimento: a janela existe e tem tamanho, mas fica 100% transparente (não aparece sobre o jogo).</summary>
+    public static bool DevInvisible { get; set; }
+
     private IntPtr _hwnd, _hook;
     private IntPtr _monitor;                       // monitor do jogo (o da última janela ativa de outro programa)
     private readonly WinEventProc? _onForeground;  // guardado num campo para o GC não coletar o callback
     private double _appliedScale = -1;
 
-    private static AppSettings S => Hub.Settings;
+    /// <summary>Perfil em uso (o do jogo em primeiro plano, ou o que está sendo posicionado).</summary>
+    public OverlayStyle Style { get; private set; } = Hub.Settings.Overlay;
+    private OverlayStyle S => Style;
 
     public OverlayWindow()
     {
@@ -65,7 +70,14 @@ public partial class OverlayWindow : Window
         PositionChanged += (_, _) => { if (Editing) PickFromPosition(); };
     }
 
-    /// <summary>Reaplica cores, fundo, disposição e tamanho salvos.</summary>
+    /// <summary>Troca o perfil em uso e reaplica tudo.</summary>
+    public void SetStyle(OverlayStyle style)
+    {
+        Style = style;
+        ApplySettings();
+    }
+
+    /// <summary>Reaplica cores, fundo, disposição e tamanho do perfil em uso.</summary>
     public void ApplySettings()
     {
         View.ApplyStyle(S);
@@ -74,7 +86,31 @@ public partial class OverlayWindow : Window
     }
 
     public void Update(FrameStats? f, IReadOnlyList<OverlayLine> lines, IReadOnlySet<string> show, string? extra)
-        => View.Update(f, lines, show, extra);
+    {
+        View.Update(f, lines, show, extra);
+        FitToContent();
+    }
+
+    /// <summary>Captura de desenvolvimento: estica a janela por fora (como o Windows faz ao trocar a resolução).</summary>
+    public void DevStretch(int extra)
+    {
+        if (!OperatingSystem.IsWindows() || _hwnd == IntPtr.Zero || !GetWindowRect(_hwnd, out var r)) return;
+        SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, r.Right - r.Left + extra, r.Bottom - r.Top, SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+
+    /// <summary>
+    /// A janela tem que ter o tamanho exato do conteúdo (a posição nas bordas depende disso). O Avalonia desliga o
+    /// "ajustar ao conteúdo" quando a janela é redimensionada por fora (ex.: o jogo troca a resolução da tela); aqui ele volta.
+    /// </summary>
+    private void FitToContent()
+    {
+        if (Editing) return;
+        var want = ScaleHost.DesiredSize;
+        bool off = want.Width > 0 && (Math.Abs(ClientSize.Width - want.Width) > 1 || Math.Abs(ClientSize.Height - want.Height) > 1);
+        if (SizeToContent == SizeToContent.WidthAndHeight && !off) return;
+        SizeToContent = SizeToContent.Manual;
+        SizeToContent = SizeToContent.WidthAndHeight;
+    }
 
     public void Reposition() => KeepOnTop();
 
@@ -105,26 +141,27 @@ public partial class OverlayWindow : Window
     // ---------------- Posição, monitor e tamanho ----------------
 
     /// <summary>Frações salvas; sem elas, o canto antigo.</summary>
-    public static (double X, double Y) Fractions(AppSettings s)
-        => (s.OverlayPosX ?? (s.OverlayCorner.EndsWith('R') ? 1 : 0),
-            s.OverlayPosY ?? (s.OverlayCorner.StartsWith('B') ? 1 : 0));
+    public static (double X, double Y) Fractions(OverlayStyle s) => (s.PosX ?? 0, s.PosY ?? 0);
 
     /// <summary>
     /// Escala do conteúdo. Com "ajustar à resolução", o overlay ocupa a mesma fração da tela em qualquer monitor:
     /// 100% em 1080p, 133% em 1440p, 200% em 4K (descontando a escala de DPI do Windows, que já amplia a janela).
     /// </summary>
-    public static double EffectiveScale(AppSettings s, int monitorPixelHeight, double dpiScaling)
+    public static double EffectiveScale(OverlayStyle s, int monitorPixelHeight, double dpiScaling)
     {
-        double scale = s.OverlayScale <= 0 ? 1 : s.OverlayScale;
-        if (s.OverlayAutoScale && monitorPixelHeight > 0)
+        double scale = s.Scale <= 0 ? 1 : s.Scale;
+        if (s.AutoScale && monitorPixelHeight > 0)
             scale *= monitorPixelHeight / 1080.0 / Math.Max(0.5, dpiScaling);
         return Math.Clamp(scale, 0.3, 5);
     }
 
-    private static int EdgeMargin(PixelRect mon) => (int)Math.Round(Math.Max(8, mon.Height / 90.0)); // ~12 px em 1080p
+    /// <summary>Distância da borda como fração da altura do monitor (a configuração é em pixels de 1080p).</summary>
+    public static double EdgeFraction(OverlayStyle s) => Math.Clamp(s.EdgeMargin, 0, 100) / 1080.0;
+
+    private int EdgeMargin(PixelRect mon) => (int)Math.Round(mon.Height * EdgeFraction(S));
 
     /// <summary>Posição (pixels físicos) no monitor dado pelas frações salvas, sempre dentro da tela.</summary>
-    private static PixelPoint ComputePosition(PixelRect monitor, PixelSize size)
+    private PixelPoint ComputePosition(PixelRect monitor, PixelSize size)
     {
         var (fx, fy) = Fractions(S);
         int m = EdgeMargin(monitor);
@@ -137,7 +174,7 @@ public partial class OverlayWindow : Window
     private PixelRect? TargetMonitor()
     {
         var all = Screens.All;
-        if (S.OverlayMonitor >= 0 && S.OverlayMonitor < all.Count) return all[S.OverlayMonitor].Bounds;
+        if (S.Monitor >= 0 && S.Monitor < all.Count) return all[S.Monitor].Bounds;
         if (OperatingSystem.IsWindows())
         {
             if (_monitor == IntPtr.Zero) _monitor = MonitorFromPoint(new POINT(), MONITOR_DEFAULTTOPRIMARY);
@@ -216,7 +253,7 @@ public partial class OverlayWindow : Window
         int want = (int)ExStyleFor((uint)ex);
         if (ex != want) SetWindowLong(_hwnd, GWL_EXSTYLE, want);
         // Janela "layered" sem atributos não é desenhada: opacidade total, o fundo transparente do Avalonia continua valendo.
-        SetLayeredWindowAttributes(_hwnd, 0, 255, LWA_ALPHA);
+        SetLayeredWindowAttributes(_hwnd, 0, (byte)(DevInvisible ? 0 : 255), LWA_ALPHA);
     }
 
     /// <summary>Segue o monitor da janela ativa, a não ser que seja do próprio PhantomOverlay.</summary>

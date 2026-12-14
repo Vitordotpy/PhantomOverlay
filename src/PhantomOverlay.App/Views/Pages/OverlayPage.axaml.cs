@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using LibreHardwareMonitor.Hardware;
+using PhantomOverlay.Controls;
 using PhantomOverlay.Services;
 
 namespace PhantomOverlay.Views.Pages;
@@ -29,9 +30,17 @@ public partial class OverlayPage : PageBase
     private IntPtr _hotkeyHwnd;
 
     private HashSet<string>? _ovShow;
-    private HashSet<string> OvShow => _ovShow ??= Hub.Settings.OverlayItems is { } l ? l.ToHashSet() : OverlayMetrics.Defaults();
+    /// <summary>Itens do perfil em edição (caixas de seleção e pré-visualização).</summary>
+    private HashSet<string> OvShow => _ovShow ??= Ed.Shown();
 
     private static AppSettings S => Hub.Settings;
+
+    /// <summary>Perfil em edição ("" = Padrão) e o estilo dele: tudo o que a tela mostra e muda.</summary>
+    private string _editId = "";
+    private OverlayStyle Ed => S.OverlayStyleOf(_editId) ?? S.Overlay;
+    /// <summary>Jogo em primeiro plano (chave de GameMatcher) e o perfil que vale para ele.</summary>
+    private string? _gameKey;
+    private string _activeId = "";
 
     public OverlayPage()
     {
@@ -40,8 +49,15 @@ public partial class OverlayPage : PageBase
         LoadOptions();
         BuildOverlayPicker();
         BuildRules();
+        BuildLabelColors();
         WireOptions();
+        FillProfiles();
         _loading = false;
+
+        // Perfis por jogo: a lista de jogos vem da mesma busca da tela de jogos.
+        GameMatcher.GamesChanged += () => Dispatcher.UIThread.Post(BuildGameRows);
+        if (!GameMatcher.Scanned) GameMatcher.ScanInBackground(S.CustomGames);
+        BuildGameRows();
 
         Hub.GpusLoaded += InitOverlay;
         if (Hub.GpusReady) InitOverlay();
@@ -69,6 +85,8 @@ public partial class OverlayPage : PageBase
             bool was = _loading;
             _loading = true;
             BuildRules();
+            BuildLabelColors();
+        BuildLabelColors();
             _loading = was;
         }
         FillMonitors();
@@ -126,8 +144,8 @@ public partial class OverlayPage : PageBase
         _overlay.ApplySettings();
         _overlay.PositionPicked += (fx, fy, monitor) =>
         {
-            S.OverlayPosX = fx; S.OverlayPosY = fy;
-            if (S.OverlayMonitor >= 0 && monitor >= 0) S.OverlayMonitor = monitor; // monitor fixo: segue para onde foi arrastado
+            Ed.PosX = fx; Ed.PosY = fy;
+            if (Ed.Monitor >= 0 && monitor >= 0) Ed.Monitor = monitor; // monitor fixo: segue para onde foi arrastado
             SaveSoon();
             UpdatePad();
         };
@@ -154,22 +172,37 @@ public partial class OverlayPage : PageBase
         if (!want && !IsVisible) { _overlay?.Hide(); return; }
 
         var f = OperatingSystem.IsWindows() ? Hub.Frames.GetForegroundStats() : null;
-        var lines = BuildOverlayLines(f);
-        string? extra = OvShow.Contains("clock") ? DateTime.Now.ToString("HH:mm") : null;
+        // Captura de desenvolvimento: PHANTOM_SHOT_FPS=171 simula um jogo na pré-visualização (sem salvar).
+        if (f == null && AppSettings.ReadOnly && double.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHOT_FPS"),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double fakeFps) && fakeFps > 0)
+            f = new FrameStats(0, Environment.GetEnvironmentVariable("PHANTOM_SHOT_GAMENAME") ?? "jogo.exe", fakeFps, 1000 / fakeFps, fakeFps * 0.72,
+                Enumerable.Range(0, 120).Select(i => 1000 / fakeFps * (1 + 0.15 * Math.Sin(i * 0.7) + (i % 37 == 0 ? 0.8 : 0))).ToList());
+        // Perfil do momento: o do jogo em primeiro plano (ou o de todos os jogos); fora de jogo, o Padrão.
+        // Enquanto se posiciona na tela, a janela mostra o perfil em edição.
+        _gameKey = f == null ? null : f.ProcessId == 0 ? GameMatcher.ExeKey(f.ProcessName) : GameMatcher.KeyFor(f.ProcessId, f.ProcessName);
+        _activeId = S.OverlayProfileFor(_gameKey);
+        var winStyle = _overlay?.Editing == true ? Ed : S.OverlayStyleOf(_activeId) ?? S.Overlay;
+        string? Clock(ISet<string> show) => show.Contains("clock") ? DateTime.Now.ToString("HH:mm") : null;
 
+        List<OverlayLine>? previewLines = null;
         if (ShouldShow(f))
         {
             var w = EnsureWindow();
+            if (!ReferenceEquals(w.Style, winStyle)) w.SetStyle(winStyle);
+            HashSet<string> show = ReferenceEquals(winStyle, Ed) ? OvShow : winStyle.Shown();
+            var lines = BuildOverlayLines(f, show);
+            if (ReferenceEquals(show, OvShow)) previewLines = lines;
             if (!w.IsVisible) w.Show();
-            w.Update(f, lines, OvShow, extra);
+            w.Update(f, lines, show, Clock(show));
             w.KeepOnTop(); // o jogo pode ter passado na frente (janela sem borda "sempre no topo")
         }
         else _overlay?.Hide();
 
         if (IsVisible)
         {
-            Preview.Update(f, lines, OvShow, extra);
+            Preview.Update(f, previewLines ?? BuildOverlayLines(f, OvShow), OvShow, Clock(OvShow));
             UpdateOverlayStatus(f);
+            UpdateActiveProfileText();
             UpdatePad();
         }
     }
@@ -203,17 +236,18 @@ public partial class OverlayPage : PageBase
     {
         _loading = true;
         Check(ShowModePanel, S.OverlayShowMode);
-        Check(LayoutPanel, S.OverlayHorizontal ? "h" : "v");
-        SldScale.Value = Math.Round(S.OverlayScale * 100);
-        ChkAutoScale.IsChecked = S.OverlayAutoScale;
-        SldOpacity.Value = S.OverlayOpacity;
-        SldTextSize.Value = S.OverlayTextSize;
-        SldFpsSize.Value = S.OverlayFpsSize;
-        ChkColorize.IsChecked = S.OverlayColorize;
-        PickLabel.Color = ParseColor(S.OverlayLabelColor, "#8C8C8C");
-        PickValue.Color = ParseColor(S.OverlayValueColor, "#F5F5F5");
-        PickWarn.Color = ParseColor(S.OverlayWarnColor, "#FFC24B");
-        PickCrit.Color = ParseColor(S.OverlayCritColor, "#FF5A5A");
+        Check(LayoutPanel, Ed.Horizontal ? "h" : "v");
+        SldScale.Value = Math.Round(Ed.Scale * 100);
+        ChkAutoScale.IsChecked = Ed.AutoScale;
+        SldOpacity.Value = Ed.Opacity;
+        SldEdge.Value = Ed.EdgeMargin;
+        SldTextSize.Value = Ed.TextSize;
+        SldFpsSize.Value = Ed.FpsSize;
+        ChkColorize.IsChecked = Ed.Colorize;
+        PickLabel.Color = ParseColor(Ed.LabelColor, "#8C8C8C");
+        PickValue.Color = ParseColor(Ed.ValueColor, "#F5F5F5");
+        PickWarn.Color = ParseColor(Ed.WarnColor, "#FFC24B");
+        PickCrit.Color = ParseColor(Ed.CritColor, "#FF5A5A");
         FillMonitors();
         UpdateTexts();
         _loading = false;
@@ -225,20 +259,21 @@ public partial class OverlayPage : PageBase
             rb.IsCheckedChanged += (_, _) => QueueSave();
         SldScale.ValueChanged += (_, _) => QueueSave();
         SldOpacity.ValueChanged += (_, _) => QueueSave();
+        SldEdge.ValueChanged += (_, _) => QueueSave();
         SldTextSize.ValueChanged += (_, _) => QueueSave();
         SldFpsSize.ValueChanged += (_, _) => QueueSave();
         ChkAutoScale.IsCheckedChanged += (_, _) => QueueSave();
         ChkColorize.IsCheckedChanged += (_, _) => QueueSave();
         CmbMonitor.SelectionChanged += (_, _) => QueueSave();
         foreach (var p in new[] { PickLabel, PickValue, PickWarn, PickCrit })
-            p.ColorChanged += (_, _) => QueueSave();
+            p.ColorChanged += _ => QueueSave();
 
         Pad.Dragging += (fx, fy) =>
         {
-            S.OverlayPosX = fx; S.OverlayPosY = fy;
+            Ed.PosX = fx; Ed.PosY = fy;
             _overlay?.Reposition();
         };
-        Pad.Picked += (fx, fy) => { S.OverlayPosX = fx; S.OverlayPosY = fy; SaveSoon(); };
+        Pad.Picked += (fx, fy) => { Ed.PosX = fx; Ed.PosY = fy; SaveSoon(); };
     }
 
     private void QueueSave()
@@ -259,18 +294,26 @@ public partial class OverlayPage : PageBase
     {
         _queued = false;
         S.OverlayShowMode = CheckedTag(ShowModePanel) ?? "always";
-        S.OverlayHorizontal = CheckedTag(LayoutPanel) == "h";
-        S.OverlayScale = Math.Round(SldScale.Value) / 100.0;
-        S.OverlayAutoScale = ChkAutoScale.IsChecked == true;
-        S.OverlayOpacity = (int)Math.Round(SldOpacity.Value);
-        S.OverlayTextSize = Math.Round(SldTextSize.Value);
-        S.OverlayFpsSize = Math.Round(SldFpsSize.Value);
-        S.OverlayColorize = ChkColorize.IsChecked == true;
-        S.OverlayLabelColor = Hex(PickLabel.Color);
-        S.OverlayValueColor = Hex(PickValue.Color);
-        S.OverlayWarnColor = Hex(PickWarn.Color);
-        S.OverlayCritColor = Hex(PickCrit.Color);
-        if (CmbMonitor.SelectedItem is ComboBoxItem { Tag: int mon }) S.OverlayMonitor = mon;
+        Ed.Horizontal = CheckedTag(LayoutPanel) == "h";
+        Ed.Scale = Math.Round(SldScale.Value) / 100.0;
+        Ed.AutoScale = ChkAutoScale.IsChecked == true;
+        Ed.Opacity = (int)Math.Round(SldOpacity.Value);
+        Ed.EdgeMargin = Math.Round(SldEdge.Value);
+        Ed.TextSize = Math.Round(SldTextSize.Value);
+        Ed.FpsSize = Math.Round(SldFpsSize.Value);
+        Ed.Colorize = ChkColorize.IsChecked == true;
+        string labelBefore = Ed.LabelColor;
+        Ed.LabelColor = Hex(PickLabel.Color);
+        if (labelBefore != Ed.LabelColor) // rótulos sem cor própria seguem a geral: atualiza o que eles mostram
+        {
+            _loading = true;
+            BuildLabelColors();
+            _loading = false;
+        }
+        Ed.ValueColor = Hex(PickValue.Color);
+        Ed.WarnColor = Hex(PickWarn.Color);
+        Ed.CritColor = Hex(PickCrit.Color);
+        if (CmbMonitor.SelectedItem is ComboBoxItem { Tag: int mon }) Ed.Monitor = mon;
         SaveSoon();
         ApplyStyle();
     }
@@ -278,18 +321,21 @@ public partial class OverlayPage : PageBase
     private void ApplyStyle()
     {
         UpdateTexts();
-        Preview.ApplyStyle(S);
+        Preview.ApplyStyle(Ed);
         _overlay?.ApplySettings();
         UpdatePad();
+        Pad.EdgeFraction = OverlayWindow.EdgeFraction(Ed);
+        Pad.InvalidateVisual(); // a distância da borda muda o desenho mesmo sem mudar a posição
         UpdateOverlay();
     }
 
     private void UpdateTexts()
     {
-        ScaleText.Text = S.OverlayAutoScale ? L.F("{0:0}% × resolução", S.OverlayScale * 100) : $"{S.OverlayScale * 100:0}%";
-        TextSizeText.Text = $"{S.OverlayTextSize:0} pt";
-        FpsSizeText.Text = $"{S.OverlayFpsSize:0} pt";
-        OpacityText.Text = S.OverlayOpacity == 0 ? L.T("sem fundo") : $"{S.OverlayOpacity}%";
+        ScaleText.Text = Ed.AutoScale ? L.F("{0:0}% × resolução", Ed.Scale * 100) : $"{Ed.Scale * 100:0}%";
+        TextSizeText.Text = $"{Ed.TextSize:0} pt";
+        FpsSizeText.Text = $"{Ed.FpsSize:0} pt";
+        OpacityText.Text = Ed.Opacity == 0 ? L.T("sem fundo") : $"{Ed.Opacity}%";
+        EdgeText.Text = Ed.EdgeMargin <= 0 ? L.T("encostado") : $"{Ed.EdgeMargin:0} px";
         ShowModeHint.Text = S.OverlayShowMode switch
         {
             "games" => OperatingSystem.IsWindows()
@@ -335,7 +381,7 @@ public partial class OverlayPage : PageBase
             items.Add(new ComboBoxItem { Content = text, Tag = i });
         }
         CmbMonitor.ItemsSource = items;
-        CmbMonitor.SelectedItem = items.FirstOrDefault(x => (int)x.Tag! == S.OverlayMonitor) ?? items[0];
+        CmbMonitor.SelectedItem = items.FirstOrDefault(x => (int)x.Tag! == Ed.Monitor) ?? items[0];
         _loading = was;
     }
 
@@ -344,12 +390,12 @@ public partial class OverlayPage : PageBase
     {
         var all = Screens?.All;
         if (all == null || all.Count == 0) return null;
-        return S.OverlayMonitor >= 0 && S.OverlayMonitor < all.Count ? all[S.OverlayMonitor] : Screens!.Primary ?? all[0];
+        return Ed.Monitor >= 0 && Ed.Monitor < all.Count ? all[Ed.Monitor] : Screens!.Primary ?? all[0];
     }
 
     private void UpdatePad()
     {
-        var (fx, fy) = OverlayWindow.Fractions(S);
+        var (fx, fy) = OverlayWindow.Fractions(Ed);
         Pad.PosX = fx; Pad.PosY = fy;
         var sc = PadScreen();
         if (sc == null) return;
@@ -357,7 +403,7 @@ public partial class OverlayPage : PageBase
         Pad.Aspect = b.Width / (double)Math.Max(1, b.Height);
         Pad.Caption = $"{b.Width}×{b.Height}";
         // Tamanho do overlay na tela: o desenho (em DIPs) × escala efetiva × DPI do monitor, em pixels físicos.
-        double eff = OverlayWindow.EffectiveScale(S, b.Height, sc.Scaling);
+        double eff = OverlayWindow.EffectiveScale(Ed, b.Height, sc.Scaling);
         var size = Preview.Bounds.Size;
         if (size.Width > 0)
             Pad.BoxFraction = new Size(size.Width * eff * sc.Scaling / b.Width, size.Height * eff * sc.Scaling / b.Height);
@@ -370,8 +416,8 @@ public partial class OverlayPage : PageBase
     {
         if ((sender as Control)?.Tag is not string tag) return;
         var parts = tag.Split(',');
-        S.OverlayPosX = double.Parse(parts[0], CultureInfo.InvariantCulture);
-        S.OverlayPosY = double.Parse(parts[1], CultureInfo.InvariantCulture);
+        Ed.PosX = double.Parse(parts[0], CultureInfo.InvariantCulture);
+        Ed.PosY = double.Parse(parts[1], CultureInfo.InvariantCulture);
         SaveSoon();
         UpdatePad();
         _overlay?.Reposition();
@@ -391,6 +437,193 @@ public partial class OverlayPage : PageBase
         if (on) { w.Show(); w.Reposition(); }
     }
 
+    // ---------------- Perfis ----------------
+
+    private string ProfileName(string id) => id == "" ? L.T("Padrão") : S.OverlayProfiles.FirstOrDefault(p => p.Id == id)?.Name ?? L.T("Padrão");
+
+    private List<ComboBoxItem> ProfileItems()
+    {
+        var items = new List<ComboBoxItem> { new() { Content = L.T("Padrão"), Tag = "" } };
+        items.AddRange(S.OverlayProfiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+                                        .Select(p => new ComboBoxItem { Content = p.Name, Tag = p.Id }));
+        return items;
+    }
+
+    /// <summary>Preenche "perfil em edição" e "todos os jogos", e refaz a lista de jogos (os nomes podem ter mudado).</summary>
+    private void FillProfiles()
+    {
+        bool was = _loading;
+        _loading = true;
+        if (S.OverlayStyleOf(_editId) == null) _editId = "";
+        var edit = ProfileItems();
+        CmbProfile.ItemsSource = edit;
+        CmbProfile.SelectedItem = edit.First(i => (string)i.Tag! == _editId);
+        var all = ProfileItems();
+        CmbAllGames.ItemsSource = all;
+        CmbAllGames.SelectedItem = all.FirstOrDefault(i => (string)i.Tag! == S.OverlayAllGamesProfile) ?? all[0];
+        BtnRenameProfile.IsEnabled = BtnDeleteProfile.IsEnabled = _editId != "";
+        _loading = was;
+        BuildGameRows();
+    }
+
+    private void CmbProfile_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || CmbProfile.SelectedItem is not ComboBoxItem { Tag: string id } || id == _editId) return;
+        SwitchEdited(id);
+    }
+
+    /// <summary>Passa a editar outro perfil: recarrega todos os controles com os valores dele.</summary>
+    private void SwitchEdited(string id)
+    {
+        _editId = id;
+        _ovShow = null;
+        LoadOptions();
+        _loading = true;
+        BuildOverlayPicker();
+        BuildRules();
+        BuildLabelColors();
+        _loading = false;
+        BtnRenameProfile.IsEnabled = BtnDeleteProfile.IsEnabled = _editId != "";
+        if (_overlay?.Editing == true) _overlay.SetStyle(Ed);
+        ApplyStyle();
+    }
+
+    private async void BtnNewProfile_Click(object? sender, RoutedEventArgs e)
+    {
+        string? name = await Dialogs.Prompt(L.T("Novo perfil"),
+            L.F("Nome do perfil (ex.: o jogo ou o estilo). Ele começa como cópia de \"{0}\".", ProfileName(_editId)));
+        if (name == null) return;
+        var p = new OverlayProfile { Name = name, Style = Ed.Clone() };
+        S.OverlayProfiles.Add(p);
+        S.Save();
+        _editId = p.Id;
+        FillProfiles();
+        SwitchEdited(p.Id);
+    }
+
+    private async void BtnRenameProfile_Click(object? sender, RoutedEventArgs e)
+    {
+        var p = S.OverlayProfiles.FirstOrDefault(x => x.Id == _editId);
+        if (p == null) return;
+        string? name = await Dialogs.Prompt(L.T("Renomear perfil"), L.T("Novo nome do perfil:"), p.Name);
+        if (name == null) return;
+        p.Name = name;
+        S.Save();
+        FillProfiles();
+    }
+
+    private async void BtnDeleteProfile_Click(object? sender, RoutedEventArgs e)
+    {
+        var p = S.OverlayProfiles.FirstOrDefault(x => x.Id == _editId);
+        if (p == null) return;
+        int games = S.OverlayGameProfiles.Count(kv => kv.Value == p.Id);
+        string text = games > 0
+            ? L.F("Excluir o perfil \"{0}\"? {1} jogo(s) que usam ele passam a usar o perfil de todos os jogos.", p.Name, games)
+            : L.F("Excluir o perfil \"{0}\"?", p.Name);
+        if (!await Dialogs.Confirm(text)) return;
+        S.OverlayProfiles.Remove(p);
+        foreach (var k in S.OverlayGameProfiles.Where(kv => kv.Value == p.Id).Select(kv => kv.Key).ToList())
+            S.OverlayGameProfiles.Remove(k);
+        if (S.OverlayAllGamesProfile == p.Id) S.OverlayAllGamesProfile = "";
+        S.Save();
+        FillProfiles();
+        SwitchEdited("");
+    }
+
+    private void CmbAllGames_Changed(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || CmbAllGames.SelectedItem is not ComboBoxItem { Tag: string id }) return;
+        S.OverlayAllGamesProfile = id;
+        S.Save();
+        BuildGameRows(); // o texto "como todos os jogos (…)" muda
+        UpdateOverlay();
+    }
+
+    private void GameProfilesFilter_Changed(object? sender, TextChangedEventArgs e) => BuildGameRows();
+
+    /// <summary>
+    /// Uma linha por jogo instalado (mais os executáveis já escolhidos e o jogo aberto agora, se ele não estiver na
+    /// biblioteca), com o perfil dele. Os jogos com perfil próprio ficam no topo.
+    /// </summary>
+    private void BuildGameRows()
+    {
+        if (GameProfilesPanel == null) return;
+        var entries = GameMatcher.Games.Select(g => (Key: g.Key, Name: g.Name, Store: g.Store)).ToList();
+        var known = entries.Select(x => x.Key).ToHashSet();
+        foreach (var key in S.OverlayGameProfiles.Keys.Append(_gameKey ?? "").Where(k => k.Length > 0 && !known.Contains(k)).Distinct())
+        {
+            entries.Add((key, GameMatcher.DisplayName(key), key.StartsWith("exe:") ? L.T("aberto agora") : ""));
+            known.Add(key);
+        }
+        string q = GameProfilesFilter.Text?.Trim() ?? "";
+        var shown = entries.Where(x => q.Length == 0 || x.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+                           .OrderByDescending(x => S.OverlayGameProfiles.ContainsKey(x.Key))
+                           .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
+                           .ToList();
+
+        int custom = S.OverlayGameProfiles.Count;
+        GameProfilesCount.Text = !GameMatcher.Scanned && entries.Count == 0
+            ? L.T("procurando jogos…")
+            : L.F("{0} jogos · {1} com perfil próprio", entries.Count, custom);
+
+        GameProfilesPanel.Children.Clear();
+        if (GameMatcher.Scanned && entries.Count == 0)
+        {
+            GameProfilesPanel.Children.Add(new TextBlock
+            {
+                Text = L.T("Nenhum jogo encontrado. Adicione jogos na tela Biblioteca, ou abra um jogo: ele aparece aqui."),
+                Foreground = ThemeService.Brush("Faint"), FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            });
+            return;
+        }
+        string allName = ProfileName(S.OverlayAllGamesProfile);
+        foreach (var g in shown)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,260"), Margin = new Thickness(0, 2) };
+            var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            name.Children.Add(new TextBlock { Text = g.Name, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (g.Store.Length > 0)
+                name.Children.Add(new TextBlock { Text = g.Store, FontSize = 11, Foreground = ThemeService.Brush("Faint") });
+            row.Children.Add(name);
+
+            var items = new List<ComboBoxItem> { new() { Content = L.F("Como todos os jogos ({0})", allName), Tag = null } };
+            items.AddRange(ProfileItems());
+            var cmb = new ComboBox { ItemsSource = items, HorizontalAlignment = HorizontalAlignment.Stretch };
+            cmb.Classes.Add("nopersist");
+            cmb.SelectedItem = S.OverlayGameProfiles.TryGetValue(g.Key, out var cur)
+                ? items.FirstOrDefault(i => i.Tag as string == cur) ?? items[0]
+                : items[0];
+            string key = g.Key;
+            cmb.SelectionChanged += (_, _) =>
+            {
+                if (cmb.SelectedItem is not ComboBoxItem it) return;
+                if (it.Tag is string id) S.OverlayGameProfiles[key] = id;
+                else S.OverlayGameProfiles.Remove(key);
+                S.Save();
+                GameProfilesCount.Text = L.F("{0} jogos · {1} com perfil próprio", entries.Count, S.OverlayGameProfiles.Count);
+                UpdateOverlay();
+            };
+            Grid.SetColumn(cmb, 2);
+            row.Children.Add(cmb);
+            GameProfilesPanel.Children.Add(row);
+        }
+    }
+
+    private string? _shownGameKey;
+
+    /// <summary>"Agora: jogo → perfil", e a linha do jogo aberto aparece na lista assim que ele é detectado.</summary>
+    private void UpdateActiveProfileText()
+    {
+        ActiveProfileText.Text = _gameKey == null
+            ? L.F("Agora: fora de jogo · perfil {0}", ProfileName(_activeId))
+            : L.F("Agora: {0} · perfil {1}", GameMatcher.DisplayName(_gameKey), ProfileName(_activeId));
+        if (_gameKey != _shownGameKey)
+        {
+            _shownGameKey = _gameKey;
+            if (_gameKey != null && _gameKey.StartsWith("exe:") && !S.OverlayGameProfiles.ContainsKey(_gameKey)) BuildGameRows();
+        }
+    }
+
     // ---------------- Cores e limites por item ----------------
 
     private bool _rulesFahrenheit;
@@ -401,19 +634,18 @@ public partial class OverlayPage : PageBase
         RulesPanel.Children.Clear();
         foreach (var info in OverlayMetrics.Rules)
         {
-            S.OverlayRules.TryGetValue(info.Key, out var rule);
+            Ed.Rules.TryGetValue(info.Key, out var rule);
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,Auto,24,Auto,24,Auto,*"), Margin = new Thickness(0, 3) };
 
             row.Children.Add(new TextBlock { Text = OverlayMetrics.LabelOf(info.Key), VerticalAlignment = VerticalAlignment.Center });
 
-            var picker = new ColorPicker { IsAlphaEnabled = false, Width = 70, HorizontalAlignment = HorizontalAlignment.Left };
-            picker.Classes.Add("nopersist");
-            picker.Color = ParseColor(rule?.Color ?? S.OverlayValueColor, "#F5F5F5");
+            var picker = new ColorField { HorizontalAlignment = HorizontalAlignment.Left };
+            picker.Color = ParseColor(rule?.Color ?? Ed.ValueColor, "#F5F5F5");
             ToolTip.SetTip(picker, L.T("Cor normal deste item"));
-            picker.ColorChanged += (_, e) =>
+            picker.ColorChanged += c =>
             {
                 if (_loading) return;
-                Rule(info).Color = Hex(e.NewColor);
+                Rule(info).Color = Hex(c);
                 RulesChanged();
             };
             Grid.SetColumn(picker, 1);
@@ -450,31 +682,54 @@ public partial class OverlayPage : PageBase
         }
     }
 
-    /// <summary>Regra do usuário para o item (criada com os limites sugeridos na primeira mudança).</summary>
-    private static OverlayColorRule Rule(OverlayRuleInfo info)
+    /// <summary>Uma cor por rótulo do overlay (FPS, 1% low, GPU...). Sem cor própria, mostra a geral dos rótulos.</summary>
+    private void BuildLabelColors()
     {
-        if (!S.OverlayRules.TryGetValue(info.Key, out var r))
-            S.OverlayRules[info.Key] = r = new OverlayColorRule { Warn = info.Warn, Crit = info.Crit };
+        LabelColorsPanel.Children.Clear();
+        foreach (var (key, text) in OverlayStyle.Labels)
+        {
+            var field = new ColorField { Color = ParseColor(Ed.LabelColorOf(key), "#8C8C8C") };
+            field.ColorChanged += c =>
+            {
+                if (_loading) return;
+                Ed.LabelColors[key] = Hex(c);
+                RulesChanged();
+            };
+            LabelColorsPanel.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 0, 28, 8),
+                Children = { new TextBlock { Text = L.T(text), MinWidth = 64, VerticalAlignment = VerticalAlignment.Center }, field },
+            });
+        }
+    }
+
+    /// <summary>Regra do usuário para o item (criada com os limites sugeridos na primeira mudança).</summary>
+    private OverlayColorRule Rule(OverlayRuleInfo info)
+    {
+        if (!Ed.Rules.TryGetValue(info.Key, out var r))
+            Ed.Rules[info.Key] = r = new OverlayColorRule { Warn = info.Warn, Crit = info.Crit };
         return r;
     }
 
     private void RulesChanged()
     {
         SaveSoon();
-        Preview.ApplyStyle(S);
+        Preview.ApplyStyle(Ed);
         _overlay?.ApplySettings();
         UpdateOverlay();
     }
 
     private void ResetColors_Click(object? sender, RoutedEventArgs e)
     {
-        S.OverlayRules.Clear();
-        S.OverlayColorize = true;
-        S.OverlayLabelColor = "#8C8C8C"; S.OverlayValueColor = "#F5F5F5";
-        S.OverlayWarnColor = "#FFC24B"; S.OverlayCritColor = "#FF5A5A";
+        Ed.Rules.Clear();
+        Ed.LabelColors.Clear();
+        Ed.Colorize = true;
+        Ed.LabelColor = "#8C8C8C"; Ed.ValueColor = "#F5F5F5";
+        Ed.WarnColor = "#FFC24B"; Ed.CritColor = "#FF5A5A";
         LoadOptions();
         _loading = true;
         BuildRules();
+        BuildLabelColors();
         _loading = false;
         SaveSoon();
         ApplyStyle();
@@ -508,8 +763,9 @@ public partial class OverlayPage : PageBase
 
     private void SaveOverlayItems()
     {
-        Hub.Settings.OverlayItems = OverlayMetrics.All.Select(m => m.Key).Where(OvShow.Contains).ToList();
+        Ed.Items = OverlayMetrics.All.Select(m => m.Key).Where(OvShow.Contains).ToList();
         Hub.Settings.Save();
+        if (_overlay != null && ReferenceEquals(_overlay.Style, Ed)) _overlay.ApplySettings();
         UpdateOverlay();
     }
 
@@ -576,9 +832,8 @@ public partial class OverlayPage : PageBase
 
     /// <summary>Monta as linhas GPU / VRAM / CPU / RAM só com o que foi escolhido; linha vazia não aparece.
     /// Cada valor leva a chave e o número, para o overlay colorir pelos limites.</summary>
-    private List<OverlayLine> BuildOverlayLines(FrameStats? f)
+    private List<OverlayLine> BuildOverlayLines(FrameStats? f, ISet<string> show)
     {
-        var show = OvShow;
         var s = BottleneckAnalyzer.Sample(Hub.Monitor, Hub.Gpus.FirstOrDefault(), f);
         var lines = new List<OverlayLine>();
         // Temperaturas: texto na unidade escolhida; o valor (para as cores) continua em °C, como os limites.

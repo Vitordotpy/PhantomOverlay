@@ -6,7 +6,8 @@
         TransparencyLevelHint="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         CanResize="False" Focusable="False" SizeToContent="WidthAndHeight" UseLayoutRounding="True"
         WindowStartupLocation="Manual">
-    <LayoutTransformControl x:Name="ScaleHost">
+    <!-- Alinhado em cima e à esquerda: se a janela ficar maior que o conteúdo, o fundo escuro não estica junto. -->
+    <LayoutTransformControl x:Name="ScaleHost" HorizontalAlignment="Left" VerticalAlignment="Top">
         <views:OverlayView x:Name="View"/>
     </LayoutTransformControl>
 </Window>

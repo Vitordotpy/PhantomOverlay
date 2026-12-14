@@ -113,37 +113,56 @@ public sealed class AppSettings
     public Dictionary<string, string> TrayReadoutColors { get; set; } = new();
 
     // Overlay
-    /// <summary>Canto antigo (TL/TR/BL/BR); só usado para migrar para OverlayPosX/Y.</summary>
-    public string OverlayCorner { get; set; } = "TL";
-    /// <summary>Posição livre: fração do espaço livre do monitor (0 = esquerda/topo, 1 = direita/base). null = usar OverlayCorner.</summary>
-    public double? OverlayPosX { get; set; }
-    public double? OverlayPosY { get; set; }
-    /// <summary>Monitor: -1 = segue o monitor do jogo; 0.. = índice fixo.</summary>
-    public int OverlayMonitor { get; set; } = -1;
-    /// <summary>Tamanho fixo (1 = 100%), usado quando OverlayAutoScale = false.</summary>
-    public double OverlayScale { get; set; } = 1.0;
-    /// <summary>Escala pela resolução do monitor (1080p = 100%, 1440p = 133%, 4K = 200%), multiplicada por OverlayScale.</summary>
-    public bool OverlayAutoScale { get; set; }
-    /// <summary>Opacidade do fundo em % (0 = só o texto).</summary>
-    public int OverlayOpacity { get; set; } = 78;
-    /// <summary>Tudo numa faixa horizontal em vez de coluna.</summary>
-    public bool OverlayHorizontal { get; set; }
     /// <summary>"always" = sempre; "nodesktop" = esconde com a área de trabalho em primeiro plano; "games" = só com jogo rodando.</summary>
     public string OverlayShowMode { get; set; } = "always";
-    /// <summary>Colorir valores pelos limites (normal / atenção / crítico).</summary>
-    public bool OverlayColorize { get; set; } = true;
-    public string OverlayLabelColor { get; set; } = "#8C8C8C";
-    public string OverlayValueColor { get; set; } = "#F5F5F5";
-    /// <summary>Tamanho do texto do overlay (sensores, 1% low, frametime), em pontos a 100%.</summary>
-    public double OverlayTextSize { get; set; } = 12;
-    /// <summary>Tamanho do número de FPS, em pontos a 100%.</summary>
-    public double OverlayFpsSize { get; set; } = 24;
-    public string OverlayWarnColor { get; set; } = "#FFC24B";
-    public string OverlayCritColor { get; set; } = "#FF5A5A";
-    /// <summary>Por item (chave de OverlayMetrics): cor própria e limites. Ausente = padrão de OverlayMetrics.Rules.</summary>
-    public Dictionary<string, OverlayColorRule> OverlayRules { get; set; } = new();
-    /// <summary>Itens escolhidos para o overlay (chaves de OverlayMetrics); null = padrão.</summary>
-    public List<string>? OverlayItems { get; set; }
+    /// <summary>Perfil "Padrão": usado fora de jogos e nos jogos sem outro perfil.</summary>
+    public OverlayStyle Overlay { get; set; } = new();
+    /// <summary>Perfis criados pelo usuário.</summary>
+    public List<OverlayProfile> OverlayProfiles { get; set; } = new();
+    /// <summary>Perfil de todos os jogos ("" = Padrão).</summary>
+    public string OverlayAllGamesProfile { get; set; } = "";
+    /// <summary>Perfil por jogo (LibGame.Key ou "exe:nome" → Id do perfil; "" = Padrão). Jogo ausente = o de todos os jogos.</summary>
+    public Dictionary<string, string> OverlayGameProfiles { get; set; } = new();
+
+    /// <summary>Estilo do perfil ("" = Padrão); null se o perfil não existe mais.</summary>
+    public OverlayStyle? OverlayStyleOf(string id)
+        => id == "" ? Overlay : OverlayProfiles.FirstOrDefault(p => p.Id == id)?.Style;
+
+    /// <summary>Id do perfil que vale agora: fora de jogo, o Padrão; num jogo, o dele ou o de todos os jogos.</summary>
+    public string OverlayProfileFor(string? gameKey)
+    {
+        if (gameKey == null) return "";
+        if (OverlayGameProfiles.TryGetValue(gameKey, out var id) && OverlayStyleOf(id) != null) return id;
+        return OverlayStyleOf(OverlayAllGamesProfile) != null ? OverlayAllGamesProfile : "";
+    }
+
+    /// <summary>Campos de versões antigas (ex.: OverlayPosX), lidos uma vez por MigrateLegacy.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData]
+    public Dictionary<string, JsonElement>? Legacy { get; set; }
+
+    /// <summary>Até a v0.20 o overlay era um conjunto de campos soltos ("OverlayPosX", "OverlayRules"...): vira o perfil Padrão.</summary>
+    private void MigrateLegacy()
+    {
+        if (Legacy == null) return;
+        var old = Legacy.Where(kv => kv.Key.StartsWith("Overlay", StringComparison.Ordinal)).ToList();
+        if (old.Count == 0) return;
+        try
+        {
+            var obj = new System.Text.Json.Nodes.JsonObject();
+            foreach (var (k, v) in old)
+                obj[k["Overlay".Length..]] = System.Text.Json.Nodes.JsonNode.Parse(v.GetRawText());
+            var style = obj.Deserialize<OverlayStyle>() ?? new OverlayStyle();
+            // Antes da posição livre havia só o canto (TL/TR/BL/BR).
+            if (style.PosX == null && obj["Corner"]?.GetValue<string>() is string corner)
+            {
+                style.PosX = corner.EndsWith('R') ? 1 : 0;
+                style.PosY = corner.StartsWith('B') ? 1 : 0;
+            }
+            Overlay = style;
+        }
+        catch { }
+        foreach (var (k, _) in old) Legacy.Remove(k);
+    }
 
     [System.Text.Json.Serialization.JsonIgnore] // nunca gravar a chave em texto puro
     public string? HowManyFpsKey
@@ -190,8 +209,14 @@ public sealed class AppSettings
         MigrateLegacyFolder();
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+            // Captura de desenvolvimento (só leitura): PHANTOM_SHOT_SETTINGS=<arquivo> usa outro settings.json.
+            string file = ReadOnly && Environment.GetEnvironmentVariable("PHANTOM_SHOT_SETTINGS") is { Length: > 0 } alt ? alt : FilePath;
+            if (File.Exists(file))
+            {
+                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file)) ?? new AppSettings();
+                s.MigrateLegacy();
+                return s;
+            }
         }
         catch { }
         return new AppSettings();

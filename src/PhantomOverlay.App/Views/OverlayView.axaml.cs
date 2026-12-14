@@ -18,6 +18,7 @@ public partial class OverlayView : UserControl
     private bool _colorize = true;
     private Dictionary<string, OverlayColorRule> _rules = new();
     private readonly Dictionary<string, IBrush> _ruleBrush = new();
+    private readonly Dictionary<string, IBrush> _labelBrush = new();
     private bool _horizontal;
 
     private static readonly IBrush GraphBase = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
@@ -26,7 +27,7 @@ public partial class OverlayView : UserControl
     {
         InitializeComponent();
         UiTranslator.Apply(this);
-        ApplyStyle(Hub.Settings);
+        ApplyStyle(Hub.Settings.Overlay);
     }
 
     private static IBrush Brush(string hex)
@@ -35,23 +36,26 @@ public partial class OverlayView : UserControl
     }
 
     /// <summary>Aplica cores, fundo e disposição salvos.</summary>
-    public void ApplyStyle(AppSettings s)
+    public void ApplyStyle(OverlayStyle s)
     {
-        _label = Brush(s.OverlayLabelColor);
-        _value = Brush(s.OverlayValueColor);
-        _warn = Brush(s.OverlayWarnColor);
-        _crit = Brush(s.OverlayCritColor);
-        _colorize = s.OverlayColorize;
-        _rules = s.OverlayRules;
+        _label = Brush(s.LabelColor);
+        _value = Brush(s.ValueColor);
+        _warn = Brush(s.WarnColor);
+        _crit = Brush(s.CritColor);
+        _colorize = s.Colorize;
+        _rules = s.Rules;
         _ruleBrush.Clear();
         foreach (var (k, r) in _rules)
             if (!string.IsNullOrEmpty(r.Color)) _ruleBrush[k] = Brush(r.Color);
+        _labelBrush.Clear();
+        foreach (var (k, _) in OverlayStyle.Labels) _labelBrush[k] = Brush(s.LabelColorOf(k));
+        OGame.Foreground = LabelBrush("game");
 
-        byte a = (byte)Math.Round(Math.Clamp(s.OverlayOpacity, 0, 100) * 2.55);
+        byte a = (byte)Math.Round(Math.Clamp(s.Opacity, 0, 100) * 2.55);
         Box.Background = new SolidColorBrush(Color.FromArgb(a, 0, 0, 0));
         Box.BorderBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Min(0x33, (int)a), 0xFF, 0xFF, 0xFF));
 
-        _horizontal = s.OverlayHorizontal;
+        _horizontal = s.Horizontal;
         Root.Orientation = _horizontal ? Orientation.Horizontal : Orientation.Vertical;
         Root.Spacing = _horizontal ? 16 : 0;
         ORows.Orientation = _horizontal ? Orientation.Horizontal : Orientation.Vertical;
@@ -62,11 +66,15 @@ public partial class OverlayView : UserControl
         OGame.Margin = _horizontal ? new Thickness(0) : new Thickness(0, 5, 0, 0);
         OGame.VerticalAlignment = VerticalAlignment.Center;
         FpsBlock.VerticalAlignment = VerticalAlignment.Center;
+        // Em linha, o 1% low fica ao lado do FPS (na mesma linha de base) em vez de embaixo: a barra fica mais baixa.
+        FpsBlock.Orientation = _horizontal ? Orientation.Horizontal : Orientation.Vertical;
+        OLow.VerticalAlignment = _horizontal ? VerticalAlignment.Bottom : VerticalAlignment.Top;
 
-        OFpsUnit.Foreground = OFrameTime.Foreground = OLow.Foreground = _label;
+        OFpsUnit.Foreground = OFrameTime.Foreground = LabelBrush("fps");
+        OLow.Foreground = LabelBrush("low1");
 
         // Tamanhos de fonte: texto geral e número de FPS ajustáveis separadamente.
-        double text = Math.Clamp(s.OverlayTextSize, 8, 32), fpsSize = Math.Clamp(s.OverlayFpsSize, 10, 72);
+        double text = Math.Clamp(s.TextSize, 8, 32), fpsSize = Math.Clamp(s.FpsSize, 10, 72);
         FontSize = text;
         OFps.FontSize = fpsSize;
         OGame.FontSize = OEditHint.FontSize = Math.Max(8, text * 0.84);
@@ -86,6 +94,8 @@ public partial class OverlayView : UserControl
         Box.BorderBrush = on ? Brush("#FFC24B") : new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
         Box.BorderThickness = new Thickness(on ? 2 : 1);
     }
+
+    private IBrush LabelBrush(string key) => _labelBrush.TryGetValue(key, out var b) ? b : _label;
 
     private IBrush ValueBrush(string key, double? value)
     {
@@ -107,6 +117,8 @@ public partial class OverlayView : UserControl
         OFrameTime.IsVisible = ft;
         OFrameTime.Margin = new Thickness(fps ? 12 : 0, 0, 0, fps ? _fpsBaseline : 0);
         OLow.IsVisible = low;
+        bool beside = _horizontal && (fps || ft);
+        OLow.Margin = beside ? new Thickness(12, 0, 0, fps ? _fpsBaseline : 0) : new Thickness(0);
         FpsBlock.IsVisible = fps || ft || low;
         OGraph.IsVisible = show.Contains("graph");
 
@@ -115,11 +127,13 @@ public partial class OverlayView : UserControl
             OFps.Text = $"{f.Fps:0}";
             OFps.Foreground = ValueBrush("fps", f.Fps);
             OFrameTime.Text = $"{f.FrameTimeMs:0.0} ms";
+            // Frametime: cor própria se escolhida; senão a do rótulo "FPS" (só muda de cor ao passar dos limites).
             OFrameTime.Foreground = _colorize && OverlayMetrics.Level("frametime", f.FrameTimeMs, _rules) != OverlayLevel.Normal
-                ? ValueBrush("frametime", f.FrameTimeMs) : _label;
+                ? ValueBrush("frametime", f.FrameTimeMs)
+                : _ruleBrush.TryGetValue("frametime", out var ftb) ? ftb : LabelBrush("fps");
             OLow.Inlines = new InlineCollection
             {
-                new Run("1% low ") { Foreground = _label },
+                new Run("1% low ") { Foreground = LabelBrush("low1") },
                 new Run($"{f.Low1Fps:0}") { Foreground = ValueBrush("low1", f.Low1Fps) },
             };
         }
@@ -128,7 +142,7 @@ public partial class OverlayView : UserControl
             OFps.Text = "—";
             OFps.Foreground = _value;
             OFrameTime.Text = fps ? "" : "— ms";
-            OFrameTime.Foreground = _label;
+            OFrameTime.Foreground = LabelBrush("fps");
             OLow.Inlines = null;
             OLow.Text = L.T("aguardando jogo");
         }
@@ -156,7 +170,7 @@ public partial class OverlayView : UserControl
             else { tb = new TextBlock(); ORows.Children.Add(tb); }
             var inl = new InlineCollection();
             // Rótulo com largura fixa na coluna (monoespaçada): GPU, VRAM, CPU, RAM alinham.
-            inl.Add(new Run(_horizontal ? lines[i].Label + " " : lines[i].Label.PadRight(6)) { Foreground = _label });
+            inl.Add(new Run(_horizontal ? lines[i].Label + " " : lines[i].Label.PadRight(6)) { Foreground = LabelBrush(lines[i].Label) });
             for (int p = 0; p < lines[i].Parts.Count; p++)
             {
                 var part = lines[i].Parts[p];

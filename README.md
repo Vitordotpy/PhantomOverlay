@@ -45,7 +45,8 @@ um botão **CORRIGIR** que instala com um clique. Se o Windows mostrar "O Window
 - **FPS estimado** em jogos populares, **detector de gargalo** ao vivo e por sessão.
 - **Overlay** (estilo RTSS): FPS, frametime, 1% low, gráfico e sensores de GPU/VRAM/CPU/RAM, medido por ETW sem injetar nada no jogo.
   Posição livre em qualquer monitor, tamanho fixo ou pela resolução, fundo ajustável, coluna ou faixa horizontal, cores com limites
-  de atenção e crítico, e escolha de quando aparece (sempre, fora da área de trabalho ou só com jogo aberto). Atalho **Ctrl+Shift+O**.
+  de atenção e crítico (rótulos e valores, com código hex), distância da borda e escolha de quando aparece (sempre, fora da área de
+  trabalho ou só com jogo aberto). **Perfis de overlay**: um para todos os jogos e um para cada jogo. Atalho **Ctrl+Shift+O**.
 
 **DESEMPENHO**
 - **PHANTOM BENCH**: render de CPU (estilo Cinebench), cena de jogo e ray tracing (DXR) na GPU, simulação de jogo, memória e disco.
@@ -93,7 +94,8 @@ Estrutura:
 
 `PhantomOverlay.exe --screenshot arquivo.png [Tela]` abre o app, vai para a tela e salva uma imagem dela, sem gravar nas configurações
 (útil para conferir mudanças de layout). Variáveis: `PHANTOM_SHOT_SCROLL=<px>` rola a tela antes; `PHANTOM_SHOT_OVERLAY=x,y,v|h` liga o overlay
-nessa posição e salva também a imagem dele.
+nessa posição (com a janela 100% transparente) e salva também a imagem dele; `PHANTOM_SHOT_FPS=<n>` simula um jogo;
+`PHANTOM_SHOT_SETTINGS=<arquivo>` usa outro settings.json (só leitura).
 
 ### Gerar os instaladores
 - `publicar.bat` (Windows) ou `./publicar.sh` (Linux): publica o app, empacota e gera o instalador e a versão portátil em

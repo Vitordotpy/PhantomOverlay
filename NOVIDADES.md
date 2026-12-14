@@ -1,3 +1,21 @@
+## Novidades da v0.21
+
+**Perfis de overlay por jogo**
+- Crie perfis de overlay (posição, tamanho, fontes, cores, limites e itens) e escolha um para **todos os jogos** e outro para
+  **cada jogo**. Fora de jogos vale o perfil Padrão.
+- O jogo é reconhecido pela pasta de instalação (Steam, Epic, GOG, Ubisoft e os adicionados na Biblioteca). Jogos fora da
+  biblioteca também aparecem na lista enquanto estão abertos.
+- Suas configurações de overlay viram o perfil Padrão sozinhas na primeira abertura.
+
+**Cores**
+- Cor própria para cada rótulo: FPS, 1% low, GPU, VRAM, CPU, RAM e nome do jogo.
+- Toda cor mostra o código hex (#RRGGBB) com botão de copiar; dá para colar um código para usar a mesma cor.
+
+**Overlay**
+- **Distância da borda** ajustável: em 0 o overlay encosta no canto da tela.
+- Em faixa horizontal, o 1% low fica ao lado do FPS (a faixa fica mais baixa).
+- O fundo escuro acompanha só o texto: não sobra mais espaço vazio à direita.
+
 ## Novidades da v0.20
 
 **Idiomas**

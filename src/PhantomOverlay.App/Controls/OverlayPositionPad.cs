@@ -22,6 +22,8 @@ public sealed class OverlayPositionPad : Control
     public static readonly StyledProperty<string?> CaptionProperty = AvaloniaProperty.Register<OverlayPositionPad, string?>(nameof(Caption));
 
     public double PosX { get => GetValue(PosXProperty); set => SetValue(PosXProperty, value); }
+    /// <summary>Distância da borda como fração da altura da tela (OverlayWindow.EdgeFraction do perfil).</summary>
+    public double EdgeFraction { get; set; } = 12 / 1080.0;
     public double PosY { get => GetValue(PosYProperty); set => SetValue(PosYProperty, value); }
     public Size BoxFraction { get => GetValue(BoxFractionProperty); set => SetValue(BoxFractionProperty, value); }
     public double Aspect { get => GetValue(AspectProperty); set => SetValue(AspectProperty, value); }
@@ -59,7 +61,7 @@ public sealed class OverlayPositionPad : Control
     {
         var s = Screen;
         double bw = Math.Clamp(BoxFraction.Width, 0.02, 1) * s.Width, bh = Math.Clamp(BoxFraction.Height, 0.02, 1) * s.Height;
-        double m = s.Height / 90.0; // mesma margem do overlay de verdade
+        double m = s.Height * EdgeFraction; // mesma distância da borda do overlay de verdade
         double x = s.X + m + Math.Clamp(PosX, 0, 1) * Math.Max(0, s.Width - bw - 2 * m);
         double y = s.Y + m + Math.Clamp(PosY, 0, 1) * Math.Max(0, s.Height - bh - 2 * m);
         return new Rect(x, y, bw, bh);
@@ -137,7 +139,7 @@ public sealed class OverlayPositionPad : Control
     {
         var s = Screen;
         var box = BoxRect();
-        double m = s.Height / 90.0;
+        double m = s.Height * EdgeFraction;
         double spanX = Math.Max(1, s.Width - box.Width - 2 * m), spanY = Math.Max(1, s.Height - box.Height - 2 * m);
         double fx = Math.Clamp((p.X - _grab.X - s.X - m) / spanX, 0, 1);
         double fy = Math.Clamp((p.Y - _grab.Y - s.Y - m) / spanY, 0, 1);

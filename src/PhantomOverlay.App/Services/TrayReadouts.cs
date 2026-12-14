@@ -125,9 +125,9 @@ public static class TrayReadouts
         var s = Hub.Settings;
         if (m.Rule != null)
         {
-            var lvl = OverlayMetrics.Level(m.Rule, v, s.OverlayRules);
-            if (lvl == OverlayLevel.Crit) return s.OverlayCritColor;
-            if (lvl == OverlayLevel.Warn) return s.OverlayWarnColor;
+            var lvl = OverlayMetrics.Level(m.Rule, v, s.Overlay.Rules);
+            if (lvl == OverlayLevel.Crit) return s.Overlay.CritColor;
+            if (lvl == OverlayLevel.Warn) return s.Overlay.WarnColor;
         }
         if (s.TrayReadoutColors.TryGetValue(m.Key, out var c)) return c;
         return auto ?? s.TrayReadoutColor;

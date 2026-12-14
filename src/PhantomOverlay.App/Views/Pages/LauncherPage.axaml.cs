@@ -72,6 +72,7 @@ public partial class LauncherPage : PageBase
         {
             var custom = Hub.Settings.CustomGames.ToList();
             _libGames = await Task.Run(() => GameLibrary.Scan(custom));
+            GameMatcher.SetGames(_libGames); // perfis de overlay por jogo usam a mesma lista
             ApplyGameFilter();
             var byStore = _libGames.GroupBy(g => g.Store).Select(x => $"{x.Key} {x.Count()}");
             LGameCount.Text = _libGames.Count == 0

@@ -35,6 +35,9 @@ public partial class App : Application
             Resources["Mono"] = new Avalonia.Media.FontFamily(OperatingSystem.IsWindows() ? "Consolas" : "DejaVu Sans Mono");
             Hub.Start();
 
+            // Captura de desenvolvimento: PHANTOM_SHOT_HORIZONTAL=1 põe o overlay em linha (sem salvar).
+            if (AppSettings.ReadOnly && Environment.GetEnvironmentVariable("PHANTOM_SHOT_HORIZONTAL") == "1")
+                Hub.Settings.Overlay.Horizontal = true;
             _main = new MainWindow();
             desktop.MainWindow = _main;
             CreateTray();
@@ -151,13 +154,40 @@ public partial class App : Application
             if (_main != null && Environment.GetEnvironmentVariable("PHANTOM_SHOT_OVERLAY") is { Length: > 0 } ov)
             {
                 var p = ov.Split(',');
+                Views.OverlayWindow.DevInvisible = true;
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
-                Hub.Settings.OverlayPosX = double.Parse(p[0], inv);
-                Hub.Settings.OverlayPosY = double.Parse(p[1], inv);
-                Hub.Settings.OverlayHorizontal = p.Length > 2 && p[2] == "h";
+                Hub.Settings.Overlay.PosX = double.Parse(p[0], inv);
+                Hub.Settings.Overlay.PosY = double.Parse(p[1], inv);
+                Hub.Settings.Overlay.Horizontal = p.Length > 2 && p[2] == "h";
                 var chk = _main.GetLogicalDescendants().OfType<CheckBox>().FirstOrDefault(c => c.Name == "ChkOverlay");
                 if (chk != null) chk.IsChecked = true;
                 await Task.Delay(1500);
+                // 4º campo "e": entra e sai do modo de posicionar antes de medir (a janela precisa voltar ao tamanho do conteúdo).
+                if (p.Length > 3 && p[3] == "e" &&
+                    _main.GetLogicalDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "BtnEditOnScreen") is { } edit)
+                {
+                    edit.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    await Task.Delay(1500);
+                    edit.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    await Task.Delay(1500);
+                }
+                // 4º campo "s": o conteúdo fica bem mais largo por um momento e depois volta (a janela precisa encolher).
+                // 4º campo "r": a janela é esticada por fora; mede logo depois (stretch.txt) e de novo no fim.
+                if (p.Length > 3 && p[3] == "r" && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime dl &&
+                    dl.Windows.OfType<Views.OverlayWindow>().FirstOrDefault() is { } sw)
+                {
+                    sw.DevStretch(300);
+                    await Task.Delay(100);
+                    File.WriteAllText(path + ".stretch.txt", $"logo depois de esticar: client={sw.ClientSize} sizeToContent={sw.SizeToContent}");
+                    await Task.Delay(1500);
+                }
+                if (p.Length > 3 && p[3] == "s")
+                {
+                    Environment.SetEnvironmentVariable("PHANTOM_SHOT_GAMENAME", "um_jogo_com_nome_bem_comprido_mesmo.exe");
+                    await Task.Delay(1500);
+                    Environment.SetEnvironmentVariable("PHANTOM_SHOT_GAMENAME", "cs2");
+                    await Task.Delay(1500);
+                }
                 if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d &&
                     d.Windows.OfType<Views.OverlayWindow>().FirstOrDefault() is { } ow)
                 {
@@ -167,9 +197,16 @@ public partial class App : Application
                     using (var ob = new RenderTargetBitmap(osz)) { ob.Render(ow); ob.Save(path + ".overlay.png"); }
                     var scr = ow.Screens.ScreenFromWindow(ow);
                     File.WriteAllText(path + ".overlay.txt",
-                        $"pos={ow.Position} size={ow.Bounds.Size} scaling={ow.RenderScaling} visible={ow.IsVisible} screen={scr?.Bounds}");
+                        $"pos={ow.Position} size={ow.Bounds.Size} client={ow.ClientSize} content={(ow.Content is Control c ? c.DesiredSize : default)} " +
+                        $"box={(ow.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "Box")?.Bounds.Size)} " +
+                        $"scaling={ow.RenderScaling} visible={ow.IsVisible} screen={scr?.Bounds}");
                 }
             }
+            // PHANTOM_SHOT_DUMP=1: grava o overlay lido das configurações em <arquivo>.settings.txt (conferir a migração).
+            if (Environment.GetEnvironmentVariable("PHANTOM_SHOT_DUMP") == "1")
+                File.WriteAllText(path + ".settings.txt",
+                    $"ShowMode={Hub.Settings.OverlayShowMode} Legacy={string.Join(",", Hub.Settings.Legacy?.Keys ?? Enumerable.Empty<string>())}\n" +
+                    System.Text.Json.JsonSerializer.Serialize(Hub.Settings.Overlay));
             if (_main != null)
             {
                 var size = new PixelSize((int)_main.Bounds.Width, (int)_main.Bounds.Height);

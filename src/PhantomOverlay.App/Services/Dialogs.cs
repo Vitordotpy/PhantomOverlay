@@ -73,6 +73,54 @@ public static class Dialogs
         return result;
     }
 
+    /// <summary>Pede um texto (ex.: nome de um perfil). Retorna null se cancelado ou vazio.</summary>
+    public static async Task<string?> Prompt(string title, string text, string initial = "")
+    {
+        var owner = Hub.MainWindow;
+        string? result = null;
+        var win = new Window
+        {
+            Title = title,
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            ShowInTaskbar = owner == null,
+            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+        };
+        var box = new TextBox { Text = initial, MaxLength = 40, Margin = new Thickness(0, 0, 0, 22) };
+        box.Classes.Add("nopersist");
+        var ok = new Button { Content = L.T("OK"), IsDefault = true };
+        ok.Classes.Add("primary");
+        ok.Click += (_, _) => { result = box.Text?.Trim(); win.Close(); };
+        var cancel = new Button { Content = L.T("Cancelar"), IsCancel = true };
+        cancel.Classes.Add("outline");
+        cancel.Click += (_, _) => win.Close();
+        win.Content = new Border
+        {
+            Padding = new Thickness(24),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 10) },
+                    new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) },
+                    box,
+                    new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10, Children = { cancel, ok } },
+                }
+            }
+        };
+        win.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
+        if (owner != null && owner.IsVisible) await win.ShowDialog(owner);
+        else
+        {
+            var tcs = new TaskCompletionSource();
+            win.Closed += (_, _) => tcs.TrySetResult();
+            win.Show();
+            await tcs.Task;
+        }
+        return string.IsNullOrWhiteSpace(result) ? null : result;
+    }
+
     // ---------------- Arquivos ----------------
 
     /// <summary>Escolher um arquivo para abrir. filters: ("Programas", new[] {"*.exe"}).</summary>

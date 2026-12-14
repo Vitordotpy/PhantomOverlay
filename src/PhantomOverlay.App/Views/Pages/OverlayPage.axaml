@@ -13,6 +13,9 @@
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
         </Style>
+        <Style Selector="TextBox.invalid">
+            <Setter Property="BorderBrush" Value="#FF5A5A"/>
+        </Style>
         <Style Selector="TextBlock.val">
             <Setter Property="FontFamily" Value="{DynamicResource Mono}"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
@@ -75,6 +78,42 @@
                 </Border>
             </Grid>
 
+            <!-- ===== Perfis: o que se edita abaixo, o de todos os jogos e o de cada jogo ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <Grid ColumnDefinitions="380,36,*">
+                    <StackPanel>
+                        <TextBlock Text="PERFIL EM EDIÇÃO" Classes="label"/>
+                        <ComboBox x:Name="CmbProfile" Classes="nopersist" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                                  SelectionChanged="CmbProfile_Changed"/>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Classes="outline" Content="NOVO PERFIL" Padding="12,6" Margin="0,0,6,6" Click="BtnNewProfile_Click"/>
+                            <Button x:Name="BtnRenameProfile" Classes="outline" Content="RENOMEAR" Padding="12,6" Margin="0,0,6,6" Click="BtnRenameProfile_Click"/>
+                            <Button x:Name="BtnDeleteProfile" Classes="outline" Content="EXCLUIR" Padding="12,6" Margin="0,0,6,6" Click="BtnDeleteProfile_Click"/>
+                        </WrapPanel>
+                        <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap"
+                                   Text="Posição, tamanho, fontes, cores e itens desta tela valem só para o perfil escolhido aqui. Um perfil novo começa como cópia dele."/>
+
+                        <TextBlock Text="TODOS OS JOGOS" Classes="label" Margin="0,18,0,8"/>
+                        <ComboBox x:Name="CmbAllGames" Classes="nopersist" HorizontalAlignment="Stretch" SelectionChanged="CmbAllGames_Changed"/>
+                        <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Vale em qualquer jogo sem perfil próprio. Fora de jogos, o overlay usa o Padrão."/>
+                        <TextBlock x:Name="ActiveProfileText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                    </StackPanel>
+
+                    <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="PERFIL POR JOGO" Classes="label"/>
+                            <TextBlock Grid.Column="1" x:Name="GameProfilesCount" Foreground="{DynamicResource Faint}" FontSize="11"/>
+                        </Grid>
+                        <TextBox Grid.Row="1" x:Name="GameProfilesFilter" Classes="nopersist" PlaceholderText="Procurar jogo" Margin="0,8,0,8"
+                                 TextChanged="GameProfilesFilter_Changed"/>
+                        <ScrollViewer Grid.Row="2" MaxHeight="290" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="GameProfilesPanel" Margin="0,0,12,0"/>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Border>
+
             <!-- ===== Posição, monitor e tamanho ===== -->
             <Border Classes="card" Margin="0,0,0,14">
                 <Grid ColumnDefinitions="380,36,*">
@@ -123,6 +162,13 @@
                                 TickFrequency="5" IsSnapToTickEnabled="True"/>
 
                         <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+                            <TextBlock Text="DISTÂNCIA DA BORDA" Classes="label"/>
+                            <TextBlock Grid.Column="1" x:Name="EdgeText" Classes="val"/>
+                        </Grid>
+                        <Slider x:Name="SldEdge" Classes="nopersist" Minimum="0" Maximum="60" SmallChange="1" LargeChange="4"
+                                TickFrequency="1" IsSnapToTickEnabled="True"/>
+
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,0">
                             <TextBlock Text="FONTE DO TEXTO" Classes="label"/>
                             <TextBlock Grid.Column="1" x:Name="TextSizeText" Classes="val"/>
                         </Grid>
@@ -157,26 +203,32 @@
                     <WrapPanel Margin="0,14,0,0">
                         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,28,8">
                             <TextBlock Text="Rótulos" VerticalAlignment="Center"/>
-                            <ColorPicker x:Name="PickLabel" Classes="nopersist" IsAlphaEnabled="False"/>
+                            <ctl:ColorField x:Name="PickLabel"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,28,8">
                             <TextBlock Text="Valores" VerticalAlignment="Center"/>
-                            <ColorPicker x:Name="PickValue" Classes="nopersist" IsAlphaEnabled="False"/>
+                            <ctl:ColorField x:Name="PickValue"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,28,8">
                             <TextBlock Text="Atenção" VerticalAlignment="Center"/>
-                            <ColorPicker x:Name="PickWarn" Classes="nopersist" IsAlphaEnabled="False"/>
+                            <ctl:ColorField x:Name="PickWarn"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,28,8">
                             <TextBlock Text="Crítico" VerticalAlignment="Center"/>
-                            <ColorPicker x:Name="PickCrit" Classes="nopersist" IsAlphaEnabled="False"/>
+                            <ctl:ColorField x:Name="PickCrit"/>
                         </StackPanel>
                     </WrapPanel>
-                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,10"
+                    <TextBlock Text="RÓTULOS" Classes="label" Margin="0,14,0,4"/>
+                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="Cor de cada rótulo do overlay. Enquanto você não mudar, ele usa a cor geral dos rótulos (o nome do jogo fica mais apagado)."/>
+                    <WrapPanel x:Name="LabelColorsPanel" Margin="0,0,0,8"/>
+
+                    <TextBlock Text="VALORES E LIMITES" Classes="label" Margin="0,14,0,4"/>
+                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"
                                Text="Cada item pode ter cor própria e limites. Para FPS e 1% low, o aviso vale quando o valor cai até o limite; para o resto, quando sobe até ele. Deixe o limite vazio para não avisar."/>
                     <Grid ColumnDefinitions="2*,Auto,24,Auto,24,Auto,*" Margin="0,0,0,4">
                         <TextBlock Text="ITEM" Classes="label" Margin="0"/>
-                        <TextBlock Grid.Column="1" Text="COR" Classes="label" Margin="0" Width="70"/>
+                        <TextBlock Grid.Column="1" Text="COR" Classes="label" Margin="0" Width="210"/>
                         <TextBlock Grid.Column="3" Text="ATENÇÃO" Classes="label" Margin="0" Width="112"/>
                         <TextBlock Grid.Column="5" Text="CRÍTICO" Classes="label" Margin="0" Width="112"/>
                     </Grid>
