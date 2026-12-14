@@ -29,8 +29,9 @@ public partial class SettingsPage : PageBase
         ChkLight.IsChecked = s.LightTheme;
         ChkAutoCheck.IsChecked = s.AutoCheckUpdates;
         ChkAutoInstall.IsChecked = s.AutoInstallUpdates;
-        TrayModePanel.IsVisible = OperatingSystem.IsWindows();
-        bool taskbarMode = OperatingSystem.IsWindows() && s.TrayReadoutsMode == "taskbar";
+        TrayModePanel.IsVisible = OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+        if (OperatingSystem.IsLinux()) RbTrayTaskbar.Content = L.T("Texto no painel");
+        bool taskbarMode = (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) && s.TrayReadoutsMode == "taskbar";
         RbTrayTaskbar.IsChecked = taskbarMode;
         RbTrayIcons.IsChecked = !taskbarMode;
         UpdateTrayModeNote();
@@ -137,8 +138,12 @@ public partial class SettingsPage : PageBase
 
     private void UpdateTrayModeNote()
     {
-        bool taskbar = OperatingSystem.IsWindows() && RbTrayTaskbar.IsChecked == true;
-        TrayModeNote.Text = !OperatingSystem.IsWindows()
+        bool taskbar = RbTrayTaskbar.IsChecked == true;
+        TrayModeNote.Text = OperatingSystem.IsLinux()
+            ? (taskbar
+                ? L.T("Mostra \"CPU: 56%  GPU: 61°C\"... ao lado do ícone do PhantomOverlay no painel. Clique para abrir o app. O painel não aceita cores por item: os limites de atenção ficam só no overlay.")
+                : L.T("Cada item vira um ícone com o número na área de notificação."))
+            : !OperatingSystem.IsWindows()
             ? L.T("Cada item vira um ícone com o número na área de notificação.")
             : taskbar
                 ? L.T("Mostra \"CPU: 56%\", \"GPU: 61°C\"... dentro da barra de tarefas, à esquerda da seta ^. Clique para abrir o app.")

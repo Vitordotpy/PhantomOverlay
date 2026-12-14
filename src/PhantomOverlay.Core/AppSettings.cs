@@ -107,8 +107,8 @@ public sealed class AppSettings
     public List<string> TrayReadouts { get; set; } = new();
     /// <summary>Cor do texto dos ícones da bandeja (#RRGGBB).</summary>
     public string TrayReadoutColor { get; set; } = "#FFFFFF";
-    /// <summary>Onde mostrar as leituras: "taskbar" = texto dentro da barra de tarefas (Windows); "icons" = um ícone por item na bandeja.</summary>
-    public string TrayReadoutsMode { get; set; } = OperatingSystem.IsWindows() ? "taskbar" : "icons";
+    /// <summary>Onde mostrar as leituras: "taskbar" = texto na barra de tarefas (Windows) ou no painel ao lado do ícone (Linux); "icons" = um ícone por item na bandeja.</summary>
+    public string TrayReadoutsMode { get; set; } = "taskbar";
     /// <summary>Cor por item (sobrepõe TrayReadoutColor).</summary>
     public Dictionary<string, string> TrayReadoutColors { get; set; } = new();
 
