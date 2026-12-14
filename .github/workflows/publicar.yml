@@ -82,6 +82,13 @@ jobs:
           # Símbolos nativos do SkiaSharp/HarfBuzz (~100 MB) não servem ao usuário.
           Get-ChildItem artifacts/app-$env:RID -Recurse -Include *.pdb, *.dbg | Remove-Item -Force
 
+      - name: Teste de fumaça (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          command -v xvfb-run >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
+          tools/smoke_linux.sh "artifacts/app-$RID"
+
       - name: Compactar o payload (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

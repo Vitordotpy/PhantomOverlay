@@ -3,10 +3,25 @@ using System.Text;
 
 namespace PhantomOverlay;
 
-/// <summary>P/Invoke mínimo da NVML (nvml.dll, instalada junto com o driver NVIDIA).</summary>
+/// <summary>P/Invoke mínimo da NVML (nvml.dll no Windows, libnvidia-ml.so.1 no Linux; vem com o driver NVIDIA).</summary>
 internal static class Nvml
 {
     private const string Dll = "nvml.dll";
+
+    static Nvml()
+    {
+        // No Linux a biblioteca se chama libnvidia-ml.so.1 (o .so sem versão só vem com o pacote de desenvolvimento).
+        if (OperatingSystem.IsLinux())
+            try { NativeLibrary.SetDllImportResolver(typeof(Nvml).Assembly, ResolveLinux); } catch (InvalidOperationException) { }
+    }
+
+    private static IntPtr ResolveLinux(string name, System.Reflection.Assembly asm, DllImportSearchPath? path)
+    {
+        if (name != Dll) return IntPtr.Zero;
+        foreach (var candidate in new[] { "libnvidia-ml.so.1", "libnvidia-ml.so" })
+            if (NativeLibrary.TryLoad(candidate, out var h)) return h;
+        return IntPtr.Zero;
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
     public struct PciInfo
@@ -26,6 +41,9 @@ internal static class Nvml
     [DllImport(Dll, EntryPoint = "nvmlInit_v2")] private static extern int nvmlInit();
     [DllImport(Dll, EntryPoint = "nvmlDeviceGetCount_v2")] private static extern int nvmlDeviceGetCount(out uint count);
     [DllImport(Dll, EntryPoint = "nvmlDeviceGetHandleByIndex_v2")] private static extern int nvmlDeviceGetHandleByIndex(uint index, out IntPtr device);
+    [DllImport(Dll, CharSet = CharSet.Ansi)] private static extern int nvmlDeviceGetName(IntPtr device, StringBuilder name, uint length);
+    [DllImport(Dll)] private static extern int nvmlDeviceGetTemperature(IntPtr device, int sensor, out uint celsius);
+    [DllImport(Dll)] private static extern int nvmlDeviceGetFanSpeed(IntPtr device, out uint percent);
     [DllImport(Dll, EntryPoint = "nvmlDeviceGetPciInfo_v3")] private static extern int nvmlDeviceGetPciInfo(IntPtr device, out PciInfo pci);
     [DllImport(Dll, CharSet = CharSet.Ansi)] private static extern int nvmlDeviceGetVbiosVersion(IntPtr device, StringBuilder version, uint length);
     [DllImport(Dll, CharSet = CharSet.Ansi)] private static extern int nvmlSystemGetDriverVersion(StringBuilder version, uint length);
@@ -129,6 +147,17 @@ internal static class Nvml
         var sb = new StringBuilder(64);
         return Call(() => nvmlDeviceGetVbiosVersion(h, sb, (uint)sb.Capacity)) ? sb.ToString() : null;
     }
+
+    public static string? Name(IntPtr h)
+    {
+        var sb = new StringBuilder(96);
+        return Call(() => nvmlDeviceGetName(h, sb, (uint)sb.Capacity)) ? sb.ToString() : null;
+    }
+
+    /// <summary>Temperatura do núcleo (NVML_TEMPERATURE_GPU).</summary>
+    public static uint? Temperature(IntPtr h) { uint v = 0; return Call(() => nvmlDeviceGetTemperature(h, 0, out v)) ? v : null; }
+    /// <summary>Ventoinha em % do máximo (placas sem ventoinha ou passivas devolvem erro).</summary>
+    public static uint? FanPercent(IntPtr h) => U(h, nvmlDeviceGetFanSpeed);
 
     public static Memory? MemoryInfo(IntPtr h) { Memory m = default; return Call(() => nvmlDeviceGetMemoryInfo(h, out m)) ? m : null; }
     public static Memory? Bar1(IntPtr h) { Memory m = default; return Call(() => nvmlDeviceGetBAR1MemoryInfo(h, out m)) ? m : null; }

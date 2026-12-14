@@ -72,6 +72,11 @@ O app e o instalador compilam e rodam no Linux, mas essa versão ainda é **expe
 do Windows (Otimização, Inicialização, Instalar apps, Drivers, Maker) não aparecem; FPS do overlay, bateria, benchmarks de GPU
 e saúde dos discos pelo Windows ficam indisponíveis. O Disk Info usa o `smartctl` (pacote smartmontools) quando instalado.
 
+Sensores no Linux, sem root: carga e clock da CPU (`/proc/stat`, cpufreq), temperatura da CPU pelo módulo `coretemp` (Intel)
+ou `k10temp` (AMD), memória (`/proc/meminfo`), GPU NVIDIA pela NVML do driver proprietário (`libnvidia-ml.so.1`), GPU AMD
+pelo `amdgpu` e as demais leituras do hwmon (placa-mãe, NVMe, SATA). O consumo da CPU (RAPL) só aparece rodando como root.
+Se faltar o módulo de temperatura ou o driver da NVIDIA, o aviso no rodapé do menu explica e ajuda a corrigir.
+
 ## Compilar
 
 Requer o [.NET 10 SDK](https://dotnet.microsoft.com/download).

@@ -33,6 +33,12 @@ dotnet publish src/PhantomOverlay.App/PhantomOverlay.App.csproj -c Release -r "$
 # Símbolos nativos (SkiaSharp/HarfBuzz) não servem ao usuário.
 find "$APPDIR" \( -name '*.pdb' -o -name '*.dbg' \) -delete
 chmod +x "$APPDIR/PhantomOverlay"
+if command -v xvfb-run >/dev/null 2>&1; then
+  echo "      teste de fumaça ..."
+  tools/smoke_linux.sh "$APPDIR"
+else
+  echo "      (sem xvfb-run: pulei o teste de fumaça; instale o pacote xvfb)"
+fi
 
 echo "[2/4] Compactando o pacote ..."
 if command -v zip >/dev/null 2>&1; then

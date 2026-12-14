@@ -165,6 +165,7 @@ public partial class MainWindow : Window
 
     private void UpdateCpuSensorWarning()
     {
+        if (OperatingSystem.IsLinux()) { UpdateLinuxSensorWarning(); return; }
         if (!Hub.SensorsReady || !OperatingSystem.IsWindows()) { CpuSensorWarn.IsVisible = false; return; }
         var p = Hub.Monitor.DiagnoseCpuSensors();
         CpuSensorWarn.IsVisible = p != SensorMonitor.CpuSensorProblem.None;
@@ -177,8 +178,79 @@ public partial class MainWindow : Window
         };
     }
 
+    /// <summary>NVIDIA sem NVML no Linux: driver livre (nouveau) ou nenhum driver; sem o proprietário não há leituras da GPU.</summary>
+    private static LinuxGpu? NvidiaWithoutNvml() =>
+        LinuxHardware.Gpus.FirstOrDefault(g => g.Ven == "10DE" && g.NvmlHandle == IntPtr.Zero);
+
+    private void UpdateLinuxSensorWarning()
+    {
+        if (!Hub.SensorsReady || !Hub.GpusReady) { CpuSensorWarn.IsVisible = false; return; }
+        if (Hub.Monitor.DiagnoseCpuSensors() == SensorMonitor.CpuSensorProblem.LinuxNoTempSensor)
+        {
+            CpuSensorWarn.IsVisible = true;
+            CpuSensorWarnTitle.Text = L.T("Sem temperatura da CPU");
+            CpuSensorWarnText.Text = L.F("Falta carregar o módulo {0} do kernel.", SensorMonitor.LinuxCpuTempModule);
+            return;
+        }
+        if (NvidiaWithoutNvml() is { } nv)
+        {
+            CpuSensorWarn.IsVisible = true;
+            CpuSensorWarnTitle.Text = L.T("Sem leituras da GPU NVIDIA");
+            CpuSensorWarnText.Text = nv.Driver == "nvidia" ? L.T("O driver NVIDIA não respondeu.") : L.T("Falta o driver proprietário da NVIDIA.");
+            return;
+        }
+        CpuSensorWarn.IsVisible = false;
+    }
+
+    private async Task FixLinuxSensors()
+    {
+        if (Hub.Monitor.DiagnoseCpuSensors() == SensorMonitor.CpuSensorProblem.LinuxNoTempSensor)
+        {
+            string module = SensorMonitor.LinuxCpuTempModule;
+            string why = SensorMonitor.Explain(SensorMonitor.CpuSensorProblem.LinuxNoTempSensor);
+            string manual = L.F("No terminal: sudo modprobe {0}\nPara carregar sempre ao ligar: echo {0} | sudo tee /etc/modules-load.d/{0}.conf", module);
+            string? pkexec = new[] { "/usr/bin/pkexec", "/bin/pkexec" }.FirstOrDefault(File.Exists);
+            if (pkexec == null) { await Dialogs.Info(why + "\n\n" + manual); return; }
+            if (!await Dialogs.Confirm(why + "\n\n" + L.F(
+                    "Carregar o módulo {0} agora? O sistema vai pedir sua senha, e o módulo também fica configurado para carregar ao ligar o PC.", module))) return;
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(pkexec) { UseShellExecute = false };
+                foreach (var a in new[] { "/bin/sh", "-c", $"modprobe {module} && echo {module} > /etc/modules-load.d/{module}.conf" })
+                    psi.ArgumentList.Add(a);
+                using var proc = System.Diagnostics.Process.Start(psi)!;
+                await proc.WaitForExitAsync();
+                if (proc.ExitCode != 0) { await Dialogs.Warn(L.T("O módulo não foi carregado (senha cancelada ou módulo indisponível neste kernel).") + "\n\n" + manual); return; }
+            }
+            catch (Exception ex) { await Dialogs.Warn(ex.Message + "\n\n" + manual); return; }
+            Hub.Monitor.Refresh(); // as pastas hwmon são relidas a cada leitura: a temperatura já aparece
+            UpdateSidebar();
+            if (Hub.Monitor.CpuTemperature == null)
+                await Dialogs.Info(L.T("O módulo foi carregado, mas a CPU ainda não informou temperatura. Reinicie o PC e abra o PhantomOverlay de novo."));
+            return;
+        }
+        if (NvidiaWithoutNvml() is { } nv)
+        {
+            string text = nv.Driver == "nvidia"
+                ? L.T("O driver proprietário da NVIDIA está carregado, mas a biblioteca de leitura dele (libnvidia-ml.so.1) não respondeu. Reinstale o driver pelo app \"Drivers adicionais\" (ou \"sudo ubuntu-drivers install\") e reinicie o PC.")
+                : L.F("A placa {0} está usando o driver \"{1}\", que não informa temperatura, uso nem consumo. Instale o driver proprietário da NVIDIA pelo app \"Drivers adicionais\" (Ubuntu, Zorin, Mint, Pop!_OS) ou com \"sudo ubuntu-drivers install\", e reinicie o PC.",
+                      nv.Name, nv.Driver.Length > 0 ? nv.Driver : L.T("nenhum"));
+            string? tool = new[] { "/usr/bin/software-properties-gtk" }.FirstOrDefault(File.Exists);
+            if (tool == null) { await Dialogs.Info(text); return; }
+            if (!await Dialogs.Confirm(text + "\n\n" + L.T("Abrir \"Drivers adicionais\" agora?"))) return;
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(tool) { UseShellExecute = false };
+                psi.ArgumentList.Add("--open-tab=4");
+                System.Diagnostics.Process.Start(psi);
+            }
+            catch (Exception ex) { await Dialogs.Warn(ex.Message); }
+        }
+    }
+
     private async void FixCpuSensors_Click(object? sender, RoutedEventArgs e)
     {
+        if (OperatingSystem.IsLinux()) { await FixLinuxSensors(); return; }
         var p = Hub.Monitor.DiagnoseCpuSensors();
         string why = SensorMonitor.Explain(p);
         if (p != SensorMonitor.CpuSensorProblem.PawnIOMissing) { await Dialogs.Info(why); return; }

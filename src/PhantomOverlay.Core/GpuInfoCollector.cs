@@ -77,6 +77,115 @@ public static class GpuInfoCollector
 
     private static InfoNode Also(this InfoNode n, Action<InfoNode> a) { a(n); return n; }
 
+    /// <summary>Linux: placas de /sys/bus/pci, com NVML (NVIDIA) ou sysfs (amdgpu e outras).</summary>
+    public static List<GpuInfo> CollectLinux()
+    {
+        var result = new List<GpuInfo>();
+        foreach (var g in LinuxHardware.Gpus)
+        {
+            try { result.Add(BuildLinux(g)); }
+            catch (Exception ex)
+            {
+                var e = new GpuInfo { Name = g.Name, Vendor = g.Vendor, NvmlHandle = g.NvmlHandle, VramBytes = g.VramBytes };
+                e.Sections.Add(new InfoNode { Header = L.T("ERRO") }.Also(n => n.Add(L.T("Falha ao ler"), ex.Message)));
+                result.Add(e);
+            }
+        }
+        return result; // LinuxHardware.Gpus já vem com a dedicada primeiro
+    }
+
+    private static GpuInfo BuildLinux(LinuxGpu g)
+    {
+        var h = g.NvmlHandle;
+        var spec = GpuSpecDb.Find(g.Ven, g.Dev, g.Name);
+        var gpu = new GpuInfo { Name = g.Name, Vendor = g.Vendor, NvmlHandle = h, VramBytes = g.VramBytes };
+
+        var id = Section(gpu, L.T("IDENTIFICAÇÃO"));
+        id.Add(L.T("Nome"), g.Name);
+        id.Add("Chip", spec?.Chip ?? "—");
+        id.Add(L.T("Arquitetura"), spec?.Arch ?? "—");
+        id.Add(L.T("Revisão"), g.Rev.Length > 0 ? g.Rev : "—");
+        id.Add(L.T("Fabricante da placa"), g.SubVen.Length > 0 ? GpuSpecDb.SubvendorName(g.SubVen) : "—");
+        id.Add("Device ID", $"{g.Ven} {g.Dev} · {g.SubVen} {g.SubDev}".Trim(' ', '·'));
+        id.Add(L.T("Processo"), spec?.Process ?? "—");
+        id.Add(L.T("Lançamento"), spec?.Release ?? "—");
+
+        var mem = Section(gpu, L.T("MEMÓRIA"));
+        ulong vram = g.VramBytes;
+        bool igpu = spec?.MemType.StartsWith("Memória do sistema") == true;
+        if (igpu || vram < 1UL << 30) mem.Add(igpu ? L.T("Reservada (dedicada)") : L.T("Tamanho"), Bytes(vram));
+        else mem.Add(L.T("Tamanho"), L.F("{0:0} GB ({1:N0} MB utilizáveis)", Math.Ceiling(vram / (double)(1UL << 30) - 0.15), vram >> 20));
+        mem.Add(L.T("Tipo"), spec != null ? L.T(spec.MemType) : "—");
+        if (h != IntPtr.Zero)
+        {
+            if (Nvml.BusWidth(h) is uint b) mem.Add(L.T("Barramento"), $"{b} bits");
+            if (Nvml.MaxClock(h, Nvml.ClockMem) is uint mc) mem.Add(L.T("Clock da memória"), L.F("{0} MHz ({1:0.0} Gbps efetivos)", mc, mc * 2 / 1000.0));
+        }
+
+        var clk = Section(gpu, "CLOCKS");
+        if (spec != null)
+        {
+            clk.Add(L.T("Base (referência)"), $"{spec.BaseMHz} MHz");
+            clk.Add(L.T("Boost (referência)"), $"{spec.BoostMHz} MHz");
+        }
+        if (h != IntPtr.Zero && Nvml.MaxClock(h, Nvml.ClockGraphics) is uint gmax) clk.Add(L.T("Máximo (curva V/F)"), $"{gmax} MHz");
+        if (clk.Children.Count == 0) clk.Add(L.T("Sem dados"), "—");
+
+        var pcie = Section(gpu, L.T("BARRAMENTO"));
+        uint? maxGen = h != IntPtr.Zero ? Nvml.MaxPcieGen(h) : PcieGen(LinuxHardware.ReadText(Path.Combine(g.SysPath, "max_link_speed")));
+        uint? maxW = h != IntPtr.Zero ? Nvml.MaxPcieWidth(h) : (uint?)LinuxHardware.ReadLong(Path.Combine(g.SysPath, "max_link_width"));
+        uint? curGen = h != IntPtr.Zero ? Nvml.CurPcieGen(h) : PcieGen(LinuxHardware.ReadText(Path.Combine(g.SysPath, "current_link_speed")));
+        uint? curW = h != IntPtr.Zero ? Nvml.CurPcieWidth(h) : (uint?)LinuxHardware.ReadLong(Path.Combine(g.SysPath, "current_link_width"));
+        if (maxGen is uint mg && maxW is uint mw) pcie.Add(L.T("Interface"), $"{GpuInfo.PcieName(mg)} x{mw}");
+        if (curGen is uint cg && curW is uint cw)
+            pcie.Add(L.T("Em uso agora"), $"{GpuInfo.PcieName(cg)} x{cw}" + (maxGen > curGen ? " " + L.T("(economia de energia em repouso)") : ""));
+        pcie.Add(L.T("Localização"), Path.GetFileName(g.SysPath));
+
+        if (h != IntPtr.Zero || spec?.TdpW > 0)
+        {
+            var pwr = Section(gpu, L.T("ENERGIA"));
+            if (spec?.TdpW > 0) pwr.Add(L.T("TDP (referência)"), $"{spec.TdpW} W");
+            if (h != IntPtr.Zero)
+            {
+                if (Nvml.PowerLimitMw(h) is uint lim) pwr.Add(L.T("Limite atual"), $"{lim / 1000.0:0} W");
+                if (Nvml.PowerDefaultMw(h) is uint def) pwr.Add(L.T("Limite padrão da placa"), $"{def / 1000.0:0} W");
+                if (Nvml.PowerConstraintsMw(h) is { } pc) pwr.Add(L.T("Faixa ajustável"), $"{pc.Min / 1000.0:0} – {pc.Max / 1000.0:0} W");
+            }
+        }
+
+        var drv = Section(gpu, L.T("DRIVER E BIOS"));
+        if (h != IntPtr.Zero && Nvml.Vbios(h) is string vbios) drv.Add("BIOS (VBIOS)", vbios);
+        string? ver = h != IntPtr.Zero ? Nvml.DriverVersion() : null;
+        ver ??= g.Driver.Length > 0 ? LinuxHardware.ReadText($"/sys/module/{g.Driver}/version") : null;
+        drv.Add(L.T("Driver do kernel"), g.Driver.Length > 0 ? g.Driver : L.T("nenhum"));
+        drv.Add(L.T("Versão do driver"), ver ?? "—");
+        if (h != IntPtr.Zero)
+        {
+            if (Nvml.CudaVersion() is string cuda) drv.Add(L.T("Versão CUDA"), cuda);
+            if (Nvml.ComputeCapability(h) is string cc) drv.Add("Compute capability", cc);
+        }
+
+        if (spec != null && GpuSpecDb.ArchFeatures.TryGetValue(spec.Arch, out var feats))
+            Section(gpu, L.T("TECNOLOGIAS")).Add(L.T("Recursos da arquitetura"), L.T(feats));
+
+        string memLabel = spec?.MemType.StartsWith("GDDR") == true ? spec.MemType : "";
+        gpu.Subtitle = string.Join("  ·  ", new[]
+        {
+            spec?.Chip, spec?.Arch, spec?.Process,
+            vram >= 1UL << 30 && !igpu ? $"{Math.Ceiling(vram / (double)(1UL << 30) - 0.15):0} GB {memLabel}".Trim() : null,
+            g.SubVen.Length > 0 ? GpuSpecDb.SubvendorName(g.SubVen) : null
+        }.Where(s => !string.IsNullOrEmpty(s)));
+        return gpu;
+    }
+
+    /// <summary>"16.0 GT/s PCIe" → 4 (geração do PCIe pela taxa por pista).</summary>
+    private static uint? PcieGen(string? speed)
+    {
+        if (speed == null || !double.TryParse(speed.Split(' ')[0], System.Globalization.NumberStyles.Float,
+                                               System.Globalization.CultureInfo.InvariantCulture, out var gts)) return null;
+        return gts switch { >= 64 => 6, >= 32 => 5, >= 16 => 4, >= 8 => 3, >= 5 => 2, > 0 => 1, _ => null };
+    }
+
     private static GpuInfo Build(ManagementObject vc, List<Dxgi.Adapter> adapters, List<(IntPtr Handle, Nvml.PciInfo Pci)> nvDevices)
     {
         string name = vc["Name"]?.ToString()?.Trim() ?? "GPU";
