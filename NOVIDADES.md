@@ -1,3 +1,37 @@
+## Novidades da v0.19
+
+**Agora é PhantomOverlay**
+- Novo nome, novo ícone e app reescrito sobre .NET 10 e Avalonia, base para a versão de Linux.
+  Configurações e históricos da versão anterior são trazidos automaticamente na primeira abertura.
+
+**Instalador e atualização automática**
+- Instalador próprio para Windows (`PhantomOverlay-Setup-win-x64.exe`) e Linux (`PhantomOverlay-Setup-linux-x64`):
+  atalhos no menu, entrada em "Aplicativos instalados" e desinstalação limpa (apagar as configurações é opcional).
+- O app procura versões novas nas releases do GitHub ao abrir e a cada 12 h. Avisa ou, se você preferir, baixa,
+  confere o SHA-256 e atualiza sozinho, mantendo as configurações. Também há a versão portátil em .zip / .tar.gz.
+
+**Configurações (nova tela)**
+- Iniciar junto com o sistema (no Windows por tarefa agendada, porque o app precisa de administrador), abrindo só na bandeja.
+- Fechar a janela minimiza para a bandeja; "Sair" fica no menu do ícone.
+- Leituras fixas na bandeja, ao lado do relógio: temperatura, uso e consumo de CPU e GPU, VRAM, RAM e FPS,
+  um ícone com o número para cada item, com cor escolhida por item.
+- Tudo fica salvo: posição e tamanho da janela, última tela aberta, categorias abertas e o estado das opções de cada tela.
+
+**Overlay**
+- Posição livre: arraste numa miniatura do monitor, use os atalhos de canto e centro ou arraste o próprio overlay na tela.
+  A posição é proporcional e vale em qualquer resolução. Monitor fixo ou o do jogo.
+- Tamanho de 50% a 250%, com opção de acompanhar a resolução (100% em 1080p, 133% em 1440p, 200% em 4K);
+  fundo com transparência ajustável; disposição em coluna ou faixa horizontal.
+- Cores: rótulos e valores à sua escolha e limites de atenção e crítico por item (temperatura, uso, FPS, frametime...).
+- Quando aparece: sempre, fora da área de trabalho ou só com jogo aberto. Pré-visualização ao vivo na própria tela.
+
+**Discos**
+- **Disk Info**: S.M.A.R.T. completo de cada disco (SATA, NVMe e USB), com saúde, temperatura, horas ligado, dados lidos
+  e gravados, recursos, tabela de atributos e alerta de temperatura.
+- **Disk Mark**: SEQ1M Q8T1, SEQ1M Q1T1, RND4K Q32T16 e RND4K Q1T1 de leitura e escrita, com fila real e sem cache,
+  perfis, várias passadas e histórico.
+- **Uso do espaço**: mapa do que ocupa o disco, com zoom por pasta, cores por tipo de arquivo, filtros e a lista dos maiores itens.
+
 ## Novidades da v0.17
 
 **Correções e melhorias pedidas pela comunidade**

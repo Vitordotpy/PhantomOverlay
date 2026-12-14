@@ -1,26 +1,31 @@
-PhantomOverlay
-=============
+PhantomOverlay (versão portátil)
+================================
 
-Ferramenta de diagnóstico de hardware: informações do sistema, sensores, placa de vídeo,
-FPS estimado em jogos, detector de gargalo, overlay de FPS, PHANTOM BENCH (benchmarks de CPU, GPU, memória e disco)
-OTIMIZAÇÃO (limpeza de memória e ajustes para jogos) e stress test de CPU / RAM / GPU.
+Monitor de hardware, overlay de FPS, benchmarks (CPU, GPU, memória e disco), Disk Info / Disk Mark,
+uso do espaço em disco, stress test e ferramentas para o PC.
 
-REQUISITOS
-- Windows 10 ou 11, 64 bits. Não precisa instalar o .NET (já vem dentro do .exe).
+Esta é a versão portátil: roda direto desta pasta, sem instalar. Ela avisa quando sai uma versão nova,
+mas não se atualiza sozinha. Para atualização automática e atalhos no menu, use o instalador
+(PhantomOverlay-Setup) da página de releases:
+    https://github.com/Vitordotpy/PhantomOverlay/releases
+
+WINDOWS
+- Windows 10 ou 11, 64 bits. Não precisa instalar o .NET (já vem nesta pasta).
+- Abra o PhantomOverlay.exe e aceite o pedido de administrador (necessário para ler os sensores).
 - Para temperatura e consumo da CPU, instale o driver PawnIO (uma vez só):
       winget install namazso.PawnIO
-- Aceite o pedido de administrador ao abrir (necessário para ler os sensores).
-- Se a temperatura/consumo da CPU não aparecerem, o menu lateral mostra o motivo e um
-  botão CORRIGIR, que instala o PawnIO com um clique. Depois feche e abra o programa.
-  Se instalou o PawnIO e mesmo assim não aparecer, reinicie o PC.
-
-COMO USAR
-- Abra o PhantomOverlay.exe. Na primeira vez ele demora alguns segundos para iniciar.
+  Se não aparecerem, o menu lateral mostra o motivo e um botão CORRIGIR que instala com um clique.
+  Depois feche e abra o programa; se mesmo assim não aparecer, reinicie o PC.
 - Se o Windows mostrar "O Windows protegeu o computador", clique em "Mais informações"
   e depois em "Executar assim mesmo" (o programa não tem assinatura digital paga).
-- Overlay: Ctrl + Shift + O liga e desliga.
 
-OBSERVAÇÕES
-- Placas NVIDIA mostram mais detalhes (VBIOS, limites de energia, CUDA).
-- Configurações e histórico ficam em %AppData%\PhantomOverlay (não vão junto com o .exe).
+LINUX (experimental)
+- Abra ./PhantomOverlay. Telas que dependem do Windows não aparecem.
+- Para a saúde dos discos (Disk Info), instale o smartmontools.
+
+DICAS
+- Overlay: Ctrl + Shift + O liga e desliga (Windows).
+- Fechar a janela deixa o app na bandeja; para sair, use "Sair" no menu do ícone.
+- Configurações e históricos ficam em %AppData%\PhantomOverlay (Windows) ou ~/.config/PhantomOverlay (Linux),
+  fora desta pasta.
 - Use os stress tests com o limite de temperatura ligado e boa ventilação.
