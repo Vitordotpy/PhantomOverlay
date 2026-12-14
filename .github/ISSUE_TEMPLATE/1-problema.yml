@@ -69,7 +69,7 @@ body:
     id: versao
     attributes:
       label: Versão do PhantomOverlay
-      description: Aparece no canto de baixo do menu lateral (ex.: v0.20.0) e em Configurações › Atualizações.
+      description: "Aparece no canto de baixo do menu lateral (ex.: v0.20.0) e em Configurações › Atualizações."
       placeholder: "Ex.: 0.20.0"
     validations:
       required: true
