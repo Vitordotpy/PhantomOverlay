@@ -1,0 +1,47 @@
+name: "💡 Ideia ou pedido / Feature request"
+description: Algo que o PhantomOverlay poderia fazer ou fazer melhor.
+title: "[Ideia] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Toda ideia é bem-vinda. Conte o que você quer fazer, não precisa saber como seria feito.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Sobre qual parte?
+      options:
+        - Overlay
+        - Leituras na barra de tarefas / bandeja
+        - Sensores e Visão geral
+        - Benchmarks e stress test
+        - Discos (Disk Info, Disk Mark, Uso do espaço)
+        - Jogos (biblioteca, FPS estimado, perfis)
+        - Ferramentas (otimização, inicialização, drivers, apps)
+        - Iluminação / Maker
+        - Configurações, idiomas, instalador
+        - Algo novo
+    validations:
+      required: true
+
+  - type: textarea
+    id: ideia
+    attributes:
+      label: O que você gostaria?
+      placeholder: "Ex.: poder mostrar a temperatura do SSD no overlay."
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivo
+    attributes:
+      label: Para que isso serviria? (opcional)
+      description: Em que situação você sentiu falta disso?
+
+  - type: textarea
+    id: exemplo
+    attributes:
+      label: Algum programa que já faz isso? (opcional)
+      description: Nome do programa ou um print de como ele mostra.

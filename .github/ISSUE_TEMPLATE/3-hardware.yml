@@ -1,0 +1,73 @@
+name: "🧩 Meu hardware não aparece direito / Hardware support"
+description: Um sensor, disco, placa de vídeo ou dispositivo não é detectado ou mostra valores estranhos.
+title: "[Hardware] "
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Os sensores vêm do LibreHardwareMonitor e os discos do S.M.A.R.T. Com o modelo exato dá para descobrir o que falta.
+        **Dica:** temperatura e consumo da CPU no Windows precisam do driver PawnIO. Se o menu lateral mostrar
+        "Sem temperatura e consumo da CPU", clique em **CORRIGIR** antes de abrir a issue.
+
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: O que não aparece ou está errado?
+      options:
+        - Processador (temperatura, clock, consumo)
+        - Placa de vídeo
+        - Memória RAM
+        - Disco / SSD / pendrive (saúde, temperatura, Disk Mark)
+        - Placa-mãe / ventoinhas
+        - Bateria ou fonte
+        - Dispositivo de iluminação (RGB)
+        - Placa Arduino / adaptador serial
+        - Outro
+    validations:
+      required: true
+
+  - type: input
+    id: modelo
+    attributes:
+      label: Modelo exato
+      placeholder: "Ex.: Kingston NV3 1TB, Ryzen 7 7800X3D, ASUS TUF B650"
+    validations:
+      required: true
+
+  - type: textarea
+    id: descricao
+    attributes:
+      label: O que acontece?
+      placeholder: "Ex.: a temperatura da GPU aparece como 0 °C; o disco aparece sem saúde."
+    validations:
+      required: true
+
+  - type: textarea
+    id: comparacao
+    attributes:
+      label: O que outro programa mostra? (opcional)
+      description: Um print do HWiNFO, CrystalDiskInfo, GPU-Z ou do software do fabricante ajuda a comparar.
+
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Qual sistema?
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do PhantomOverlay
+      placeholder: "Ex.: 0.20.0"
+
+  - type: textarea
+    id: relatorio
+    attributes:
+      label: Relatório do sistema (ajuda muito!)
+      description: Tela **Sistema** › **Exportar relatório**, e arraste o arquivo HTML aqui.
