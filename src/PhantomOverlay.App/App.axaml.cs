@@ -39,8 +39,12 @@ public partial class App : Application
             if (AppSettings.ReadOnly && Environment.GetEnvironmentVariable("PHANTOM_SHOT_HORIZONTAL") == "1")
                 Hub.Settings.Overlay.Horizontal = true;
             _main = new MainWindow();
-            desktop.MainWindow = _main;
             CreateTray();
+            // --minimized (iniciar com o sistema): só na bandeja. O lifetime do Avalonia mostra sozinho a MainWindow
+            // registrada ao iniciar, então ela só é registrada quando abre visível (o app fecha por Exit, não pela janela).
+            // Sem área de notificação, abre a janela mesmo assim: senão o app ficaria rodando sem como ser aberto.
+            bool minimized = desktop.Args?.Contains("--minimized") == true && TrayAvailable;
+            if (!minimized) desktop.MainWindow = _main;
             DeviceWatcher.Start();
             // Captura de desenvolvimento: PHANTOM_SHOT_TRAY=cpu.load,gpu.temp liga essas leituras (sem salvar).
             if (AppSettings.ReadOnly && Environment.GetEnvironmentVariable("PHANTOM_SHOT_TRAY") is { Length: > 0 } tr)
@@ -48,7 +52,6 @@ public partial class App : Application
             TrayReadouts.Start();
             UpdateService.Start();
 
-            bool minimized = desktop.Args?.Contains("--minimized") == true;
             if (!minimized) _main.Show();
 
             SingleInstance.ShowRequested += () => Dispatcher.UIThread.Post(ShowMain);
