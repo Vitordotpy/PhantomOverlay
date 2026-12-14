@@ -1,3 +1,18 @@
+## Novidades da v0.22
+
+**Linux: sensores de verdade**
+- Corrigido: na v0.21.1 o app fechava ao abrir no Linux (faltava uma DLL no pacote).
+- Temperatura, uso e clock da CPU (por núcleo, com P-cores e E-cores), memória, GPU NVIDIA (pelo driver proprietário) e
+  GPU AMD, além de placa-mãe, NVMe e SATA. Tudo sem precisar de root; barra lateral, overlay, Visão geral, Sensores,
+  Gargalo e Placa de vídeo passam a mostrar os valores.
+- Se faltar algo, o rodapé do menu avisa: módulo de temperatura da CPU (coretemp/k10temp, o app carrega para você) ou
+  driver proprietário da NVIDIA (abre "Drivers adicionais").
+
+**Linux: leituras no painel com rótulo**
+- Novo modo **texto no painel**: "CPU: 56%   GPU: 61°C" ao lado do ícone do PhantomOverlay, como a faixa da barra de
+  tarefas no Windows (GNOME/Zorin/Ubuntu, KDE e XFCE). Clique para abrir o app. O modo com um ícone por item continua
+  disponível em Configurações.
+
 ## Novidades da v0.21.1
 
 **Correções para telas com escala acima de 100%** (ex.: monitor 2K a 125%)
