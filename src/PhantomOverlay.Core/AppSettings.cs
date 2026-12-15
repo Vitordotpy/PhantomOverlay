@@ -2,6 +2,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using PhantomOverlay.Upscale;
 
 namespace PhantomOverlay;
 
@@ -142,6 +143,18 @@ public sealed class AppSettings
         if (OverlayGameProfiles.TryGetValue(gameKey, out var id) && OverlayStyleOf(id) != null) return id;
         return OverlayStyleOf(OverlayAllGamesProfile) != null ? OverlayAllGamesProfile : "";
     }
+
+    // Upscaling por captura (tela Upscaling)
+    /// <summary>Perfil padrão do upscaling: vale nos jogos sem perfil próprio.</summary>
+    public UpscaleSettings UpscaleDefault { get; set; } = new();
+    /// <summary>Perfil próprio por jogo (chave de GameMatcher / FrameStats.GameKey).</summary>
+    public Dictionary<string, UpscaleSettings> UpscaleByGame { get; set; } = new();
+    /// <summary>Jogos (mesma chave) em que o upscaling liga sozinho quando o jogo está em primeiro plano.</summary>
+    public List<string> UpscaleAutoStart { get; set; } = new();
+
+    /// <summary>Perfil de upscaling que vale para o jogo (o dele ou o padrão).</summary>
+    public UpscaleSettings UpscaleFor(string? gameKey)
+        => gameKey != null && UpscaleByGame.TryGetValue(gameKey, out var s) ? s : UpscaleDefault;
 
     /// <summary>Campos de versões antigas (ex.: OverlayPosX), lidos uma vez por MigrateLegacy.</summary>
     [System.Text.Json.Serialization.JsonExtensionData]

@@ -34,6 +34,7 @@ public static class Nav
             new("Games", "FPS estimado", MaterialIconKind.ChartBar),
             new("Bottleneck", "Gargalo", MaterialIconKind.ScaleBalance),
             new("Overlay", "Overlay", MaterialIconKind.Layers),
+            new("Upscale", "Upscaling", MaterialIconKind.ArrowExpandAll),
         }),
         new("DESEMPENHO", new NavItem[]
         {
