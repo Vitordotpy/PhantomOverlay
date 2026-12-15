@@ -95,6 +95,8 @@ public sealed class DriveReport
     public List<SmartRow> Attributes { get; } = new();
     /// <summary>Atributos vieram (true) ou só a identificação.</summary>
     public bool SmartRead { get; set; }
+    /// <summary>Resultado do autodiagnóstico geral do disco (smartctl: smart_status.passed); null = não informado.</summary>
+    public bool? SmartPassed { get; set; }
     public bool IsNvme => Protocol == "NVMe";
     /// <summary>De onde vieram os dados (ATA pass-through, NVMe IOCTL, WMI, smartctl...).</summary>
     public List<string> Sources { get; } = new();
@@ -130,5 +132,7 @@ public sealed class DiskInfoSnapshot
     public bool Elevated { get; set; }
     /// <summary>Observação geral (falta de administrador/root, smartctl ausente...).</summary>
     public string? Note { get; set; }
+    /// <summary>Linux: a leitura sem root não trouxe os atributos e dá para reler como administrador (pkexec smartctl).</summary>
+    public bool CanElevate { get; set; }
     public DateTime At { get; set; } = DateTime.Now;
 }

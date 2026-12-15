@@ -11,18 +11,14 @@ public partial class EnergyPage : PageBase
     public EnergyPage()
     {
         InitializeComponent();
+        if (OperatingSystem.IsLinux())
+            EnergyFooter.Text = L.T("No Linux, os dados vêm do kernel (/sys/class/power_supply). Alguns notebooks não informam ciclos de carga ou a capacidade de projeto. O consumo mostrado vem dos sensores de CPU e GPU, não da fonte (PSU) do PC.");
     }
 
     public override void OnShown() => RefreshEnergy();
 
     private async void RefreshEnergy()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            EnergyStatus.Text = L.T("Bateria e energia disponíveis só no Windows por enquanto.");
-            BtnEnergyRefresh.IsEnabled = false;
-            return;
-        }
         if (_energyBusy) return;
         _energyBusy = true;
         BtnEnergyRefresh.IsEnabled = false;

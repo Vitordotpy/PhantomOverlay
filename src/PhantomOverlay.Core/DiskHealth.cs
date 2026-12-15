@@ -1,6 +1,7 @@
 ﻿using System.Management;
 using System.Text.RegularExpressions;
 using LibreHardwareMonitor.Hardware;
+using PhantomOverlay.DiskInfo;
 
 namespace PhantomOverlay;
 
@@ -31,7 +32,8 @@ public sealed class DiskHealthCard
 
 /// <summary>
 /// Lê a saúde dos discos pelo próprio Windows (API de armazenamento + S.M.A.R.T. do WMI) e, quando faltar dado,
-/// completa com os sensores do LibreHardwareMonitor. Nada é escrito no disco.
+/// completa com os sensores do LibreHardwareMonitor. No Linux, monta os mesmos cartões a partir da leitura do
+/// Disk Info (sysfs + smartctl). Nada é escrito no disco.
 /// </summary>
 public static class DiskHealth
 {
@@ -50,9 +52,42 @@ public static class DiskHealth
         public double? WrittenGb, ReadGb;
         public string Letters = "";
         public string? Error;
+        // Linux: veredito e motivos vêm da avaliação do Disk Info (SmartParser); null = tabela S.M.A.R.T. não lida
+        public bool Linux;
+        public HealthStatus? Smart;
+        public int? LifePercent;
+        public List<string> SmartReasons = new();
     }
 
     public static List<DiskHealthCard> Read(IEnumerable<SensorRow>? sensors = null)
+        => OperatingSystem.IsLinux() ? FromSnapshot(DiskInfoReader.ReadAll()) : ReadWindows(sensors);
+
+    /// <summary>Cartões a partir de uma leitura do Disk Info (Linux: sysfs + smartctl, com ou sem administrador).</summary>
+    public static List<DiskHealthCard> FromSnapshot(DiskInfoSnapshot snap)
+        => snap.Drives.OrderBy(d => d.Index).Select(d => ToCard(new Raw
+        {
+            Linux = true,
+            Index = d.Index,
+            Model = d.Model.Length > 0 ? d.Model : d.Device,
+            Serial = d.Serial,
+            Firmware = d.Firmware,
+            Bus = d.Interface == "SATA/SCSI" ? (d.Protocol == "ATA" ? "SATA" : "SCSI") : d.Interface,
+            Media = d.IsSsd == true ? "SSD" : d.IsSsd == false ? "HDD" : "",
+            Size = d.CapacityBytes,
+            PredictFail = d.SmartPassed is bool passed ? !passed : null,
+            Temp = d.Temperature,
+            Wear = d.HealthPercent is int hp ? 100 - hp : null,
+            PowerOnHours = d.PowerOnHours,
+            StartStop = d.PowerOnCount,
+            WrittenGb = d.HostWritesBytes / 1e9,
+            ReadGb = d.HostReadsBytes / 1e9,
+            Letters = string.Join(" ", d.Mounts),
+            Smart = d.SmartRead ? d.Status : null,
+            LifePercent = d.HealthPercent,
+            SmartReasons = d.Status is HealthStatus.Bad or HealthStatus.Caution ? d.Reasons.ToList() : new(),
+        })).ToList();
+
+    private static List<DiskHealthCard> ReadWindows(IEnumerable<SensorRow>? sensors)
     {
         var raws = new Dictionary<int, Raw>();
 
@@ -215,13 +250,24 @@ public static class DiskHealth
         bool isUsb = r.Bus == "USB";
         var crit = new List<string>();
         var warn = new List<string>();
-        bool anyData = r.Health != 5 || r.PredictFail != null || r.Wear != null || r.Temp != null || r.PowerOnHours != null;
+        // No Linux, sem a tabela S.M.A.R.T. só há identificação e temperatura: o veredito fica "sem dados".
+        bool anyData = r.Linux ? r.Smart != null
+                               : r.Health != 5 || r.PredictFail != null || r.Wear != null || r.Temp != null || r.PowerOnHours != null;
 
-        if (r.PredictFail == true) crit.Add(L.T("O próprio disco avisa (S.M.A.R.T.) que deve falhar em breve. Faça backup agora."));
-        if (r.Health == 2) crit.Add(L.T("O Windows classifica o disco como NÃO saudável."));
-        else if (r.Health == 1) warn.Add(L.T("O Windows classifica a saúde do disco como \"atenção\"."));
+        if (r.Linux)
+        {
+            // Mesma avaliação da tela Disk Info (atributos abaixo do limite, setores realocados, vida útil, falha prevista)
+            if (r.Smart == HealthStatus.Bad) crit.AddRange(r.SmartReasons);
+            else if (r.Smart == HealthStatus.Caution) warn.AddRange(r.SmartReasons);
+        }
+        else
+        {
+            if (r.PredictFail == true) crit.Add(L.T("O próprio disco avisa (S.M.A.R.T.) que deve falhar em breve. Faça backup agora."));
+            if (r.Health == 2) crit.Add(L.T("O Windows classifica o disco como NÃO saudável."));
+            else if (r.Health == 1) warn.Add(L.T("O Windows classifica a saúde do disco como \"atenção\"."));
+        }
 
-        if (r.Wear is double w)
+        if (r.Wear is double w && !(r.Linux && r.Smart != null)) // no Linux a vida útil já entra na avaliação acima
         {
             if (w >= 95) crit.Add(L.F("Desgaste de {0:0}%: o SSD está no fim da vida útil. Troque e faça backup.", w));
             else if (w >= 80) warn.Add(L.F("Desgaste de {0:0}%: o SSD já gastou boa parte da vida útil. Planeje a troca.", w));
@@ -243,10 +289,12 @@ public static class DiskHealth
         if (reasons.Count == 0)
             reasons.Add(v == DiskVerdict.Good
                 ? L.T("Nenhum problema encontrado nas leituras disponíveis.")
-                : L.T("Este disco não informa dados de saúde (comum em pendrives e alguns HDs externos)."));
+                : r.Linux
+                    ? L.T("A tabela S.M.A.R.T. deste disco não foi lida: aparecem só os dados que o kernel informa.")
+                    : L.T("Este disco não informa dados de saúde (comum em pendrives e alguns HDs externos)."));
 
         string kind = r.Media.Length > 0 ? r.Media : (isSsd ? "SSD" : "");
-        var meta = new[] { kind, r.Bus, FmtSize(r.Size), r.Letters.Length > 0 ? L.F("Unidades: {0}", r.Letters) : "" }
+        var meta = new[] { kind, r.Bus, FmtSize(r.Size), r.Letters.Length > 0 ? (r.Linux ? L.F("Montado em: {0}", r.Letters) : L.F("Unidades: {0}", r.Letters)) : "" }
                    .Where(x => !string.IsNullOrEmpty(x));
 
         var metrics = new List<KeyValuePair<string, string>>();
@@ -260,6 +308,7 @@ public static class DiskHealth
         M("Total gravado", r.WrittenGb is double wg && wg > 0 ? $"{wg:N0} GB" : null);
         M("Total lido", r.ReadGb is double rg && rg > 0 ? $"{rg:N0} GB" : null);
         M("Falha prevista (S.M.A.R.T.)", r.PredictFail is bool pf ? (pf ? L.T("SIM") : L.T("Não")) : null);
+        M("Saúde (S.M.A.R.T.)", r.Smart is HealthStatus hs ? HealthText.Of(hs) + (r.LifePercent is int lp ? L.F(" ({0}% de vida útil)", lp) : "") : null);
         M("Saúde segundo o Windows", r.Health switch { 0 => L.T("Saudável"), 1 => L.T("Atenção"), 2 => L.T("Não saudável"), _ => null });
         M("Firmware", r.Firmware.Length > 0 ? r.Firmware : null);
 
