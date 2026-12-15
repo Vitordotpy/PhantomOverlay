@@ -44,12 +44,14 @@ public static class X11
     public static int WindowPid(ulong window)
     {
         if (window == 0) return 0;
+        int raw;
         lock (_lock)
         {
             var d = Display;
             if (d == IntPtr.Zero) return 0;
-            return ReadLongs(d, window, "_NET_WM_PID", XA_CARDINAL) is [var p, ..] ? (int)p : 0;
+            raw = ReadLongs(d, window, "_NET_WM_PID", XA_CARDINAL) is [var p, ..] ? (int)p : 0;
         }
+        return raw > 0 ? HostPid.Resolve(raw) : 0;
     }
 
     /// <summary>WM_CLASS (instância e classe), ex.: "steam_app_1422450".</summary>
@@ -318,7 +320,8 @@ public static class LinuxGames
         if (comm is "steam" or "steamwebhelper" or "PhantomOverlay") return null;
 
         var env = Environ(pid);
-        string? appId = wmClass.Select(c => c.StartsWith("steam_app_") ? c["steam_app_".Length..] : null).FirstOrDefault(c => c != null);
+        // Só números: o umu (Heroic, Lutris) usa "steam_app_default" para todos os jogos dele.
+        string? appId = wmClass.Select(c => c.StartsWith("steam_app_") ? c["steam_app_".Length..] : null).FirstOrDefault(c => c is { Length: > 0 } && c.All(char.IsDigit));
         appId ??= new[] { "SteamAppId", "SteamGameId", "STEAM_COMPAT_APP_ID" }
             .Select(k => env.TryGetValue(k, out var v) ? v : null).FirstOrDefault(v => v is { Length: > 0 } && v != "0" && v.All(char.IsDigit));
 
@@ -333,9 +336,13 @@ public static class LinuxGames
         bool steamDir = new[] { exe, cwd }.Any(p => p != null && p.Contains("/steamapps/common/", StringComparison.OrdinalIgnoreCase)
                                                          && !p.Contains("/steamapps/common/Proton", StringComparison.OrdinalIgnoreCase)
                                                          && !p.Contains("/steamapps/common/SteamLinuxRuntime", StringComparison.OrdinalIgnoreCase));
-        bool lutris = env.ContainsKey("LUTRIS_GAME_UUID");
+        // Lutris; umu-launcher (Heroic, Lutris, Faugus); lançadores de jogos em Flatpak.
+        bool lutris = env.ContainsKey("LUTRIS_GAME_UUID") || env.ContainsKey("UMU_ID") || env.ContainsKey("GAMEID")
+                      || (env.TryGetValue("FLATPAK_ID", out var fid) && fid is "com.heroicgameslauncher.hgl" or "net.lutris.Lutris" or "com.usebottles.bottles");
         bool library = GameMatcher.MatchPath(path) != null || (cwd != null && GameMatcher.MatchPath(cwd + "/") != null);
         if (appId == null && !steamDir && !lutris && !library) return null;
+        // Programas do próprio Wine (explorer.exe, services.exe...) rodam de dentro de drive_c/windows: não são jogos.
+        if (wine && path != null && path.Contains("/drive_c/windows/", StringComparison.OrdinalIgnoreCase)) return null;
 
         string name = winExe != null ? System.IO.Path.GetFileName(WinFileName(winExe))
             : exe != null && !wine ? System.IO.Path.GetFileName(exe) : comm;
@@ -373,3 +380,82 @@ public static class LinuxGames
         try { return new FileInfo(path).LinkTarget; } catch { return null; }
     }
 }
+
+/// <summary>
+/// Programas em Flatpak (Heroic, Bottles, Steam Flatpak) rodam num namespace de PID próprio: o _NET_WM_PID da janela
+/// é o número de dentro da caixa (ex.: 589), que fora dela não existe ou é outro processo. Aqui ele vira o PID real,
+/// pela última coluna do "NSpid:" em /proc/&lt;pid&gt;/status.
+/// </summary>
+internal static class HostPid
+{
+    private static readonly object _lock = new();
+    private static Dictionary<int, List<int>> _map = new(); // PID dentro do namespace → PIDs reais
+    private static long _builtAt = -1; // -1 = ainda não montado
+
+    public static int Resolve(int raw)
+    {
+        // Processo do mesmo usuário com esse PID aqui fora: é ele mesmo (o caso comum, sem Flatpak).
+        if (OwnedByUs(raw)) return raw;
+        List<int>? cands;
+        lock (_lock)
+        {
+            if (_builtAt < 0 || Environment.TickCount64 - _builtAt > 2000) { _map = Build(); _builtAt = Environment.TickCount64; }
+            _map.TryGetValue(raw, out cands);
+        }
+        if (cands == null || cands.Count == 0) return raw;
+        // Vários Flatpaks podem ter o mesmo número: prefere um programa do Windows (jogo no Wine/Proton), depois o mais novo.
+        return cands.OrderByDescending(p => Argv0(p).EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).ThenByDescending(p => p).First();
+    }
+
+    private static bool OwnedByUs(int pid)
+    {
+        try
+        {
+            if (!Directory.Exists($"/proc/{pid}")) return false;
+            foreach (var line in File.ReadLines($"/proc/{pid}/status"))
+            {
+                if (line.StartsWith("NSpid:") && line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > 2) return false;
+                if (line.StartsWith("Uid:")) return line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[1] == geteuid().ToString();
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private static Dictionary<int, List<int>> Build()
+    {
+        var map = new Dictionary<int, List<int>>();
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories("/proc"))
+            {
+                if (!int.TryParse(Path.GetFileName(dir), out int pid)) continue;
+                try
+                {
+                    foreach (var line in File.ReadLines(dir + "/status"))
+                    {
+                        if (!line.StartsWith("NSpid:")) continue;
+                        var f = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                        if (f.Length > 2 && int.TryParse(f[^1], out int inner))
+                        {
+                            if (!map.TryGetValue(inner, out var l)) map[inner] = l = new List<int>();
+                            l.Add(pid);
+                        }
+                        break;
+                    }
+                }
+                catch { }
+            }
+        }
+        catch { }
+        return map;
+    }
+
+    private static string Argv0(int pid)
+    {
+        try { return File.ReadAllText($"/proc/{pid}/cmdline").Split('\0')[0]; } catch { return ""; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc")] private static extern uint geteuid();
+}
+
