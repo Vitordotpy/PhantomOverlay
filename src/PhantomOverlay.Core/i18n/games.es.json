@@ -229,6 +229,7 @@
   "O atalho não está valendo: outro programa já usa essa combinação de teclas.": "El atajo no funciona: otro programa ya usa esta combinación de teclas.",
   "O consumo da fonte (PSU) não é medido pelo sistema; os valores abaixo são dos sensores de CPU e GPU.": "El consumo de la fuente (PSU) no lo mide el sistema; los valores de abajo son de los sensores de CPU y GPU.",
   "O jitter está alto ({0:0} ms): a latência oscila, o que causa engasgos em jogos online.": "El jitter es alto ({0:0} ms): la latencia oscila, lo que causa tirones en juegos online.",
+  "O motor de upscaling ainda não está disponível nesta versão.": "El motor de upscaling todavía no está disponible en esta versión.",
   "O overlay está solto na tela: arraste-o até onde quiser e dê um clique duplo nele (ou clique em CONCLUIR) para fixar.": "El overlay está suelto en la pantalla: arrástralo adonde quieras y haz doble clic en él (o en LISTO) para fijarlo.",
   "O roteador não responde a ping (alguns modelos bloqueiam). Isso por si só não é problema.": "El router no responde al ping (algunos modelos lo bloquean). Eso por sí solo no es un problema.",
   "O sistema não encontrou uma conexão ativa com acesso ao roteador. Verifique o cabo, o Wi-Fi ou o adaptador.": "El sistema no encontró una conexión activa con acceso al router. Revisa el cable, el Wi-Fi o el adaptador.",
