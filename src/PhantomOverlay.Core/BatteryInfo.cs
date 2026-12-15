@@ -113,7 +113,7 @@ public static class BatteryInfo
                 Chem = Chemistry(Num(w, "Chemistry")) is var ch && ch != "—" ? ch : null,
             };
             cards.Add(BatteryCard(b, i, count, onAc,
-                L.T("O Windows não informou a capacidade de projeto ou a atual, então o desgaste não pôde ser calculado.")));
+                L.T("O sistema não informou a capacidade de projeto ou a atual, então o desgaste não pôde ser calculado.")));
         }
 
         // Cartão de energia (existe em qualquer PC)
@@ -135,7 +135,7 @@ public static class BatteryInfo
             Meta = count == 0 ? L.T("Nenhuma bateria detectada") : L.T("Fonte, plano e consumo"),
             Verdict = DiskVerdict.Good, Label = L.T("EM USO"),
             Reasons = (plan != null ? L.F("Plano de energia ativo: {0}.", plan) : L.T("Plano de energia não identificado.")) + advice
-                      + (count == 0 ? " " + L.T("O consumo da fonte (PSU) não é medido pelo Windows; os valores abaixo são dos sensores de CPU e GPU.") : ""),
+                      + (count == 0 ? " " + L.T("O consumo da fonte (PSU) não é medido pelo sistema; os valores abaixo são dos sensores de CPU e GPU.") : ""),
             Metrics = em,
         });
         return cards;
