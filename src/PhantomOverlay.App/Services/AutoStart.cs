@@ -25,7 +25,8 @@ public static class AutoStart
         try
         {
             if (OperatingSystem.IsWindows()) return Run("schtasks.exe", $"/Query /TN \"{TaskName}\"").Code == 0;
-            return File.Exists(LinuxFile);
+            // Desligado na tela Inicialização: o arquivo continua, com Hidden=true / X-GNOME-Autostart-enabled=false.
+            return File.Exists(LinuxFile) && DesktopFile.Read(LinuxFile) is { } d && !d.IsTrue("Hidden") && !d.IsFalse("X-GNOME-Autostart-enabled");
         }
         catch { return false; }
     }

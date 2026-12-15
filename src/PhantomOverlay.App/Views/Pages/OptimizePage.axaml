@@ -18,7 +18,7 @@
         <StackPanel Margin="36,30,36,30">
             <StackPanel Margin="0,0,0,20">
                 <TextBlock Text="OTIMIZAÇÃO" Classes="h1"/>
-                <TextBlock Text="Libera memória, fecha o que atrapalha e ajusta o Windows para jogos" Classes="sub"/>
+                <TextBlock x:Name="OptSub" Text="Libera memória, fecha o que atrapalha e ajusta o Windows para jogos" Classes="sub"/>
             </StackPanel>
 
             <!-- Botão principal -->
@@ -30,7 +30,7 @@
                             <TextBlock x:Name="OptRamText" Classes="mono" HorizontalAlignment="Right"/>
                         </Grid>
                         <ProgressBar x:Name="OptRamBar" Classes="thin" Value="0" Margin="0,0,0,12"/>
-                        <TextBlock Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
+                        <TextBlock x:Name="OptIntro" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
                                    Text="Um clique: limpa a memória em espera e fecha os programas marcados na lista abaixo. Use antes de abrir um jogo."/>
                         <TextBlock x:Name="OptResult" TextWrapping="Wrap" Margin="0,10,0,0"/>
                     </StackPanel>
@@ -48,7 +48,7 @@
                             <Button Classes="outline" Content="ATUALIZAR" Padding="10,4" FontSize="11"
                                     HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnRefreshApps_Click"/>
                         </Grid>
-                        <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"
+                        <TextBlock x:Name="OptAppsNote" Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"
                                    Text="Marcados = seguros de fechar durante o jogo. Programas com janela recebem o pedido de fechar (como clicar no X) e não são forçados, para não perder nada não salvo."/>
                         <ItemsControl x:Name="OptApps">
                             <ItemsControl.ItemTemplate>
@@ -71,7 +71,7 @@
                 </Border>
 
                 <!-- Ajustes do Windows -->
-                <Border Grid.Column="2" Classes="card" VerticalAlignment="Top">
+                <Border x:Name="WinTweaksCard" Grid.Column="2" Classes="card" VerticalAlignment="Top">
                     <StackPanel>
                         <Grid Margin="0,0,0,6">
                             <TextBlock Text="AJUSTES DO WINDOWS PARA JOGOS" Classes="label" Margin="0,0,150,8"/>
@@ -102,6 +102,61 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Ajustes do Linux (no lugar dos do Windows) -->
+                <Border x:Name="LinuxTweaksCard" Grid.Column="2" Classes="card" VerticalAlignment="Top" IsVisible="False">
+                    <StackPanel>
+                        <TextBlock Text="AJUSTES DO LINUX PARA JOGOS" Classes="label" Margin="0,0,0,6"/>
+                        <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Text="O estado é lido ao abrir a tela. Nada aqui pede senha: o perfil de energia é trocado pelo próprio sistema (power-profiles-daemon) e continua valendo depois de reiniciar."/>
+
+                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,10">
+                            <StackPanel>
+                                <Grid>
+                                    <TextBlock Text="Perfil de energia" FontWeight="SemiBold" Margin="0,0,140,0"/>
+                                    <TextBlock x:Name="LxProfileBadge" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Muted}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,0,0"/>
+                                </Grid>
+                                <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Em Economia de energia a CPU fica presa em clock baixo e os jogos travam. Para jogar, use Desempenho (ou Equilibrado no notebook fora da tomada)."/>
+                                <WrapPanel x:Name="LxProfileButtons" Margin="0,8,0,0">
+                                    <Button x:Name="LxProfSaver" Classes="outline" Content="ECONOMIA" Tag="power-saver" Padding="12,5" FontSize="11"
+                                            Margin="0,0,8,4" Click="LxProfile_Click"/>
+                                    <Button x:Name="LxProfBalanced" Classes="outline" Content="EQUILIBRADO" Tag="balanced" Padding="12,5" FontSize="11"
+                                            Margin="0,0,8,4" Click="LxProfile_Click"/>
+                                    <Button x:Name="LxProfPerf" Classes="outline" Content="DESEMPENHO" Tag="performance" Padding="12,5" FontSize="11"
+                                            Margin="0,0,8,4" Click="LxProfile_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="LxProfileStatus" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,10">
+                            <StackPanel>
+                                <Grid>
+                                    <TextBlock Text="Feral GameMode" FontWeight="SemiBold" Margin="0,0,140,0"/>
+                                    <TextBlock x:Name="LxGameModeBadge" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Muted}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,0,0"/>
+                                </Grid>
+                                <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Enquanto o jogo roda, o GameMode põe a CPU em desempenho máximo, dá prioridade ao jogo e segura o protetor de tela. Na Steam: Propriedades do jogo → Opções de inicialização:"/>
+                                <SelectableTextBlock x:Name="LxGameModeCmd" Classes="mono" FontSize="12" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="LxGameModeStatus" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                            <StackPanel>
+                                <Grid>
+                                    <TextBlock Text="Governor da CPU" FontWeight="SemiBold" Margin="0,0,140,0"/>
+                                    <TextBlock x:Name="LxGovBadge" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Muted}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,0,0"/>
+                                </Grid>
+                                <TextBlock x:Name="LxGovText" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Border>
             </Grid>
