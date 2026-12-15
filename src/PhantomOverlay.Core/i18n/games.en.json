@@ -229,6 +229,7 @@
   "O atalho não está valendo: outro programa já usa essa combinação de teclas.": "The shortcut isn't working: another program already uses this key combination.",
   "O consumo da fonte (PSU) não é medido pelo sistema; os valores abaixo são dos sensores de CPU e GPU.": "The power supply (PSU) draw isn't measured by the system; the values below come from the CPU and GPU sensors.",
   "O jitter está alto ({0:0} ms): a latência oscila, o que causa engasgos em jogos online.": "Jitter is high ({0:0} ms): latency fluctuates, which causes stutter in online games.",
+  "O motor de upscaling ainda não está disponível nesta versão.": "The upscaling engine isn't available in this version yet.",
   "O overlay está solto na tela: arraste-o até onde quiser e dê um clique duplo nele (ou clique em CONCLUIR) para fixar.": "The overlay is loose on the screen: drag it wherever you want and double-click it (or click DONE) to lock it.",
   "O roteador não responde a ping (alguns modelos bloqueiam). Isso por si só não é problema.": "The router doesn't answer ping (some models block it). That alone is not a problem.",
   "O sistema não encontrou uma conexão ativa com acesso ao roteador. Verifique o cabo, o Wi-Fi ou o adaptador.": "The system found no active connection with access to the router. Check the cable, the Wi-Fi or the adapter.",
