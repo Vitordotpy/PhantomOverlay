@@ -2,6 +2,7 @@
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                 xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
                 xmlns:core="clr-namespace:PhantomOverlay;assembly=PhantomOverlay.Core"
+                xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
                 x:Class="PhantomOverlay.Views.Pages.DisksPage">
 
 
@@ -53,9 +54,27 @@
                         HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnDiskRefresh_Click"/>
             </Grid>
 
+            <!-- Linux: aviso quando o smartctl falta ou não tem permissão (os discos aparecem com o que der) -->
+            <Border x:Name="DiskNoteBox" IsVisible="False" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1"
+                    CornerRadius="12" Padding="14,10" Margin="0,0,0,14">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <mi:MaterialIcon Kind="ShieldAlertOutline" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Top"
+                                     Foreground="{DynamicResource Muted}"/>
+                    <TextBlock Grid.Column="1" x:Name="DiskNoteText" Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" x:Name="BtnDiskAdmin" Classes="outline" Padding="14,7" Margin="14,0,0,0" IsVisible="False"
+                            VerticalAlignment="Center" Click="BtnDiskAdmin_Click"
+                            ToolTip.Tip="Relê os discos com o smartctl como administrador (pkexec). A senha é pedida uma vez.">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <mi:MaterialIcon Kind="ShieldKeyOutline" Width="15" Height="15"/>
+                            <TextBlock Text="LER COMO ADMINISTRADOR"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Border>
+
             <ItemsControl x:Name="DiskCards"/>
 
-            <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap"
+            <TextBlock x:Name="DiskFooter" Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap"
                        Text="Os dados vêm do Windows (S.M.A.R.T. e API de armazenamento) e dos sensores do disco. Pendrives e alguns HDs externos não informam saúde. O veredito é uma estimativa: faça backup de qualquer disco com aviso, não só dos críticos."/>
         </StackPanel>
     </ScrollViewer>

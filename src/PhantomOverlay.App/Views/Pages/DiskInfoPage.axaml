@@ -145,10 +145,19 @@
         <!-- Aviso sem administrador / sem smartctl -->
         <Border Grid.Row="2" x:Name="NoteBox" IsVisible="False" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1"
                 CornerRadius="12" Padding="14,10" Margin="0,0,0,14">
-            <Grid ColumnDefinitions="Auto,*">
+            <Grid ColumnDefinitions="Auto,*,Auto">
                 <mi:MaterialIcon Kind="ShieldAlertOutline" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Top"
                                  Foreground="{DynamicResource Muted}"/>
-                <TextBlock Grid.Column="1" x:Name="NoteText" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock Grid.Column="1" x:Name="NoteText" Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <!-- Linux sem root: relê com "pkexec smartctl" (só aparece quando a leitura normal não trouxe os atributos) -->
+                <Button Grid.Column="2" x:Name="BtnAdmin" Classes="outline" Padding="14,7" Margin="14,0,0,0" IsVisible="False"
+                        VerticalAlignment="Center" Click="BtnAdmin_Click"
+                        ToolTip.Tip="Relê os discos com o smartctl como administrador (pkexec). A senha é pedida uma vez.">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <mi:MaterialIcon Kind="ShieldKeyOutline" Width="15" Height="15"/>
+                        <TextBlock Text="LER COMO ADMINISTRADOR"/>
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
 

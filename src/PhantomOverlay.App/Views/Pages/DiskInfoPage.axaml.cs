@@ -26,6 +26,8 @@ public partial class DiskInfoPage : PageBase
     private string? _selectedKey;
     private bool _showSerial;
     private bool _loading;
+    /// <summary>O snapshot atual veio da leitura como administrador (pkexec smartctl).</summary>
+    private bool _adminSnap;
     private bool _suppressAlertEvents;
     private int _minutes;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMinutes(1) };
@@ -49,16 +51,34 @@ public partial class DiskInfoPage : PageBase
 
     // ======================= Leitura =======================
 
-    private async Task Refresh(bool silent)
+    /// <param name="admin">Linux: relê com "pkexec smartctl" (pede a senha uma vez).</param>
+    private async Task Refresh(bool silent, bool admin = false)
     {
         if (_loading) return;
         _loading = true;
         BtnRefresh.IsEnabled = false;
-        if (!silent || _snap == null) SubText.Text = L.T("Lendo os discos…");
+        BtnAdmin.IsEnabled = false;
+        if (admin) SubText.Text = L.T("Aguardando a senha de administrador…");
+        else if (!silent || _snap == null) SubText.Text = L.T("Lendo os discos…");
         try
         {
             var sensors = Hub.SensorsReady ? Hub.Monitor.Rows.ToList() : null;
-            var snap = await Task.Run(() => DiskInfoReader.ReadAll(sensors));
+            DiskInfoSnapshot snap;
+            try { snap = await Task.Run(() => admin ? DiskInfoReader.ReadAllElevated() : DiskInfoReader.ReadAll(sensors)); }
+            catch (Exception ex) when (admin)
+            {
+                SubText.Text = L.F("Leitura como administrador não concluída: {0}", ex.Message);
+                return;
+            }
+            if (silent && _adminSnap && _snap != null && !snap.Elevated)
+            {
+                // Releitura automática sem root (alerta/atualização periódica): pedir a senha a cada minuto não dá, então
+                // a tabela lida como administrador fica e só a temperatura é atualizada.
+                foreach (var d in _snap.Drives)
+                    if (snap.Drives.FirstOrDefault(x => x.Device == d.Device) is { Temperature: double t }) d.Temperature = t;
+                snap = _snap;
+            }
+            else _adminSnap = admin;
             _snap = snap;
             Render();
             CheckAlerts();
@@ -71,8 +91,11 @@ public partial class DiskInfoPage : PageBase
         {
             _loading = false;
             BtnRefresh.IsEnabled = true;
+            BtnAdmin.IsEnabled = true;
         }
     }
+
+    private async void BtnAdmin_Click(object? sender, RoutedEventArgs e) => await Refresh(silent: false, admin: true);
 
     private void OnMinute()
     {
@@ -101,6 +124,7 @@ public partial class DiskInfoPage : PageBase
 
         NoteBox.IsVisible = !string.IsNullOrEmpty(s.Note);
         NoteText.Text = s.Note ?? "";
+        BtnAdmin.IsVisible = s.CanElevate;
 
         DrivePills.Children.Clear();
         if (n == 0) { Body.IsVisible = false; return; }

@@ -6,15 +6,22 @@ namespace PhantomOverlay.DiskInfo;
 /// <summary>
 /// Leitura no Linux: com o smartctl (pacote smartmontools) usa "smartctl --json -a /dev/X"; sem ele, só o que o
 /// kernel expõe em /sys/block (modelo, tamanho, rotacional), a temperatura do hwmon e o link PCIe dos NVMe.
+/// Sem root, o smartctl não abre os discos: ReadElevated relê tudo com "pkexec smartctl" (a senha é pedida uma vez).
 /// </summary>
 internal static class LinuxDiskReader
 {
     public static string InstallHint => L.T(
         "Para ler a tabela S.M.A.R.T. completa instale o smartmontools (Debian/Ubuntu: sudo apt install smartmontools; Fedora: sudo dnf install smartmontools; Arch: sudo pacman -S smartmontools) e abra o app como root (ou com sudo).");
 
-    public static DiskInfoSnapshot Read()
+    public static DiskInfoSnapshot Read() => Read(null);
+
+    /// <summary>
+    /// Leitura dos discos. elevated = saída do smartctl de cada dispositivo já lida como administrador (ReadElevated);
+    /// null = roda o smartctl aqui, com o usuário do app.
+    /// </summary>
+    private static DiskInfoSnapshot Read(Dictionary<string, (string Json, int Exit)>? elevated)
     {
-        var snap = new DiskInfoSnapshot { Elevated = Environment.IsPrivilegedProcess };
+        var snap = new DiskInfoSnapshot { Elevated = Environment.IsPrivilegedProcess || elevated != null };
         string? smartctl = FindSmartctl();
         var mounts = ReadMounts();
         int index = 0;
@@ -31,7 +38,16 @@ internal static class LinuxDiskReader
                 if (kv.Key == r.Device || (kv.Key.StartsWith(r.Device) && IsPartitionOf(kv.Key, r.Device)))
                     r.Mounts.AddRange(kv.Value);
 
-            if (smartctl != null)
+            if (elevated != null)
+            {
+                try
+                {
+                    if (!elevated.TryGetValue(r.Device, out var e)) { r.Notes.Add(L.T("smartctl não devolveu dados.")); anySmartFail = true; }
+                    else if (!ApplySmartctlJson(e.Json, e.Exit, r)) anySmartFail = true;
+                }
+                catch (Exception ex) { r.Notes.Add("smartctl: " + ex.Message); anySmartFail = true; }
+            }
+            else if (smartctl != null)
             {
                 try
                 {
@@ -39,13 +55,19 @@ internal static class LinuxDiskReader
                 }
                 catch (Exception ex) { r.Notes.Add("smartctl: " + ex.Message); anySmartFail = true; }
             }
-            SmartParser.Evaluate(r);
+            // smart_status.passed = false: o próprio disco reprovou o autodiagnóstico (falha prevista)
+            SmartParser.Evaluate(r, predictFailure: r.SmartPassed == false ? true : null);
             snap.Drives.Add(r);
         }
 
-        if (smartctl == null) snap.Note = L.T("smartctl não encontrado: mostrando só o que o kernel informa.") + " " + InstallHint;
+        if (smartctl == null && elevated == null) snap.Note = L.T("smartctl não encontrado: mostrando só o que o kernel informa.") + " " + InstallHint;
         else if (anySmartFail && !snap.Elevated)
-            snap.Note = L.T("O smartctl precisa de root para ler os atributos. Abra o app com sudo (ou como root) para ver a tabela S.M.A.R.T.");
+        {
+            snap.CanElevate = FindTool("pkexec") != null;
+            snap.Note = snap.CanElevate
+                ? L.T("O smartctl precisa de root para ler os atributos. Use LER COMO ADMINISTRADOR (pede a senha uma vez) ou abra o app com sudo.")
+                : L.T("O smartctl precisa de root para ler os atributos. Abra o app com sudo (ou como root) para ver a tabela S.M.A.R.T.");
+        }
         return snap;
     }
 
@@ -63,6 +85,76 @@ internal static class LinuxDiskReader
             if (kv.Key == r.Device || (kv.Key.StartsWith(r.Device) && IsPartitionOf(kv.Key, r.Device)))
                 r.Mounts.AddRange(kv.Value);
         return r;
+    }
+
+
+    /// <summary>Marcadores que separam a saída de cada disco na leitura como administrador.</summary>
+    private const string DevMark = "@@PHANTOM-DEV ", ExitMark = "@@PHANTOM-EXIT ";
+
+    /// <summary>
+    /// Script do sh rodado pelo pkexec: $1 = smartctl, os demais = dispositivos. Cada saída vem entre os marcadores,
+    /// com o código de saída do smartctl no fim.
+    /// </summary>
+    internal const string ElevatedScript = "s=\"$1\"; shift; for d in \"$@\"; do printf '\\n" + DevMark + "%s\\n' \"$d\"; " +
+                                           "\"$s\" --json=c -a \"$d\"; printf '\\n" + ExitMark + "%s\\n' \"$?\"; done";
+
+    /// <summary>
+    /// Lê todos os discos com "pkexec smartctl --json -a", num único pkexec (a senha é pedida uma vez): um sh roda o
+    /// smartctl em cada dispositivo e separa as saídas com marcadores. Os caminhos vão como argumentos, sem montar
+    /// comando em texto. Lança exceção se a autorização for negada ou cancelada.
+    /// </summary>
+    public static DiskInfoSnapshot ReadElevated()
+    {
+        string smartctl = FindSmartctl() ?? throw new InvalidOperationException(L.T("smartctl não encontrado: mostrando só o que o kernel informa."));
+        string pkexec = FindTool("pkexec") ?? throw new InvalidOperationException(L.T("pkexec não encontrado (pacote polkit)."));
+        var devices = BlockDevices().Select(d => "/dev/" + Path.GetFileName(d)).ToList();
+        if (devices.Count == 0) return Read(null);
+
+        var psi = new ProcessStartInfo(pkexec)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var a in new[] { "/bin/sh", "-c", ElevatedScript, "sh", smartctl }.Concat(devices)) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var errTask = p.StandardError.ReadToEndAsync();
+        string output = p.StandardOutput.ReadToEnd();
+        // Espera a senha ser digitada (o diálogo do polkit fica aberto até o usuário responder).
+        if (!p.WaitForExit(300_000)) { try { p.Kill(true); } catch { } }
+        string err = errTask.IsCompleted ? errTask.Result.Trim() : "";
+
+        var results = ParseElevatedOutput(output);
+        if (results.Count == 0)
+        {
+            int code = p.HasExited ? p.ExitCode : -1;
+            throw new InvalidOperationException(code is 126 or 127
+                ? L.T("A autorização foi cancelada ou negada.")
+                : L.F("pkexec falhou (código {0}). {1}", code, err).Trim());
+        }
+        return Read(results);
+    }
+
+    /// <summary>Separa a saída do sh da leitura como administrador em (JSON, código de saída) por dispositivo.</summary>
+    internal static Dictionary<string, (string Json, int Exit)> ParseElevatedOutput(string output)
+    {
+        var map = new Dictionary<string, (string, int)>();
+        string? dev = null;
+        var buf = new System.Text.StringBuilder();
+        foreach (var line in output.Split('\n'))
+        {
+            if (line.StartsWith(DevMark)) { dev = line[DevMark.Length..].Trim(); buf.Clear(); continue; }
+            if (line.StartsWith(ExitMark))
+            {
+                if (dev != null)
+                    map[dev] = (buf.ToString().Trim(), int.TryParse(line[ExitMark.Length..].Trim(), out int x) ? x : 0);
+                dev = null; buf.Clear();
+                continue;
+            }
+            if (dev != null) buf.Append(line).Append('\n');
+        }
+        return map;
     }
 
     /// <summary>Pastas /sys/block/X dos discos de verdade (sem loop, ram, zram, dm, md, ópticos e afins).</summary>
@@ -174,10 +266,15 @@ internal static class LinuxDiskReader
     {
         foreach (var p in new[] { "/usr/sbin/smartctl", "/usr/bin/smartctl", "/sbin/smartctl", "/usr/local/sbin/smartctl", "/usr/local/bin/smartctl" })
             if (File.Exists(p)) return p;
+        return FindTool("smartctl");
+    }
+
+    private static string? FindTool(string name)
+    {
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
         {
-            string p = Path.Combine(dir, "smartctl");
-            if (File.Exists(p)) return p;
+            string p = Path.Combine(dir, name);
+            if (Path.IsPathRooted(p) && File.Exists(p)) return p;
         }
         return null;
     }
@@ -196,11 +293,16 @@ internal static class LinuxDiskReader
         using var p = Process.Start(psi)!;
         string json = p.StandardOutput.ReadToEnd();
         p.WaitForExit(15000);
+        return ApplySmartctlJson(json, p.HasExited ? p.ExitCode : 0, r);
+    }
+
+    /// <summary>Interpreta a saída de "smartctl --json -a" (exit = código de saída do smartctl). false = não leu os atributos.</summary>
+    internal static bool ApplySmartctlJson(string json, int exit, DriveReport r)
+    {
         if (string.IsNullOrWhiteSpace(json)) { r.Notes.Add(L.T("smartctl não devolveu dados.")); return false; }
 
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
-        int exit = p.HasExited ? p.ExitCode : 0;
         if ((exit & 0x3) != 0)
         {
             string msg = root.TryGetProperty("smartctl", out var sc) && sc.TryGetProperty("messages", out var msgs) && msgs.GetArrayLength() > 0
@@ -242,6 +344,7 @@ internal static class LinuxDiskReader
         if (root.TryGetProperty("temperature", out var temp) && Lng(temp, "current") is long tc && tc > 0) r.Temperature = tc;
         if (root.TryGetProperty("power_on_time", out var pot) && Lng(pot, "hours") is long poh) r.PowerOnHours = poh;
         if (Lng(root, "power_cycle_count") is long pcc) r.PowerOnCount = pcc;
+        if (root.TryGetProperty("smart_status", out var sst) && B(sst, "passed") is bool passed) r.SmartPassed = passed;
 
         // Recursos (ATA)
         var feats = new List<DriveFeature>();

@@ -14,6 +14,10 @@ public static class DiskInfoReader
         return new DiskInfoSnapshot { Note = L.T("Sistema não suportado para leitura S.M.A.R.T.") };
     }
 
+    /// <summary>Linux: relê todos os discos como administrador (pkexec smartctl; pede a senha uma vez). Lento: fora da thread da interface.</summary>
+    public static DiskInfoSnapshot ReadAllElevated()
+        => OperatingSystem.IsLinux() ? LinuxDiskReader.ReadElevated() : throw new PlatformNotSupportedException();
+
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     /// <summary>Cultura dos números mostrados: pt-BR em português; nos outros idiomas, a do sistema (como L.F).</summary>

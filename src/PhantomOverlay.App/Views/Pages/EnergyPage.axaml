@@ -53,7 +53,7 @@
                         HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnEnergyRefresh_Click"/>
             </Grid>
             <ItemsControl x:Name="EnergyCards"/>
-            <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap"
+            <TextBlock x:Name="EnergyFooter" Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap"
                        Text="Os dados vêm do Windows (WMI). Alguns notebooks não informam ciclos de carga ou a capacidade de projeto. O consumo mostrado vem dos sensores de CPU e GPU, não da fonte (PSU) do PC."/>
         </StackPanel>
     </ScrollViewer>
