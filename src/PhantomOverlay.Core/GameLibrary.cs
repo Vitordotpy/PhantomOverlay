@@ -154,8 +154,17 @@ public static class GameLibrary
 /// <summary>Informações da instalação da Steam e edição das "Opções de inicialização" (localconfig.vdf).</summary>
 public static class SteamInfo
 {
+    /// <summary>
+    /// Pasta da Steam usada no lugar da detectada (testes e capturas de desenvolvimento, para nunca ler nem gravar o
+    /// localconfig.vdf de verdade). Também pela variável PHANTOM_SHOT_STEAM, só no modo --screenshot (AppSettings.ReadOnly).
+    /// </summary>
+    public static string? PathOverride { get; set; }
+
     public static string? SteamPath()
     {
+        if (PathOverride is { Length: > 0 } forced) return Directory.Exists(forced) ? forced : null;
+        if (AppSettings.ReadOnly && Environment.GetEnvironmentVariable("PHANTOM_SHOT_STEAM") is { Length: > 0 } shot)
+            return Directory.Exists(shot) ? shot : null;
         if (!OperatingSystem.IsWindows())
         {
             // Linux: instalação nativa (~/.steam/steam aponta para ela), pacote Debian/Ubuntu ou Flatpak.
@@ -236,6 +245,9 @@ public static class SteamInfo
     /// <summary>Linux: Steam do Flatpak (a pasta de dados fica em ~/.var/app/com.valvesoftware.Steam).</summary>
     private static bool IsFlatpakSteam(string steamPath) => steamPath.Contains("/.var/app/com.valvesoftware.Steam/", StringComparison.Ordinal);
 
+    /// <summary>Linux: a Steam deste PC é a do Flatpak (os jogos rodam dentro do sandbox dela).</summary>
+    public static bool IsFlatpak => OperatingSystem.IsLinux() && SteamPath() is string p && IsFlatpakSteam(p + "/");
+
     /// <summary>localconfig.vdf mais recente (a conta que usou a Steam por último).</summary>
     private static string? LocalConfig()
     {
@@ -260,12 +272,16 @@ public static class SteamInfo
 
     public static string? GetLaunchOptions(string appId)
     {
-        try
-        {
-            string? f = LocalConfig();
-            if (f == null) return null;
-            return AppsNode(Vdf.Parse(File.ReadAllText(f)), false)?.Child(appId)?.Get("LaunchOptions");
-        }
+        string? f;
+        try { f = LocalConfig(); }
+        catch { return null; }
+        return f == null ? null : GetLaunchOptionsIn(f, appId);
+    }
+
+    /// <summary>Opções de inicialização do jogo num localconfig.vdf dado.</summary>
+    public static string? GetLaunchOptionsIn(string localConfig, string appId)
+    {
+        try { return AppsNode(Vdf.Parse(File.ReadAllText(localConfig)), false)?.Child(appId)?.Get("LaunchOptions"); }
         catch { return null; }
     }
 
@@ -275,6 +291,12 @@ public static class SteamInfo
         if (IsRunning) return L.T("A Steam está aberta. Feche-a para gravar as opções (ela sobrescreve o arquivo ao sair).");
         string? f = LocalConfig();
         if (f == null) return L.T("Não achei o localconfig.vdf da Steam (entre na Steam ao menos uma vez neste PC).");
+        return SetLaunchOptionsIn(f, appId, options);
+    }
+
+    /// <summary>Grava as opções num localconfig.vdf dado (com cópia de segurança). Não confere se a Steam está aberta.</summary>
+    public static string? SetLaunchOptionsIn(string f, string appId, string options)
+    {
         try
         {
             var root = Vdf.Parse(File.ReadAllText(f));

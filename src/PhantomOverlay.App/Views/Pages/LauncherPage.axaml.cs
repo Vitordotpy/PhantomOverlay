@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -16,6 +17,10 @@ public partial class LauncherPage : PageBase
     private bool _lLoading, _launcherInited, _saveQueued;
     private CancellationTokenSource? _launchCts;
     private readonly Dictionary<string, string?> _exeGuess = new();
+    // Upscaling pelo gamescope (Linux): o que foi detectado, se a Steam é a do Flatpak e as opções atuais na Steam do jogo aberto.
+    private GamescopeInfo? _gsInfo;
+    private bool _gsFlatpakSteam, _gsBusy, _gsQueued;
+    private string? _gsSteamCurrent;
 
     // Rótulos e dicas em português; traduzidos ao criar os botões (L.T).
     private static readonly (string Label, string Token, string? Hint)[] ExtraPresets =
@@ -85,6 +90,11 @@ public partial class LauncherPage : PageBase
                     LExtra.Text = (cur.Trim() + " " + t).Trim();
             };
             LExtraPresets.Children.Add(b);
+        }
+        if (OperatingSystem.IsLinux())
+        {
+            LGsCard.IsVisible = true;
+            _ = DetectGamescopeAsync();
         }
         _ = ScanGamesAsync();
     }
@@ -177,6 +187,7 @@ public partial class LauncherPage : PageBase
         LExtra.Text = p.Extra;
         LHelpers.ItemsSource = null;
         LHelpers.ItemsSource = p.Helpers;
+        LoadGamescope(g, p);
         LSteamBox.IsVisible = g.IsSteam;
         LSteamNow.Text = g.IsSteam ? SteamNowText(g) : "";
         LGfxNote.Text = g.IsSteam
@@ -247,6 +258,7 @@ public partial class LauncherPage : PageBase
         if (_lp == null || LPreview == null) return;
         string a = GameLauncher.BuildArgs(_lp);
         LPreview.Text = a.Length > 0 ? a : L.T("(nenhum argumento)");
+        UpdateGamescopeUi(); // fora da Steam, o comando do gamescope inclui estes argumentos
     }
 
     private void BtnRecommended_Click(object? sender, RoutedEventArgs e)
@@ -332,20 +344,224 @@ public partial class LauncherPage : PageBase
         BtnSteamApply.IsEnabled = false;
         try
         {
-            if (SteamInfo.IsRunning)
-            {
-                bool ok = await Dialogs.Confirm(
-                    L.T("A Steam precisa ser fechada para gravar as opções de inicialização (senão ela as sobrescreve ao sair).\n\nFechar a Steam agora? Jogos abertos serão encerrados. Feito um backup do arquivo antes de alterar."),
-                    L.T("JOGOS · Steam"));
-                if (!ok) return;
-                LStatus.Text = L.T("Fechando a Steam…");
-                if (!await SteamInfo.ShutdownAsync()) { LStatus.Text = L.T("A Steam não fechou. Feche-a manualmente e tente de novo."); return; }
-            }
+            if (!await EnsureSteamClosedAsync()) return;
+            // O upscaling (gamescope) aplicado antes continua: só os argumentos do jogo são trocados.
+            if (Gamescope.ExtractPrefix(await Task.Run(() => SteamInfo.GetLaunchOptions(g.Id))) is string gsPrefix)
+                opts = Gamescope.MergeSteamOptions(opts, gsPrefix);
             string? err = await Task.Run(() => SteamInfo.SetLaunchOptions(g.Id, opts));
             LStatus.Text = err ?? (opts.Length > 0 ? L.F("Opções gravadas na Steam: {0}. Clique em JOGAR (a Steam abre sozinha).", opts) : L.T("Opções da Steam limpas para este jogo."));
-            LSteamNow.Text = SteamNowText(g);
+            if (_lg == g)
+            {
+                LSteamNow.Text = SteamNowText(g);
+                _gsSteamCurrent = SteamInfo.GetLaunchOptions(g.Id);
+                UpdateGamescopeUi();
+            }
         }
         finally { BtnSteamApply.IsEnabled = true; }
+    }
+
+    /// <summary>A Steam precisa estar fechada para gravar as opções: pede confirmação e a fecha. False = não fechou (ou o usuário desistiu).</summary>
+    private async Task<bool> EnsureSteamClosedAsync()
+    {
+        if (!SteamInfo.IsRunning) return true;
+        bool ok = await Dialogs.Confirm(
+            L.T("A Steam precisa ser fechada para gravar as opções de inicialização (senão ela as sobrescreve ao sair).\n\nFechar a Steam agora? Jogos abertos serão encerrados. Feito um backup do arquivo antes de alterar."),
+            L.T("JOGOS · Steam"));
+        if (!ok) return false;
+        LStatus.Text = L.T("Fechando a Steam…");
+        if (await SteamInfo.ShutdownAsync()) return true;
+        LStatus.Text = L.T("A Steam não fechou. Feche-a manualmente e tente de novo.");
+        return false;
+    }
+
+    // ---------------- Upscaling (gamescope, Linux) ----------------
+
+    private async Task DetectGamescopeAsync()
+    {
+        _gsInfo = null;
+        UpdateGamescopeUi();
+        var (info, flatpak) = await Task.Run(() => (Gamescope.Detect(), SteamInfo.IsFlatpak));
+        _gsInfo = info;
+        _gsFlatpakSteam = flatpak;
+        UpdateGamescopeUi();
+    }
+
+    private async void BtnGsRedetect_Click(object? sender, RoutedEventArgs e) => await DetectGamescopeAsync();
+
+    /// <summary>Resolução do monitor da janela (pixels físicos), para a saída do gamescope.</summary>
+    private (int W, int H) MonitorSize()
+    {
+        var screens = TopLevel.GetTopLevel(this)?.Screens;
+        var scr = screens?.ScreenFromVisual(this) ?? screens?.Primary ?? screens?.All.FirstOrDefault();
+        return scr != null && scr.Bounds.Width > 0 ? (scr.Bounds.Width, scr.Bounds.Height) : (1920, 1080);
+    }
+
+    /// <summary>Gamescope que vale para este jogo: (disponível, opções novas). Steam do Flatpak = a extensão; o resto = o do sistema.</summary>
+    private (bool Available, bool Modern) GamescopeFor(LibGame g)
+    {
+        if (_gsInfo == null) return (false, true);
+        if (g.IsSteam && _gsFlatpakSteam) return (_gsInfo.FlatpakExtension, true); // a extensão acompanha o gamescope novo
+        return (_gsInfo.Native, _gsInfo.ModernFlags);
+    }
+
+    private void LoadGamescope(LibGame g, GameProfile p)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var o = p.Gamescope;
+        SetChip(LGsScalePanel, o.Scale);
+        LGsCustomW.Text = o.CustomWidth > 0 ? o.CustomWidth.ToString() : "";
+        LGsCustomH.Text = o.CustomHeight > 0 ? o.CustomHeight.ToString() : "";
+        SetChip(LGsOutPanel, o.Output);
+        SetChip(LGsFilterPanel, o.Filter);
+        LGsSharp.Value = Math.Clamp(o.Sharpness, 0, 20);
+        SetChip(LGsFpsPanel, o.FpsLimit.ToString());
+        LGsFull.IsChecked = o.Fullscreen;
+        LGsOn.IsChecked = o.Enabled;
+        _gsSteamCurrent = g.IsSteam ? SteamInfo.GetLaunchOptions(g.Id) : null;
+    }
+
+    private void SaveGamescopeFromControls()
+    {
+        if (_lLoading || _lp == null || LGsPreview == null) return;
+        var o = _lp.Gamescope;
+        o.Scale = CheckedTag(LGsScalePanel) ?? "quality";
+        o.CustomWidth = int.TryParse(LGsCustomW.Text?.Trim(), out int cw) && cw > 0 ? Math.Min(cw, 16384) : 0;
+        o.CustomHeight = int.TryParse(LGsCustomH.Text?.Trim(), out int ch) && ch > 0 ? Math.Min(ch, 16384) : 0;
+        o.Output = CheckedTag(LGsOutPanel) ?? "";
+        o.Filter = CheckedTag(LGsFilterPanel) ?? "fsr";
+        o.Sharpness = (int)Math.Round(LGsSharp.Value);
+        o.FpsLimit = int.TryParse(CheckedTag(LGsFpsPanel), out int fps) ? fps : 0;
+        o.Fullscreen = LGsFull.IsChecked == true;
+        o.Enabled = LGsOn.IsChecked == true;
+        try { Hub.Settings.Save(); } catch { }
+        UpdateGamescopeUi();
+    }
+
+    /// <summary>Chips e caixas de seleção: grava depois que o grupo de chips assentar (como LProfile_Changed).</summary>
+    private void LGs_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (_lLoading || _gsQueued) return;
+        _gsQueued = true;
+        var profile = _lp;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _gsQueued = false;
+            if (_lp == profile) SaveGamescopeFromControls();
+        });
+    }
+
+    private void LGsText_Changed(object? sender, TextChangedEventArgs e) => SaveGamescopeFromControls();
+
+    private void LGsSharp_Changed(object? sender, RangeBaseValueChangedEventArgs e) => SaveGamescopeFromControls();
+
+    private static string ShellQuote(string s) => s.Length > 0 && s.All(c => char.IsLetterOrDigit(c) || "/._-+=:,%@".Contains(c)) ? s : "'" + s.Replace("'", "'\\''") + "'";
+
+    private void UpdateGamescopeUi()
+    {
+        if (!OperatingSystem.IsLinux() || LGsPreview == null || _lg == null || _lp == null) return;
+        var g = _lg;
+        var o = _lp.Gamescope;
+        bool steam = g.IsSteam, viaUri = !steam && g.LaunchUri != null;
+        var (mw, mh) = MonitorSize();
+        LGsOutMonitor.Content = L.F("Monitor ({0}x{1})", mw, mh);
+        LGsCustomBox.IsVisible = o.Scale == "custom";
+        var (ow, oh) = Gamescope.OutputSize(o, mw, mh);
+        var (iw, ih) = Gamescope.InternalSize(o, ow, oh);
+        LGsSizes.Text = L.F("O jogo roda em {0}x{1} e a imagem sai em {2}x{3}.", iw, ih, ow, oh);
+        bool sharp = Gamescope.FilterHasSharpness(o.Filter);
+        LGsSharp.IsEnabled = sharp;
+        LGsSharpText.Text = sharp
+            ? L.F("Nitidez: {0} (no gamescope, 0 = máxima e 20 = mínima; o padrão é 2)", Math.Clamp(o.Sharpness, 0, 20))
+            : L.T("Nitidez: só com FSR ou NIS");
+        LGsOn.IsVisible = !steam && !viaUri;
+
+        var (available, modern) = GamescopeFor(g);
+        string prefix = Gamescope.Prefix(o, mw, mh, modern);
+        bool flatpakSteam = steam && _gsFlatpakSteam;
+        LGsMissing.IsVisible = _gsInfo != null && !available && !viaUri;
+        LGsMissingTitle.Text = flatpakSteam
+            ? L.T("A extensão do gamescope para a Steam do Flatpak não está instalada.")
+            : L.T("O gamescope não está instalado.");
+        LGsMissingText.Text = Gamescope.InstallHelp(flatpakSteam);
+
+        string found = _gsInfo == null ? L.T("Procurando o gamescope…")
+            : flatpakSteam ? (_gsInfo.FlatpakExtension ? L.T("Steam do Flatpak: extensão do gamescope instalada.") : "")
+            : _gsInfo.Native
+                ? L.F("gamescope {0} em {1}.", _gsInfo.Version?.ToString() ?? L.T("(versão desconhecida)"), _gsInfo.NativePath)
+                  + (_gsInfo.ModernFlags ? "" : " " + L.T("Versão anterior à 3.12: usando as opções antigas (-U, -Y, -n e --fsr-sharpness)."))
+                : "";
+
+        LGsSteamBox.IsVisible = steam;
+        if (steam)
+        {
+            LGsPreviewLabel.Text = L.T("FICARÁ ASSIM NA STEAM");
+            LGsPreview.Text = Gamescope.MergeSteamOptions(_gsSteamCurrent, prefix);
+            string? cur = Gamescope.ExtractPrefix(_gsSteamCurrent);
+            LGsSteamNow.Text = cur == null ? L.T("Na Steam: o gamescope não está nas opções deste jogo.")
+                : cur == prefix ? L.T("Na Steam: já aplicado com estas opções.")
+                : L.F("Na Steam agora: {0} (diferente destas opções; aplique de novo para trocar).", cur);
+            BtnGsApply.IsEnabled = available && !_gsBusy;
+            BtnGsRemove.IsEnabled = cur != null && !_gsBusy;
+            LGsNote.Text = (found.Length > 0 ? found + "\n" : "") +
+                L.T("APLICAR NA STEAM fecha a Steam (com confirmação), junta o gamescope às opções que já existem (MangoHud, variáveis e argumentos ficam) e guarda uma cópia do arquivo. REMOVER tira só o gamescope.");
+        }
+        else if (viaUri)
+        {
+            LGsPreviewLabel.Text = L.T("COMANDO");
+            LGsPreview.Text = prefix + " %command%";
+            LGsNote.Text = L.T("Esta loja abre o jogo por um atalho e o app não consegue pôr o gamescope na frente. Copie o comando acima para as opções de inicialização da própria loja (troque %command% pelo jogo, se ela não usar esse nome).");
+        }
+        else
+        {
+            LGsPreviewLabel.Text = L.T("COMANDO");
+            string exe = _lp.ExePath ?? g.ExePath ?? L.T("<executável>");
+            string args = (g.Args + " " + GameLauncher.BuildArgs(_lp)).Trim();
+            LGsPreview.Text = prefix + " " + ShellQuote(exe) + (args.Length > 0 ? " " + args : "");
+            LGsOn.IsEnabled = available || o.Enabled; // sem gamescope ainda dá para desligar
+            LGsNote.Text = (found.Length > 0 ? found + "\n" : "") + (!available
+                ? L.T("Instale o gamescope para abrir este jogo com upscaling.")
+                : o.Enabled ? L.T("Ligado: o JOGAR abre o jogo com este comando.")
+                : L.T("Desligado: o JOGAR abre o jogo sem o gamescope."));
+        }
+    }
+
+    private async void BtnGsApply_Click(object? sender, RoutedEventArgs e) => await ChangeSteamGamescopeAsync(remove: false);
+
+    private async void BtnGsRemove_Click(object? sender, RoutedEventArgs e) => await ChangeSteamGamescopeAsync(remove: true);
+
+    /// <summary>Põe (ou tira) o gamescope nas opções de inicialização da Steam deste jogo, mantendo o resto.</summary>
+    private async Task ChangeSteamGamescopeAsync(bool remove)
+    {
+        var g = _lg;
+        var p = _lp;
+        if (g == null || !g.IsSteam || p == null || _gsBusy) return;
+        var (available, modern) = GamescopeFor(g);
+        if (!remove && !available) return;
+        var (mw, mh) = MonitorSize();
+        string prefix = Gamescope.Prefix(p.Gamescope, mw, mh, modern);
+        _gsBusy = true;
+        UpdateGamescopeUi();
+        try
+        {
+            if (!await EnsureSteamClosedAsync()) return;
+            // Lido de novo com a Steam fechada: ela grava o arquivo ao sair.
+            string? cur = await Task.Run(() => SteamInfo.GetLaunchOptions(g.Id));
+            string opts = remove ? Gamescope.RemoveFromSteamOptions(cur) : Gamescope.MergeSteamOptions(cur, prefix);
+            string? err = await Task.Run(() => SteamInfo.SetLaunchOptions(g.Id, opts));
+            LStatus.Text = err ?? (remove
+                ? opts.Length > 0 ? L.F("gamescope removido. Opções da Steam agora: {0}", opts) : L.T("gamescope removido. As opções da Steam deste jogo ficaram vazias.")
+                : L.F("Upscaling aplicado na Steam: {0}. Clique em JOGAR (a Steam abre sozinha).", opts));
+            if (_lg == g)
+            {
+                _gsSteamCurrent = SteamInfo.GetLaunchOptions(g.Id);
+                LSteamNow.Text = SteamNowText(g);
+            }
+        }
+        finally
+        {
+            _gsBusy = false;
+            UpdateGamescopeUi();
+        }
     }
 
     // ---------------- Jogar ----------------
@@ -369,10 +585,10 @@ public partial class LauncherPage : PageBase
                     {
                         p.ExePath = exe;
                         try { Hub.Settings.Save(); } catch { }
-                        if (_lg == g) LExeText.Text = L.F("Executável: {0}", exe);
+                        if (_lg == g) { LExeText.Text = L.F("Executável: {0}", exe); UpdateGamescopeUi(); }
                     }
                 }),
-                _launchCts.Token);
+                _launchCts.Token, MonitorSize());
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { LStatus.Text = L.F("Falhou: {0}", ex.Message); }
