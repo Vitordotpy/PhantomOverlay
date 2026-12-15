@@ -27,15 +27,13 @@ public static partial class SpaceDrives
     public static List<SpaceDrive> ListUnix()
     {
         var list = new List<SpaceDrive>();
+        var sources = MountSources();
         foreach (var d in DriveInfo.GetDrives())
         {
             try
             {
-                if (d.DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Network)) continue;
+                if (!IsRealUnixMount(d, sources)) continue;
                 string p = d.RootDirectory.FullName;
-                if (IsPseudoPath(p)) continue;
-                if (!d.IsReady || PseudoFs.Contains(d.DriveFormat)) continue;
-                if (d.TotalSize <= 0) continue;
                 string label = "";
                 try { label = d.VolumeLabel; } catch { }
                 list.Add(new SpaceDrive(p, label == p ? "" : label, d.TotalSize, d.TotalFreeSpace));
@@ -43,6 +41,29 @@ public static partial class SpaceDrives
             catch { }
         }
         return list.OrderBy(d => d.Path == "/" ? "" : d.Path, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// Linux/macOS: true se a montagem é uma unidade de verdade (fixa, removível ou de rede, com tamanho), e não
+    /// /proc, /sys, /run, /dev, tmpfs, loops do snap e outros sistemas de arquivos virtuais. O .NET não conhece alguns
+    /// sistemas de arquivos (ex.: ntfs3) e os dá como Unknown: esses valem quando vêm de um dispositivo de bloco (/dev/...).
+    /// sources = MountSources() já lido (para não reler o /proc/self/mounts a cada unidade).
+    /// </summary>
+    public static bool IsRealUnixMount(DriveInfo d, IReadOnlyDictionary<string, string>? sources = null)
+    {
+        try
+        {
+            string p = d.RootDirectory.FullName;
+            if (IsPseudoPath(p)) return false;
+            if (d.DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Network))
+            {
+                if (d.DriveType != DriveType.Unknown) return false;
+                if (!(sources ?? MountSources()).TryGetValue(p, out var src) || !src.StartsWith("/dev/", StringComparison.Ordinal)) return false;
+            }
+            if (!d.IsReady || PseudoFs.Contains(d.DriveFormat)) return false;
+            return d.TotalSize > 0;
+        }
+        catch { return false; }
     }
 
     private static bool IsPseudoPath(string p)
@@ -71,6 +92,22 @@ public static partial class SpaceDrives
         catch { }
         try { foreach (var d in DriveInfo.GetDrives()) set.Add(d.RootDirectory.FullName.TrimEnd('/') is { Length: > 0 } s ? s : "/"); } catch { }
         return set;
+    }
+
+    /// <summary>Linux: ponto de montagem → dispositivo de origem (/dev/sda1, servidor:/pasta...), pelo /proc/self/mounts.</summary>
+    public static Dictionary<string, string> MountSources()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var line in File.ReadLines("/proc/self/mounts"))
+            {
+                var parts = line.Split(' ');
+                if (parts.Length > 1) map[Unescape(parts[1])] = Unescape(parts[0]); // a última montagem no caminho é a visível
+            }
+        }
+        catch { }
+        return map;
     }
 
     public static bool IsMountPoint(string path)

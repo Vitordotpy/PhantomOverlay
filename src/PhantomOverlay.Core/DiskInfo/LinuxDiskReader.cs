@@ -49,7 +49,24 @@ internal static class LinuxDiskReader
         return snap;
     }
 
-    private static IEnumerable<string> BlockDevices()
+    /// <summary>
+    /// Só o que o kernel informa de um disco (/sys/block/X: modelo, tamanho, rotacional, interface) e onde ele está
+    /// montado, sem rodar o smartctl. Usado pela tela Sistema e pelos cartões de unidades.
+    /// </summary>
+    internal static DriveReport KernelInfo(string dir)
+    {
+        string name = Path.GetFileName(dir);
+        var r = new DriveReport { Device = "/dev/" + name };
+        try { ReadSysfs(r, dir, name); }
+        catch (Exception ex) { r.Notes.Add("sysfs: " + ex.Message); }
+        foreach (var kv in ReadMounts())
+            if (kv.Key == r.Device || (kv.Key.StartsWith(r.Device) && IsPartitionOf(kv.Key, r.Device)))
+                r.Mounts.AddRange(kv.Value);
+        return r;
+    }
+
+    /// <summary>Pastas /sys/block/X dos discos de verdade (sem loop, ram, zram, dm, md, ópticos e afins).</summary>
+    internal static IEnumerable<string> BlockDevices()
     {
         if (!Directory.Exists("/sys/block")) yield break;
         foreach (var dir in Directory.GetDirectories("/sys/block").OrderBy(x => x))

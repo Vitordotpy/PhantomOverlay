@@ -151,6 +151,15 @@ public partial class App : Application
             await Task.Delay(1500);
             if (page != null) Hub.Navigate?.Invoke(page);
             await Task.Delay(4000);
+            // PHANTOM_SHOT_SELECT=<nome da lista>:<índice>: escolhe um item de uma lista da tela (ex.: InfoCategories:5 =
+            // Armazenamento na tela Sistema) antes de capturar.
+            if (_main != null && Environment.GetEnvironmentVariable("PHANTOM_SHOT_SELECT") is { Length: > 0 } sel &&
+                sel.Split(':') is [var listName, var idxText] && int.TryParse(idxText, out int idx) &&
+                _main.GetLogicalDescendants().OfType<Avalonia.Controls.Primitives.SelectingItemsControl>().FirstOrDefault(l => l.Name == listName) is { } list)
+            {
+                list.SelectedIndex = idx;
+                await Task.Delay(1500);
+            }
             // PHANTOM_SHOT_SCROLL=<px>: rola a tela aberta antes de capturar (para ver o fim de telas longas).
             if (_main != null && double.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHOT_SCROLL"), out double dy))
             {
