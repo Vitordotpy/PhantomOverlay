@@ -58,14 +58,15 @@ public partial class BottleneckPage : PageBase
     {
         if (!IsVisible && _bnSession == null) return;
 
-        var frames = OperatingSystem.IsWindows() ? Hub.Frames.GetForegroundStats() : null;
+        var frames = Hub.Frames.GetForegroundStats();
         var s = BottleneckAnalyzer.Sample(Hub.Monitor, Hub.Gpus.FirstOrDefault(), frames);
         var lim = s.Classify();
 
         BnLiveTitle.Text = BottleneckAnalyzer.Title(lim);
         BnLiveAdvice.Text = BottleneckAnalyzer.Advice(lim);
-        BnLiveGame.Text = frames != null
+        BnLiveGame.Text = frames is { HasFps: true }
             ? $"{frames.ProcessName} · {frames.Fps:0} FPS · 1% low {frames.Low1Fps:0}"
+            : frames != null ? L.F("{0} em primeiro plano (o FPS só é medido no Windows)", frames.ProcessName)
             : L.T("Nenhum jogo em primeiro plano (o FPS aparece quando o jogo estiver na tela)");
         bool alert = lim is Limiter.Cpu or Limiter.Vram or Limiter.Ram or Limiter.Thermal;
         BnLiveCard.Classes.Set("alert", alert);

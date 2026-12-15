@@ -143,6 +143,7 @@ public sealed class StressTester
 
     private static long FreePhysicalMemory()
     {
+        if (!OperatingSystem.IsWindows()) return Optimizer.MemoryStatus().Available is > 0 and var a ? a : 1L << 30;
         try
         {
             using var s = new ManagementObjectSearcher("SELECT FreePhysicalMemory FROM Win32_OperatingSystem");

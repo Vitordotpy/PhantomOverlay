@@ -234,6 +234,7 @@
   "sensores pausados": "sensores en pausa",
   "{0:0.0} bilhões": "{0:0.0} mil millones",
   "{0:N0} arq/s": "{0:N0} arch/s",
+  "{0} em primeiro plano (o FPS só é medido no Windows)": "{0} en primer plano (los FPS solo se miden en Windows)",
   "{0} — % do tempo": "{0} — % del tiempo",
   "⚠ Variação de {0:0.0}% entre as passadas (acima de 3%). Algo atrapalhou: programa em segundo plano, temperatura ou limite de energia. Feche outros programas e rode de novo antes de comparar.": "⚠ Variación del {0:0.0}% entre las pasadas (más del 3%). Algo interfirió: un programa en segundo plano, la temperatura o el límite de energía. Cierra otros programas y vuelve a ejecutarla antes de comparar.",
   "✔ Resultado confiável: as 3 passadas variaram só {0:0.0}%.": "✔ Resultado fiable: las 3 pasadas variaron solo un {0:0.0}%."

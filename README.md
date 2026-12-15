@@ -77,6 +77,11 @@ ou `k10temp` (AMD), memória (`/proc/meminfo`), GPU NVIDIA pela NVML do driver p
 pelo `amdgpu` e as demais leituras do hwmon (placa-mãe, NVMe, SATA). O consumo da CPU (RAPL) só aparece rodando como root.
 Se faltar o módulo de temperatura ou o driver da NVIDIA, o aviso no rodapé do menu explica e ajuda a corrigir.
 
+Overlay no Linux (X11, ou XWayland no Wayland): o modo "Só em jogos" detecta o jogo na janela ativa: jogos abertos pela Steam
+(inclusive pelo Proton), pelo Lutris ou que estejam na Biblioteca (a Steam do Linux é lida em `~/.steam`, `~/.local/share/Steam`
+ou no Flatpak). O overlay fica fora do gerenciador de janelas (por cima de jogos em tela cheia) e os cliques o atravessam.
+O FPS não é medido: no Linux não há como ler os quadros de outro processo sem injetar código nele.
+
 ## Compilar
 
 Requer o [.NET 10 SDK](https://dotnet.microsoft.com/download).

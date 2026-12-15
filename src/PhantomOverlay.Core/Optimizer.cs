@@ -168,8 +168,25 @@ public static class Optimizer
         return new CleanupResult(Math.Max(0, AvailableBytes() - before), trimmed, purged, error);
     }
 
+    /// <summary>RAM total e disponível em bytes. Windows: GlobalMemoryStatusEx; Linux: /proc/meminfo.</summary>
     public static (long Total, long Available) MemoryStatus()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                long total = 0, avail = 0;
+                foreach (var line in File.ReadLines("/proc/meminfo"))
+                {
+                    var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length < 2 || !long.TryParse(parts[1], out long kb)) continue;
+                    if (parts[0] == "MemTotal:") total = kb * 1024;
+                    else if (parts[0] == "MemAvailable:") avail = kb * 1024;
+                }
+                return (total, avail);
+            }
+            catch { return (0, 0); }
+        }
         var m = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
         return GlobalMemoryStatusEx(ref m) ? ((long)m.ullTotalPhys, (long)m.ullAvailPhys) : (0, 0);
     }

@@ -113,6 +113,8 @@ public sealed class AppSettings
     public Dictionary<string, string> TrayReadoutColors { get; set; } = new();
 
     // Overlay
+    /// <summary>"Mostrar overlay" ligado: lembrado entre aberturas (o app pode iniciar só na bandeja).</summary>
+    public bool OverlayOn { get; set; }
     /// <summary>"always" = sempre; "nodesktop" = esconde com a área de trabalho em primeiro plano; "games" = só com jogo rodando.</summary>
     public string OverlayShowMode { get; set; } = "always";
     /// <summary>Perfil "Padrão": usado fora de jogos e nos jogos sem outro perfil.</summary>

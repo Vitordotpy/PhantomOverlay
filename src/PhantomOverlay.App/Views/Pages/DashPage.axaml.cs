@@ -79,28 +79,7 @@ public partial class DashPage : PageBase
         if (IsVisible) UpdateDashboard(full: false);
     }
 
-    /// <summary>RAM total e disponível em bytes. Windows: GlobalMemoryStatusEx; Linux: /proc/meminfo.</summary>
-    private static (long Total, long Available) MemoryStatus()
-    {
-        try
-        {
-            if (OperatingSystem.IsWindows()) return Optimizer.MemoryStatus();
-            if (File.Exists("/proc/meminfo"))
-            {
-                long total = 0, avail = 0;
-                foreach (var line in File.ReadLines("/proc/meminfo"))
-                {
-                    var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length < 2 || !long.TryParse(parts[1], out long kb)) continue;
-                    if (parts[0] == "MemTotal:") total = kb * 1024;
-                    else if (parts[0] == "MemAvailable:") avail = kb * 1024;
-                }
-                return (total, avail);
-            }
-        }
-        catch { }
-        return (0, 0);
-    }
+    private static (long Total, long Available) MemoryStatus() => Optimizer.MemoryStatus();
 
     private static DriveCard? SystemDrive()
     {

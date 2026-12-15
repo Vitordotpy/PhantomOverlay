@@ -34,6 +34,7 @@ public partial class OverlayWindow : Window
     private IntPtr _monitor;                       // monitor do jogo (o da última janela ativa de outro programa)
     private readonly WinEventProc? _onForeground;  // guardado num campo para o GC não coletar o callback
     private double _appliedScale = -1;
+    private bool _x11Unmanaged;                    // Linux: janela override-redirect (fora do gerenciador de janelas)
 
     /// <summary>Perfil em uso (o do jogo em primeiro plano, ou o que está sendo posicionado).</summary>
     public OverlayStyle Style { get; private set; } = Hub.Settings.Overlay;
@@ -49,6 +50,7 @@ public partial class OverlayWindow : Window
             Win32Properties.AddWindowStylesCallback(this, (style, exStyle) => (style, ExStyleFor(exStyle)));
             Opened += (_, _) => ApplyClickThrough();
         }
+        else if (OperatingSystem.IsLinux()) Opened += (_, _) => ApplyClickThrough();
         SizeChanged += (_, _) => Reposition();
         // Só escuta a troca de janela ativa enquanto o overlay está na tela.
         PropertyChanged += (_, e) =>
@@ -223,6 +225,7 @@ public partial class OverlayWindow : Window
         if (!OperatingSystem.IsWindows())
         {
             if (!Editing) Position = ComputePosition(monitor, PixelSize.FromSize(Bounds.Size, RenderScaling));
+            if (_x11Unmanaged) X11.Raise(_hwnd); // fora do gerenciador de janelas ninguém reordena por ele: um jogo aberto depois passaria na frente
             return;
         }
 
@@ -246,6 +249,17 @@ public partial class OverlayWindow : Window
     /// <summary>Cliques atravessam a janela (exceto no modo de posicionar), ela não aparece no Alt+Tab e nunca recebe o foco.</summary>
     private void ApplyClickThrough()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            // X11: fora do gerenciador de janelas (acima de jogos em tela cheia, fora do Alt+Tab) e cliques atravessando.
+            // No modo de posicionar volta a ser janela comum, para poder ser arrastada.
+            _hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (_hwnd == IntPtr.Zero || !X11.Available) return;
+            bool unmanaged = !Editing;
+            if (unmanaged != _x11Unmanaged) { X11.SetOverrideRedirect(_hwnd, unmanaged); _x11Unmanaged = unmanaged; }
+            X11.SetClickThrough(_hwnd, !Editing);
+            return;
+        }
         if (!OperatingSystem.IsWindows()) return;
         _hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
         if (_hwnd == IntPtr.Zero) return;
@@ -275,6 +289,7 @@ public partial class OverlayWindow : Window
     /// <summary>A área de trabalho (ou a barra de tarefas) está em primeiro plano? Só no Windows; nos outros sistemas, false.</summary>
     public static bool IsDesktopForeground()
     {
+        if (OperatingSystem.IsLinux()) return LinuxGames.DesktopForeground();
         if (!OperatingSystem.IsWindows()) return false;
         var fg = GetForegroundWindow();
         if (fg == IntPtr.Zero) return true;
