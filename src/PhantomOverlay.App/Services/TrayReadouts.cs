@@ -33,7 +33,7 @@ public static class TrayReadouts
         new("gpu.vram", "VRAM em uso", "VRAM", "%", () => GpuSensor(SensorType.Load, "GPU Memory"), "vram_pct"),
         new("ram.load", "RAM em uso", "RAM", "%", () => Hub.Monitor.Rows.FirstOrDefault(r =>
             r.HardwareType == HardwareType.Memory && r.Type == SensorType.Load && r.Name == "Memory")?.RawValue, "ram_pct"),
-        new("fps", "FPS do jogo em foco", "FPS", "", () => Hub.Frames.Running && OperatingSystem.IsWindows() && Hub.Frames.GetForegroundStats() is { } s ? (float)s.Fps : null, "fps"),
+        new("fps", "FPS do jogo em foco", "FPS", "", () => Hub.Frames.Running && OperatingSystem.IsWindows() && Hub.Frames.GetForegroundStats() is { HasFps: true } s ? (float)s.Fps : null, "fps"),
     };
 
     private static float? GpuSensor(SensorType type, string name)

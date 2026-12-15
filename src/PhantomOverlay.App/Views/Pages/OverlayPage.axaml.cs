@@ -46,6 +46,7 @@ public partial class OverlayPage : PageBase
     {
         InitializeComponent();
 
+        ChkOverlay.IsChecked = S.OverlayOn && !AppSettings.ReadOnly;
         LoadOptions();
         BuildOverlayPicker();
         BuildRules();
@@ -134,6 +135,7 @@ public partial class OverlayPage : PageBase
     private void ChkOverlay_Changed(object? sender, RoutedEventArgs e)
     {
         if (ChkOverlay.IsChecked != true && _overlay?.Editing == true) SetEditMode(false);
+        if (S.OverlayOn != (ChkOverlay.IsChecked == true)) { S.OverlayOn = ChkOverlay.IsChecked == true; SaveSoon(); }
         UpdateOverlay();
     }
 
@@ -171,7 +173,7 @@ public partial class OverlayPage : PageBase
         bool want = ChkOverlay.IsChecked == true || _overlay?.Editing == true;
         if (!want && !IsVisible) { _overlay?.Hide(); return; }
 
-        var f = OperatingSystem.IsWindows() ? Hub.Frames.GetForegroundStats() : null;
+        var f = Hub.Frames.GetForegroundStats();
         // Captura de desenvolvimento: PHANTOM_SHOT_FPS=171 simula um jogo na pré-visualização (sem salvar).
         if (f == null && AppSettings.ReadOnly && double.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHOT_FPS"),
                 System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double fakeFps) && fakeFps > 0)
@@ -179,7 +181,7 @@ public partial class OverlayPage : PageBase
                 Enumerable.Range(0, 120).Select(i => 1000 / fakeFps * (1 + 0.15 * Math.Sin(i * 0.7) + (i % 37 == 0 ? 0.8 : 0))).ToList());
         // Perfil do momento: o do jogo em primeiro plano (ou o de todos os jogos); fora de jogo, o Padrão.
         // Enquanto se posiciona na tela, a janela mostra o perfil em edição.
-        _gameKey = f == null ? null : f.ProcessId == 0 ? GameMatcher.ExeKey(f.ProcessName) : GameMatcher.KeyFor(f.ProcessId, f.ProcessName);
+        _gameKey = f == null ? null : f.GameKey ?? (f.ProcessId == 0 ? GameMatcher.ExeKey(f.ProcessName) : GameMatcher.KeyFor(f.ProcessId, f.ProcessName));
         _activeId = S.OverlayProfileFor(_gameKey);
         var winStyle = _overlay?.Editing == true ? Ed : S.OverlayStyleOf(_activeId) ?? S.Overlay;
         string? Clock(ISet<string> show) => show.Contains("clock") ? DateTime.Now.ToString("HH:mm") : null;
@@ -209,7 +211,11 @@ public partial class OverlayPage : PageBase
 
     private void UpdateOverlayStatus(FrameStats? f)
     {
-        if (!OperatingSystem.IsWindows()) OvStatus.Text = L.T("Detecção de FPS indisponível: só funciona no Windows (ETW)");
+        if (OperatingSystem.IsLinux())
+            OvStatus.Text = !X11.Available ? L.T("Detecção de jogo indisponível: precisa de uma sessão X11 (ou XWayland)")
+                : f != null ? L.F("Ativa · {0} em primeiro plano (o FPS só é medido no Windows)", f.ProcessName)
+                : L.T("Ativa · aguardando um jogo em primeiro plano");
+        else if (!OperatingSystem.IsWindows()) OvStatus.Text = L.T("Detecção de FPS indisponível: só funciona no Windows (ETW)");
         else if (Hub.Frames.Error != null) OvStatus.Text = L.F("Detecção de FPS indisponível: {0}", Hub.Frames.Error);
         else if (f != null) OvStatus.Text = L.F("Ativa · {0}: {1:0} FPS ({2:0.0} ms) · 1% low {3:0}", f.ProcessName, f.Fps, f.FrameTimeMs, f.Low1Fps);
         else OvStatus.Text = L.T("Ativa · aguardando um jogo em primeiro plano");
@@ -340,10 +346,10 @@ public partial class OverlayPage : PageBase
         {
             "games" => OperatingSystem.IsWindows()
                 ? L.T("Aparece só quando um jogo (ou outro programa que desenha quadros) está em primeiro plano.")
-                : L.T("Fora do Windows não há detecção de jogo: com esta opção o overlay não aparece."),
+                : L.T("Aparece só quando um jogo está em primeiro plano: aberto pela Steam (inclusive Proton) ou pelo Lutris, ou que esteja na Biblioteca (adicione à mão os outros)."),
             "nodesktop" => OperatingSystem.IsWindows()
                 ? L.T("Some quando você clica na área de trabalho ou na barra de tarefas; volta ao abrir qualquer janela.")
-                : L.T("Fora do Windows o overlay não detecta a área de trabalho e fica sempre visível."),
+                : L.T("Some quando nenhuma janela está ativa ou a área de trabalho está em foco; volta ao abrir qualquer janela."),
             _ => L.T("Fica na tela o tempo todo enquanto estiver ligado."),
         };
     }
@@ -882,7 +888,7 @@ public partial class OverlayPage : PageBase
         Line("CPU", cpu);
 
         var ram = new List<OverlaySegment>();
-        var (total, availB) = OperatingSystem.IsWindows() ? Optimizer.MemoryStatus() : (0L, 0L);
+        var (total, availB) = Optimizer.MemoryStatus();
         if (show.Contains("ram_used")) ram.Add(Seg("ram_used", total > 0 ? $"{(total - availB) / 1073741824.0:0.0} GB" : "—"));
         if (show.Contains("ram_pct")) ram.Add(P("ram_pct", s.RamPct));
         Line("RAM", ram);

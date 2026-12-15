@@ -156,6 +156,17 @@ public static class SteamInfo
 {
     public static string? SteamPath()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // Linux: instalação nativa (~/.steam/steam aponta para ela), pacote Debian/Ubuntu ou Flatpak.
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (var c in new[] { ".steam/steam", ".local/share/Steam", ".steam/debian-installation", ".var/app/com.valvesoftware.Steam/.local/share/Steam" })
+            {
+                string p = Path.Combine(home, c);
+                if (File.Exists(Path.Combine(p, "steamapps", "libraryfolders.vdf"))) return Path.TrimEndingDirectorySeparator(Path.GetFullPath(new DirectoryInfo(p).ResolveLinkTarget(true)?.FullName ?? p));
+            }
+            return null;
+        }
         try
         {
             string? p = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")?.GetValue("SteamPath") as string;
@@ -181,7 +192,8 @@ public static class SteamInfo
                     foreach (var (_, c) in root.Children)
                     {
                         string? p = c.Get("path");
-                        if (p != null && Directory.Exists(p.Replace('/', '\\')) && !list.Contains(p, StringComparer.OrdinalIgnoreCase)) list.Add(p.Replace('/', '\\'));
+                        if (p != null && OperatingSystem.IsWindows()) p = p.Replace('/', '\\');
+                        if (p != null && Directory.Exists(p) && !list.Contains(p, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)) list.Add(p);
                     }
             }
         }

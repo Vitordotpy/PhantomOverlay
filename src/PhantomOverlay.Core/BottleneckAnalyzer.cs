@@ -57,7 +57,7 @@ public static class BottleneckAnalyzer
         float? ram = rows.FirstOrDefault(r => r.HardwareType == HardwareType.Memory && r.Type == SensorType.Load && r.Name == "Memory")?.RawValue;
 
         return new LoadSample(gpuLoad, m.CpuLoad, busiest?.RawValue, busiest == null ? null : L.F("núcleo {0}", busiest.Name.Replace("CPU Core #", "")),
-                              vramPct, ram, gpuTemp, m.CpuTemperature, thermal, frames?.Fps);
+                              vramPct, ram, gpuTemp, m.CpuTemperature, thermal, frames is { HasFps: true } ? frames.Fps : null);
     }
 
     public static string Title(Limiter l) => l switch

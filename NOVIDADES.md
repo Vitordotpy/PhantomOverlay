@@ -1,3 +1,20 @@
+## Novidades da v0.23
+
+**Linux: overlay em jogos**
+- O modo "Só em jogos" agora funciona no Linux: o overlay aparece com um jogo em primeiro plano, aberto pela Steam
+  (inclusive pelo Proton), pelo Lutris ou que esteja na Biblioteca, e some ao sair dele. Os perfis por jogo também valem.
+- O overlay fica por cima de jogos em tela cheia, os cliques o atravessam e ele não aparece no Alt+Tab (X11/XWayland).
+- "Some na área de trabalho" também funciona no Linux.
+- O FPS continua só no Windows: no Linux o overlay mostra o jogo e os sensores, sem FPS.
+- A Biblioteca encontra os jogos da Steam do Linux (antes ficava vazia).
+- JOGAR no Linux: o perfil "Alto desempenho" usa o perfil "performance" do sistema (powerprofilesctl) em vez de falhar,
+  jogos adicionados à mão abrem, e o processo do jogo (inclusive pelo Proton) é encontrado.
+- "RAM usada" no overlay e o tamanho do teste de stress de RAM agora funcionam no Linux.
+
+**Overlay**
+- "Mostrar overlay" é lembrado entre aberturas. Antes começava desligado toda vez, então com o app iniciando só na
+  bandeja o overlay não aparecia até você abrir o app e ligá-lo.
+
 ## Novidades da v0.22.1
 
 **Iniciar com o sistema**

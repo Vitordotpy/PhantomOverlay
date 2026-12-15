@@ -6,7 +6,23 @@ using Microsoft.Diagnostics.Tracing.Session;
 namespace PhantomOverlay;
 
 public sealed record FrameStats(int ProcessId, string ProcessName, double Fps, double FrameTimeMs, double Low1Fps,
-                                IReadOnlyList<double> RecentFrameTimes);
+                                IReadOnlyList<double> RecentFrameTimes)
+{
+    /// <summary>O FPS foi medido? No Linux o jogo é detectado, mas o FPS não (Fps = 0).</summary>
+    public bool HasFps => Fps > 0;
+
+    /// <summary>Chave do jogo já conhecida pela detecção (Linux: "Steam:appid" etc.); null = descobrir pelo processo.</summary>
+    public string? GameKey { get; init; }
+
+    /// <summary>Jogo detectado no Linux, sem medição de quadros.</summary>
+    public static FrameStats ForLinuxGame(LinuxGames.Game g)
+    {
+        string key = g.SteamAppId != null ? "Steam:" + g.SteamAppId : GameMatcher.MatchPath(g.Path) ?? GameMatcher.ExeKey(g.Name);
+        // Nome para mostrar: o da Biblioteca ("Deadlock"); fora dela, o do executável.
+        string name = key.StartsWith("exe:") || GameMatcher.DisplayName(key) == key ? g.Name : GameMatcher.DisplayName(key);
+        return new(g.Pid, name, 0, 0, 0, Array.Empty<double>()) { GameKey = key };
+    }
+}
 
 /// <summary>
 /// Mede o FPS de qualquer processo sem injetar código, como o PresentMon: escuta via ETW os eventos
@@ -106,6 +122,8 @@ public sealed class FrameMonitor : IDisposable
     /// <summary>Estatísticas do programa em primeiro plano (o jogo que está na tela).</summary>
     public FrameStats? GetForegroundStats()
     {
+        if (OperatingSystem.IsLinux()) return LinuxGames.Foreground() is { } g ? FrameStats.ForLinuxGame(g) : null;
+        if (!OperatingSystem.IsWindows()) return null;
         var hwnd = GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return null;
         GetWindowThreadProcessId(hwnd, out uint pid);

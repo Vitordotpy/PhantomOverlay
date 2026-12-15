@@ -129,9 +129,12 @@ public static class GameMatcher
     /// <summary>Nome para mostrar: o do jogo na biblioteca, ou o do executável.</summary>
     public static string DisplayName(string key)
     {
-        if (key.StartsWith("exe:")) return key[4..] + ".exe";
+        if (key.StartsWith("exe:")) return key[4..] + (OperatingSystem.IsWindows() ? ".exe" : "");
         lock (_lock) return _games.FirstOrDefault(g => g.Key == key)?.Name ?? key;
     }
+
+    /// <summary>Jogo da Biblioteca cujo executável (ou pasta de instalação) contém este caminho, ou null.</summary>
+    public static string? MatchPath(string? path) => Match(path);
 
     private static string? Match(string? exe)
     {

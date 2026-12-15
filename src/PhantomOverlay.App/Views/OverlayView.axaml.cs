@@ -122,7 +122,7 @@ public partial class OverlayView : UserControl
         FpsBlock.IsVisible = fps || ft || low;
         OGraph.IsVisible = show.Contains("graph");
 
-        if (f != null)
+        if (f is { HasFps: true })
         {
             OFps.Text = $"{f.Fps:0}";
             OFps.Foreground = ValueBrush("fps", f.Fps);
@@ -144,7 +144,7 @@ public partial class OverlayView : UserControl
             OFrameTime.Text = fps ? "" : "— ms";
             OFrameTime.Foreground = LabelBrush("fps");
             OLow.Inlines = null;
-            OLow.Text = L.T("aguardando jogo");
+            OLow.Text = f == null ? L.T("aguardando jogo") : "";
         }
 
         // Rodapé: nome do jogo e/ou hora.

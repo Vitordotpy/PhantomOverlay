@@ -94,9 +94,11 @@ public static class GameLauncher
 
     // ---------------- Plano de energia ----------------
 
-    private static string PowerCfg(string args)
+    private static string PowerCfg(string args) => Run("powercfg.exe", args);
+
+    private static string Run(string file, string args)
     {
-        var psi = new ProcessStartInfo("powercfg.exe", args) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+        var psi = new ProcessStartInfo(file, args) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
         using var p = Process.Start(psi)!;
         string o = p.StandardOutput.ReadToEnd();
         p.WaitForExit(5000);
@@ -120,8 +122,13 @@ public static class GameLauncher
             try
             {
                 string? path = pr.MainModule?.FileName;
+                string inDir = Path.TrimEndingDirectorySeparator(dir) + Path.DirectorySeparatorChar;
+                var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                // Linux: jogo do Proton/Wine tem o executável do Wine; a pasta de trabalho é a do jogo.
+                string? cwd = OperatingSystem.IsLinux() && path != null && !path.StartsWith(inDir, cmp) ? new FileInfo($"/proc/{pr.Id}/cwd").LinkTarget : null;
                 if (found == null && path != null &&
-                    ((exe != null && path.Equals(exe, StringComparison.OrdinalIgnoreCase)) || path.StartsWith(dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)))
+                    ((exe != null && path.Equals(exe, cmp)) || path.StartsWith(inDir, cmp)
+                     || (cwd != null && (cwd + "/").StartsWith(inDir, cmp) && LinuxGames.IsWineGameProcess(pr.Id))))
                 { found = pr; keep = true; }
             }
             catch { }
@@ -141,7 +148,17 @@ public static class GameLauncher
         try
         {
             status(L.T("Aplicando o perfil…"));
-            if (p.HighPerfPlan)
+            if (p.HighPerfPlan && !OperatingSystem.IsWindows())
+            {
+                // Linux: perfil "performance" do power-profiles-daemon (se existir); o anterior volta ao fechar o jogo.
+                try
+                {
+                    string cur = Run("powerprofilesctl", "get").Trim();
+                    if (cur.Length > 0 && cur != "performance") { Run("powerprofilesctl", "set performance"); oldPlan = cur; }
+                }
+                catch { }
+            }
+            else if (p.HighPerfPlan)
             {
                 oldPlan = ActiveScheme();
                 if (!string.Equals(oldPlan, HighPerformance, StringComparison.OrdinalIgnoreCase))
@@ -178,7 +195,8 @@ public static class GameLauncher
             else if (g.LaunchUri != null) Process.Start(new ProcessStartInfo(g.LaunchUri) { UseShellExecute = true });
             else if (exe != null)
             {
-                if (args.Length == 0) Process.Start("explorer.exe", $"\"{exe}\""); // abre sem privilégio de administrador
+                if (args.Length == 0 && OperatingSystem.IsWindows()) Process.Start("explorer.exe", $"\"{exe}\""); // abre sem privilégio de administrador
+                else if (!OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" });
                 else Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" });
             }
             else throw new InvalidOperationException(L.T("Não achei o executável deste jogo. Escolha o .exe na seção Desempenho."));
@@ -223,7 +241,10 @@ public static class GameLauncher
         catch (Exception ex) { status(L.F("Falhou: {0}", ex.Message)); }
         finally
         {
-            if (oldPlan != null) { try { PowerCfg($"/setactive {oldPlan}"); } catch { } }
+            if (oldPlan != null)
+            {
+                try { if (OperatingSystem.IsWindows()) PowerCfg($"/setactive {oldPlan}"); else Run("powerprofilesctl", $"set {oldPlan}"); } catch { }
+            }
             foreach (var (proc, close) in helpers)
             {
                 if (!close) continue;
