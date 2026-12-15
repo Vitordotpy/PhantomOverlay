@@ -1,0 +1,167 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+                x:Class="PhantomOverlay.Views.Pages.UpscalePage">
+
+    <pages:PageBase.Styles>
+        <Style Selector="TextBlock.stat">
+            <Setter Property="FontFamily" Value="{DynamicResource Mono}"/>
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="Foreground" Value="{DynamicResource Faint}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="36,30,36,30">
+            <StackPanel Margin="0,0,0,20">
+                <TextBlock Text="Upscaling" Classes="h1"/>
+                <TextBlock Text="Rode o jogo numa resolução menor e amplie para a tela inteira com FSR 1 ou NIS, com geração de quadros opcional" Classes="sub"/>
+            </StackPanel>
+
+            <!-- ===== Motor: estado, ligar/desligar e números ao vivo ===== -->
+            <Grid ColumnDefinitions="*,14,*" Margin="0,0,0,14">
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Text="MOTOR" Classes="label"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
+                            <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="#6B6B6B" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="StatusText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock x:Name="EngineName" Foreground="{DynamicResource Muted}" Margin="20,4,0,0"/>
+                        <TextBlock x:Name="EngineReason" Foreground="#FFC24B" TextWrapping="Wrap" Margin="20,6,0,0" IsVisible="False"/>
+                        <TextBlock x:Name="ErrorText" Foreground="#FF5A5A" TextWrapping="Wrap" Margin="20,6,0,0" IsVisible="False"/>
+                        <Button x:Name="BtnToggle" Classes="primary" Margin="0,16,0,0" Padding="22,11" Click="BtnToggle_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon x:Name="ToggleIcon" Kind="Play"/>
+                                <TextBlock x:Name="ToggleText" Text="LIGAR"/>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Foreground="{DynamicResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap">
+                            <Run Text="Atalho global: "/><Run Text="Ctrl + Shift + U" FontFamily="{DynamicResource Mono}" Foreground="{DynamicResource Fg}"/><Run Text=" liga e desliga no jogo em primeiro plano."/>
+                        </TextBlock>
+                        <TextBlock x:Name="HotkeyWarn" IsVisible="False" Foreground="#FFC24B" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="O atalho não está valendo: outro programa já usa essa combinação de teclas."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Classes="card">
+                    <StackPanel>
+                        <TextBlock Text="AO VIVO" Classes="label"/>
+                        <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0,10,0,0">
+                            <StackPanel Margin="0,0,0,14">
+                                <TextBlock Text="JOGO (CAPTURA)" Classes="label"/>
+                                <TextBlock x:Name="StatCapture" Classes="stat" Text="—"/>
+                                <TextBlock Classes="hint" Text="FPS"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,0,14">
+                                <TextBlock Text="NA TELA" Classes="label"/>
+                                <TextBlock x:Name="StatOutput" Classes="stat" Text="—"/>
+                                <TextBlock Classes="hint" Text="FPS"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="0,0,0,14">
+                                <TextBlock Text="GPU" Classes="label"/>
+                                <TextBlock x:Name="StatGpu" Classes="stat" Text="—"/>
+                                <TextBlock Classes="hint" Text="ms por quadro"/>
+                            </StackPanel>
+                            <StackPanel Grid.Row="1">
+                                <TextBlock Text="LATÊNCIA" Classes="label"/>
+                                <TextBlock x:Name="StatLatency" Classes="stat" Text="—"/>
+                                <TextBlock Classes="hint" Text="ms (captura → tela)"/>
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2">
+                                <TextBlock Text="RESOLUÇÃO" Classes="label"/>
+                                <TextBlock x:Name="StatRes" Classes="stat" Text="—"/>
+                                <TextBlock Classes="hint" Text="jogo → tela"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ===== Jogo alvo ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="JOGO" Classes="label"/>
+                    <RadioButton x:Name="RbForeground" GroupName="UpTarget" Margin="0,10,0,0" IsChecked="True" IsCheckedChanged="Target_Changed">
+                        <StackPanel>
+                            <TextBlock Text="Jogo detectado em primeiro plano"/>
+                            <TextBlock x:Name="DetectedGame" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="RbWindow" GroupName="UpTarget" Margin="0,10,0,0" IsCheckedChanged="Target_Changed">
+                        <TextBlock Text="Outra janela aberta"/>
+                    </RadioButton>
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="28,8,0,0">
+                        <ComboBox x:Name="CmbWindows" Classes="nopersist" Width="460" SelectionChanged="CmbWindows_Changed"/>
+                        <Button Classes="outline" Content="ATUALIZAR" Padding="14,7" Click="BtnRefreshWindows_Click"/>
+                    </StackPanel>
+                    <TextBlock Classes="hint" Margin="0,10,0,0"
+                               Text="O atalho sempre usa a janela em primeiro plano. Pela tela, o motor liga no jogo escolhido aqui e aparece quando ele estiver em primeiro plano."/>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Perfil ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="CONFIGURAÇÃO" Classes="label"/>
+                        <TextBlock Grid.Column="1" x:Name="ProfileName" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                    </Grid>
+                    <CheckBox x:Name="ChkOwnProfile" Classes="nopersist" Margin="0,8,0,0" Content="Configuração própria para este jogo"
+                              IsCheckedChanged="ChkOwnProfile_Changed"/>
+                    <TextBlock Classes="hint" Margin="46,2,0,0" Text="Desligado, o jogo usa a configuração padrão (a de todos os jogos sem configuração própria)."/>
+
+                    <TextBlock Text="FILTRO" Classes="label" Margin="0,18,0,8"/>
+                    <WrapPanel x:Name="FilterPanel">
+                        <RadioButton Classes="chip nopersist" GroupName="UpFilter" Content="FSR 1" Tag="Fsr" Margin="0,0,6,6" IsCheckedChanged="Option_Changed"/>
+                        <RadioButton Classes="chip nopersist" GroupName="UpFilter" Content="NIS" Tag="Nis" Margin="0,0,6,6" IsCheckedChanged="Option_Changed"/>
+                        <RadioButton Classes="chip nopersist" GroupName="UpFilter" Content="Linear" Tag="Linear" Margin="0,0,6,6" IsCheckedChanged="Option_Changed"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="FilterHint" Classes="hint" Margin="0,2,0,0"/>
+
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,18,0,0">
+                        <TextBlock Text="NITIDEZ" Classes="label"/>
+                        <TextBlock Grid.Column="1" x:Name="SharpValue" FontFamily="{DynamicResource Mono}"/>
+                    </Grid>
+                    <Slider x:Name="SldSharp" Classes="nopersist" Minimum="0" Maximum="100" Value="50" MaxWidth="420" HorizontalAlignment="Left" Width="420"
+                            ValueChanged="SldSharp_Changed"/>
+
+                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,14,0,0">
+                        <CheckBox x:Name="ChkFrameGen" Classes="nopersist" Content="Geração de quadros 2x" IsCheckedChanged="Option_Changed"/>
+                        <Border Background="#33FFC24B" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
+                            <TextBlock Text="EXPERIMENTAL" Foreground="#FFC24B" FontSize="10" FontWeight="Bold"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Classes="hint" Margin="46,2,0,0"
+                               Text="Cria um quadro intermediário entre cada par de quadros do jogo (fluxo óptico na GPU). Dobra o FPS na tela, mas soma cerca de um quadro de atraso, e HUD, textos e bordas podem tremer ou borrar: o motor só vê a imagem, sem os vetores de movimento do jogo."/>
+
+                    <TextBlock Text="MONITOR" Classes="label" Margin="0,18,0,8"/>
+                    <ComboBox x:Name="CmbMonitor" Classes="nopersist" Width="420" SelectionChanged="Option_Changed"/>
+
+                    <CheckBox x:Name="ChkShowStats" Classes="nopersist" Margin="0,16,0,0" Content="Mostrar FPS e latência do motor no canto da tela"
+                              IsCheckedChanged="Option_Changed"/>
+                    <CheckBox x:Name="ChkAuto" Classes="nopersist" Margin="0,10,0,0" Content="Ligar sozinho quando este jogo estiver em primeiro plano"
+                              IsCheckedChanged="ChkAuto_Changed"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Como usar ===== -->
+            <Border Classes="card">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="COMO USAR" Classes="label"/>
+                    <TextBlock TextWrapping="Wrap" Text="1. No jogo, escolha o modo janela ou janela sem borda numa resolução menor que a da tela (ex.: 1280×720 ou 960×540 numa tela 1920×1080)."/>
+                    <TextBlock TextWrapping="Wrap" Text="2. Ligue aqui ou com Ctrl + Shift + U dentro do jogo. O motor captura a janela, amplia na GPU mantendo a proporção (sobra faixa preta se a proporção for diferente) e mostra por cima, em tela cheia. Mouse e teclado continuam indo para o jogo."/>
+                    <TextBlock TextWrapping="Wrap" Text="3. Com geração de quadros, limite o FPS do jogo à metade da taxa do monitor (ex.: 90 FPS num monitor de 180 Hz): cada quadro do jogo vira dois na tela, no ritmo certo."/>
+                    <TextBlock x:Name="LinuxNote" Classes="hint" Margin="0,4,0,0" IsVisible="False"
+                               Text="Linux: funciona em sessões X11 e com jogos do XWayland (Proton/Wine). O motor some sozinho quando outra janela vai para o primeiro plano. Cliques em menus caem na posição real da janela do jogo (não na ampliada); jogos com o mouse preso na câmera funcionam normalmente."/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</pages:PageBase>

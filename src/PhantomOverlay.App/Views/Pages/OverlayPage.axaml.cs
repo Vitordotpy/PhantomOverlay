@@ -943,6 +943,10 @@ public partial class OverlayPage : PageBase
         if (show.Contains("ram_used")) ram.Add(Seg("ram_used", total > 0 ? $"{(total - availB) / 1073741824.0:0.0} GB" : "—"));
         if (show.Contains("ram_pct")) ram.Add(P("ram_pct", s.RamPct));
         Line("RAM", ram);
+
+        // Upscaling ligado: FPS do jogo (capturado) e o que chega na tela (o dobro com geração de quadros).
+        if (UpscaleService.Running && UpscaleService.Stats is { } up && up.CaptureFps > 0)
+            Line("SCALE", new List<OverlaySegment> { Seg("upscale", $"{up.CaptureFps:0} → {up.OutputFps:0} FPS") });
         return lines;
     }
 

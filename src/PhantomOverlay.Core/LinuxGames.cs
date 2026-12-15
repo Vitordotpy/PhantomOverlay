@@ -81,6 +81,44 @@ public static class X11
         }
     }
 
+    /// <summary>Título da janela (_NET_WM_NAME em UTF-8, ou WM_NAME), ou "".</summary>
+    public static string WindowTitle(ulong window)
+    {
+        if (window == 0) return "";
+        lock (_lock)
+        {
+            var d = Display;
+            if (d == IntPtr.Zero) return "";
+            var bytes = ReadBytes(d, window, XInternAtom(d, "_NET_WM_NAME", false), XInternAtom(d, "UTF8_STRING", false))
+                        ?? ReadBytes(d, window, XInternAtom(d, "WM_NAME", false), XA_STRING);
+            return bytes == null ? "" : Encoding.UTF8.GetString(bytes).TrimEnd('\0');
+        }
+    }
+
+    /// <summary>
+    /// Janelas de aplicativo abertas (_NET_CLIENT_LIST do gerenciador de janelas), fora as do próprio PhantomOverlay,
+    /// áreas de trabalho, painéis e as sem título. Vazio sem gerenciador de janelas.
+    /// </summary>
+    public static List<(ulong Window, int Pid, string Title)> ClientWindows()
+    {
+        var list = new List<(ulong, int, string)>();
+        ulong[]? wins;
+        lock (_lock)
+        {
+            var d = Display;
+            if (d == IntPtr.Zero) return list;
+            wins = ReadLongs(d, XDefaultRootWindow(d), "_NET_CLIENT_LIST", XA_WINDOW, 4096);
+        }
+        foreach (var w in wins ?? Array.Empty<ulong>())
+        {
+            int pid = WindowPid(w);
+            if (pid == Environment.ProcessId || IsDesktopOrDock(w)) continue;
+            string title = WindowTitle(w);
+            if (title.Length > 0) list.Add((w, pid, title));
+        }
+        return list;
+    }
+
     /// <summary>
     /// Retângulo da janela na tela (coordenadas da raiz, em pixels), ou null se ela não existir mais.
     /// A borda do gerenciador de janelas fica de fora; para achar o monitor (pelo centro) não faz diferença.
@@ -176,9 +214,9 @@ public static class X11
         return XGetWindowAttributes(d, w, buf) != 0 && BitConverter.ToInt32(buf, MapStateOffset) == IsViewable;
     }
 
-    private static ulong[]? ReadLongs(IntPtr d, ulong w, string prop, ulong type)
+    private static ulong[]? ReadLongs(IntPtr d, ulong w, string prop, ulong type, long max = 64)
     {
-        if (XGetWindowProperty(d, w, XInternAtom(d, prop, false), 0, 64, false, AnyPropertyType, // tolerante: há quem grave com outro tipo
+        if (XGetWindowProperty(d, w, XInternAtom(d, prop, false), 0, max, false, AnyPropertyType, // tolerante: há quem grave com outro tipo
                 out _, out int format, out nuint n, out _, out IntPtr data) != 0 || data == IntPtr.Zero) return null;
         try
         {
