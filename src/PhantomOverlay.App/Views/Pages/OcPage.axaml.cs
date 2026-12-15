@@ -336,7 +336,7 @@ public partial class OcPage : PageBase
 
     private void BuildOcGuide()
     {
-        var (maker, model) = OperatingSystem.IsWindows() ? OcCheck.Motherboard() : ("", "");
+        var (maker, model) = OcCheck.Motherboard(); // Windows: WMI; Linux: DMI do sysfs
         bool giga = maker.Contains("Gigabyte", StringComparison.OrdinalIgnoreCase);
         bool asus = maker.Contains("ASUS", StringComparison.OrdinalIgnoreCase);
         bool msi = maker.Contains("Micro-Star", StringComparison.OrdinalIgnoreCase) || maker.Contains("MSI", StringComparison.OrdinalIgnoreCase);

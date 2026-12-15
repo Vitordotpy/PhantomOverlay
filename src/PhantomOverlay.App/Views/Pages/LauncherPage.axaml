@@ -15,7 +15,7 @@
                 <TextBox x:Name="LGameSearch" PlaceholderText="Buscar jogo…" TextChanged="LGameSearch_Changed" Margin="0,0,0,8"/>
                 <WrapPanel>
                     <Button x:Name="BtnScanGames" Classes="outline" Content="ATUALIZAR LISTA" Padding="14,8" Margin="0,0,8,0" Click="BtnScanGames_Click"/>
-                    <Button Classes="outline" Content="+ ADICIONAR .EXE" Padding="14,8" Click="BtnAddExe_Click"/>
+                    <Button x:Name="BtnAddExe" Classes="outline" Content="+ ADICIONAR .EXE" Padding="14,8" Click="BtnAddExe_Click"/>
                 </WrapPanel>
             </StackPanel>
             <ListBox x:Name="LGameList" Grid.Row="2" Classes="navlist" SelectionChanged="LGameList_Changed">
@@ -59,7 +59,7 @@
                         <CheckBox x:Name="LChkFso" Content="Desativar otimizações de tela cheia do Windows" Margin="0,0,0,12" Click="LProfile_Changed"/>
                         <TextBlock x:Name="LExeText" Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <WrapPanel>
-                            <Button Classes="outline" Content="ESCOLHER O .EXE" Padding="14,8" Margin="0,0,8,0" Click="BtnPickExe_Click"/>
+                            <Button x:Name="BtnPickExe" Classes="outline" Content="ESCOLHER O .EXE" Padding="14,8" Margin="0,0,8,0" Click="BtnPickExe_Click"/>
                             <Button Classes="outline" Content="PERFIL PARA MAIS FPS" Padding="14,8" Click="BtnRecommended_Click"/>
                         </WrapPanel>
                         <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"

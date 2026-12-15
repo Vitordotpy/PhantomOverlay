@@ -487,6 +487,7 @@ public partial class BenchPage : PageBase
 
     private static string DriverVersionOf(string adapter)
     {
+        if (OperatingSystem.IsLinux()) return GpuInfoCollector.LinuxDriverVersion(adapter);
         if (!OperatingSystem.IsWindows()) return "";
         try
         {
@@ -601,7 +602,9 @@ public partial class BenchPage : PageBase
             Show();
 
             var load = await Task.Run(() => MemoryBench.MeasureLoading((phase, f) => progress = (phase, 0.35 + f * 0.6), ct));
-            rows.Add(new MemRow(L.F("SSD {0} · leitura sequencial", load.Drive), $"{load.SeqReadMBs:N0} MB/s", L.T("Pacote de 512 MB, sem cache do Windows.")));
+            rows.Add(new MemRow(L.F("SSD {0} · leitura sequencial", load.Drive), $"{load.SeqReadMBs:N0} MB/s",
+                                load.DirectIo ? L.T("Pacote de 512 MB, sem cache do sistema.")
+                                              : L.T("Pacote de 512 MB. O sistema de arquivos não aceitou leitura sem cache (O_DIRECT): o valor pode sair acima do real.")));
             rows.Add(new MemRow(L.T("Assets pequenos"), L.F("{0:N0} arq/s", load.FilesPerSec),
                                 L.F("Mil arquivos de 64 KB com 8 threads ({0:N0} MB/s), como engines modernas.", load.SmallFilesMBs)));
             rows.Add(new MemRow(L.T("Carregamento do mapa"), $"{load.MapLoadSeconds:0.00} s", L.T("Pacote + assets: quanto menor, mais rápido o jogo carrega.")));
@@ -689,7 +692,8 @@ public partial class BenchPage : PageBase
                 new(L.T("Leitura 4 KB aleatória (8 em paralelo)"), $"{r.ReadIopsQ8:N0} IOPS", L.T("Várias leituras ao mesmo tempo, como ao abrir muitos programas.")),
             };
             DiskResult.ItemsSource = rows;
-            DiskStatus.Text = L.F("Concluído em {0} · arquivo de teste ({1} MB) apagado", r.Drive, r.FileMb);
+            DiskStatus.Text = L.F("Concluído em {0} · arquivo de teste ({1} MB) apagado", r.Drive, r.FileMb)
+                              + (r.DirectIo ? "" : "\n" + L.T("O sistema de arquivos não aceitou E/S direta (O_DIRECT): o cache do sistema pode inflar a leitura. Para um resultado limpo, rode como root após \"sync; echo 3 > /proc/sys/vm/drop_caches\" ou teste em ext4/xfs."));
             SaveBenchRecord("disk", r.Score,
                 $"{r.Drive} · {r.SeqReadMBs:N0}/{r.SeqWriteMBs:N0} MB/s · 4K {r.ReadIopsQ1 / 1000:0.#}k IOPS");
         }

@@ -75,7 +75,7 @@ public static class BottleneckAnalyzer
         Limiter.Gpu => L.T("Normal em jogos pesados: a placa de vídeo está sendo bem aproveitada. Para mais FPS, reduza resolução ou qualidade gráfica, ou ative DLSS/FSR."),
         Limiter.Cpu => L.T("A CPU (ou um núcleo dela) não acompanha a GPU. Subir resolução/gráficos quase não custa FPS. Para ganhar FPS: reduza opções que pesam na CPU (distância de visão, multidões, física), feche programas em segundo plano e confira se o XMP/EXPO da RAM está ativo na BIOS."),
         Limiter.Vram => L.T("A memória da placa de vídeo encheu, o que causa travadas. Reduza a qualidade das texturas ou a resolução."),
-        Limiter.Ram => L.T("Pouca RAM livre: o Windows passa a usar o disco e o jogo engasga. Feche navegadores e outros programas."),
+        Limiter.Ram => L.T("Pouca RAM livre: o sistema passa a usar o disco e o jogo engasga. Feche navegadores e outros programas."),
         Limiter.Thermal => L.T("Temperatura alta está derrubando o clock. Verifique ventilação do gabinete, poeira e pasta térmica."),
         _ => L.T("Nem CPU nem GPU estão no limite: provavelmente há trava de FPS, V-Sync/G-Sync limitando, ou o jogo está em menu/pausa. Normal se o FPS já é o desejado.")
     };

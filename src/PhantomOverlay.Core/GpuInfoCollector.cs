@@ -94,6 +94,28 @@ public static class GpuInfoCollector
         return result; // LinuxHardware.Gpus já vem com a dedicada primeiro
     }
 
+    /// <summary>
+    /// Linux: versão do driver da placa com esse nome (ou da dedicada): NVML na NVIDIA, senão /sys/module/&lt;driver&gt;/version.
+    /// Drivers que vêm com o kernel (amdgpu, i915, xe) não têm versão própria: fica "amdgpu · kernel 6.8.0-110-generic".
+    /// </summary>
+    public static string LinuxDriverVersion(string adapter)
+    {
+        try
+        {
+            var gpus = LinuxHardware.Gpus;
+            var g = gpus.FirstOrDefault(x => adapter.Length > 0 && x.Name.Length > 0 &&
+                        (x.Name.Contains(adapter, StringComparison.OrdinalIgnoreCase) || adapter.Contains(x.Name, StringComparison.OrdinalIgnoreCase)))
+                    ?? gpus.FirstOrDefault();
+            if (g == null) return "";
+            if (g.NvmlHandle != IntPtr.Zero && Nvml.DriverVersion() is { Length: > 0 } nv) return nv;
+            if (g.Driver.Length == 0) return "";
+            if (LinuxHardware.ReadText($"/sys/module/{g.Driver}/version") is { Length: > 0 } ver) return ver;
+            string? kernel = LinuxHardware.ReadText("/proc/sys/kernel/osrelease");
+            return kernel != null ? $"{g.Driver} · kernel {kernel}" : g.Driver;
+        }
+        catch { return ""; }
+    }
+
     private static GpuInfo BuildLinux(LinuxGpu g)
     {
         var h = g.NvmlHandle;

@@ -137,7 +137,7 @@ public static class ReportBuilder
             sb.Append("</table></div></section>");
         }
 
-        sb.Append($"<footer>{E(L.T("Gerado pelo PhantomOverlay. Dados lidos do Windows, do driver da placa de vídeo e dos sensores da placa-mãe; podem variar conforme o hardware."))}</footer>");
+        sb.Append($"<footer>{E(L.T("Gerado pelo PhantomOverlay. Dados lidos do sistema operacional, do driver da placa de vídeo e dos sensores da placa-mãe; podem variar conforme o hardware."))}</footer>");
         sb.Append("</div></body></html>");
         return sb.ToString();
     }

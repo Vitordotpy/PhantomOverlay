@@ -46,6 +46,19 @@ public static class OcCheck
 
     public static (string Maker, string Model) Motherboard()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            // DMI pelo sysfs (board_vendor/board_name são legíveis sem root). Placas genéricas trazem textos de preenchimento.
+            static string Dmi(string f)
+            {
+                string v = LinuxHardware.ReadText("/sys/class/dmi/id/" + f) ?? "";
+                return v is "To be filled by O.E.M." or "Default string" or "System manufacturer" or "System Product Name" or "Not Applicable" ? "" : v;
+            }
+            string maker = Dmi("board_vendor"), model = Dmi("board_name");
+            if (maker.Length == 0) maker = Dmi("sys_vendor");
+            if (model.Length == 0) model = Dmi("product_name");
+            return (maker, model);
+        }
         try
         {
             using var s = new ManagementObjectSearcher("SELECT Manufacturer, Product FROM Win32_BaseBoard");

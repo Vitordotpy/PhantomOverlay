@@ -406,6 +406,7 @@
   "o OpenRGB não respondeu na porta {0}.": "OpenRGB did not respond on port {0}.",
   "o OpenRGB é antigo demais (sem negociação de protocolo). Atualize para a versão 0.9 ou mais nova.": "OpenRGB is too old (no protocol negotiation). Update to version 0.9 or newer.",
   "o Razer Synapse respondeu, mas não abriu a sessão do Chroma. Ative o Chroma Connect no Synapse.": "Razer Synapse responded but did not open a Chroma session. Enable Chroma Connect in Synapse.",
+  "o Razer Synapse só existe no Windows. No Linux, use o OpenRGB: ele controla os dispositivos Razer (direto pelo USB ou pelo OpenRazer).": "Razer Synapse only exists on Windows. On Linux, use OpenRGB: it controls Razer devices (directly over USB or through OpenRazer).",
   "o Windows recusou (0x{0:X8}); é preciso rodar como administrador": "Windows refused (0x{0:X8}); run as administrator",
   "o iCUE não permitiu (SDK desativado nas configurações?)": "iCUE did not allow it (SDK disabled in settings?)",
   "operação inválida": "invalid operation",

@@ -357,7 +357,7 @@
                     <Border Classes="card side">
                         <StackPanel>
                             <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"
-                                       Text="Mede a latência e a banda da RAM e simula o carregamento de um mapa: um pacote de 512 MB e mil arquivos de 64 KB, lidos do disco sem o cache do Windows. Os arquivos de teste ficam na pasta temporária e são apagados no final."/>
+                                       Text="Mede a latência e a banda da RAM e simula o carregamento de um mapa: um pacote de 512 MB e mil arquivos de 64 KB, lidos do disco sem o cache do sistema. Os arquivos de teste ficam na pasta temporária e são apagados no final."/>
                             <Button x:Name="BtnMemBench" Classes="primary" Content="INICIAR" Click="BtnMemBench_Click"/>
                         </StackPanel>
                     </Border>
@@ -394,7 +394,7 @@
                                 <RadioButton Classes="chip" GroupName="Bench.DiskSize" Content="4 GB" Tag="4096"/>
                             </WrapPanel>
                             <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,12"
-                                       Text="Mede leitura e escrita sequenciais e acessos aleatórios de 4 KB, direto no disco (sem o cache do Windows). Grava um arquivo temporário na unidade escolhida e o apaga no final. Feche outros programas pesados antes."/>
+                                       Text="Mede leitura e escrita sequenciais e acessos aleatórios de 4 KB, direto no disco (sem o cache do sistema). Grava um arquivo temporário na unidade escolhida e o apaga no final. Feche outros programas pesados antes."/>
                             <Button x:Name="BtnDiskBench" Classes="primary" Content="INICIAR" Click="BtnDiskBench_Click"/>
                         </StackPanel>
                     </Border>

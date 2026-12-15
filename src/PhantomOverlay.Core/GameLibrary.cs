@@ -201,7 +201,40 @@ public static class SteamInfo
         return list;
     }
 
-    public static bool IsRunning => Process.GetProcessesByName("steam").Length > 0;
+    /// <summary>
+    /// A Steam está aberta. Windows: processo steam.exe. Linux: processo "steam" (o binário em steamrt64/ubuntu12_32, também no
+    /// Flatpak) ou o PID gravado em ~/.steam/steam.pid ainda vivo e sendo a Steam.
+    /// </summary>
+    public static bool IsRunning
+    {
+        get
+        {
+            if (Running("steam")) return true;
+            if (!OperatingSystem.IsLinux()) return false;
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (var f in new[] { Path.Combine(home, ".steam", "steam.pid"), Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".steam", "steam.pid") })
+            {
+                try
+                {
+                    if (!File.Exists(f) || !int.TryParse(File.ReadAllText(f).Trim(), out int pid) || pid <= 0) continue;
+                    string comm = File.ReadAllText($"/proc/{pid}/comm").Trim();
+                    if (comm.StartsWith("steam", StringComparison.Ordinal) && comm != "steamwebhelper") return true;
+                }
+                catch { }
+            }
+            return false;
+        }
+    }
+
+    private static bool Running(string name)
+    {
+        var list = Process.GetProcessesByName(name);
+        foreach (var p in list) p.Dispose();
+        return list.Length > 0;
+    }
+
+    /// <summary>Linux: Steam do Flatpak (a pasta de dados fica em ~/.var/app/com.valvesoftware.Steam).</summary>
+    private static bool IsFlatpakSteam(string steamPath) => steamPath.Contains("/.var/app/com.valvesoftware.Steam/", StringComparison.Ordinal);
 
     /// <summary>localconfig.vdf mais recente (a conta que usou a Steam por último).</summary>
     private static string? LocalConfig()
@@ -255,13 +288,41 @@ public static class SteamInfo
         catch (Exception ex) { return L.F("Não consegui gravar: {0}", ex.Message); }
     }
 
-    /// <summary>Pede à Steam para fechar (steam.exe -shutdown) e espera até 25 s.</summary>
+    /// <summary>Pede à Steam para fechar (Windows: steam.exe -shutdown; Linux: steam -shutdown) e espera até 25 s.</summary>
     public static async Task<bool> ShutdownAsync()
     {
         string? steam = SteamPath();
         if (steam == null) return false;
-        try { Process.Start(new ProcessStartInfo(Path.Combine(steam, "steam.exe"), "-shutdown") { UseShellExecute = true }); } catch { }
+        try
+        {
+            if (OperatingSystem.IsWindows())
+                Process.Start(new ProcessStartInfo(Path.Combine(steam, "steam.exe"), "-shutdown") { UseShellExecute = true });
+            else
+                Process.Start(LinuxShutdownCommand(steam))?.Dispose();
+        }
+        catch { }
         for (int i = 0; i < 50 && IsRunning; i++) await Task.Delay(500);
         return !IsRunning;
+    }
+
+    /// <summary>
+    /// Linux: "steam -shutdown" fala com a Steam aberta pelo pipe dela e sai. Flatpak: "flatpak run com.valvesoftware.Steam -shutdown".
+    /// Nativa: o "steam" do PATH (pacote da distro), senão o steam.sh da própria instalação.
+    /// </summary>
+    private static ProcessStartInfo LinuxShutdownCommand(string steamPath)
+    {
+        ProcessStartInfo psi;
+        if (IsFlatpakSteam(steamPath))
+            psi = new ProcessStartInfo("flatpak", "run com.valvesoftware.Steam -shutdown");
+        else
+        {
+            string? inPath = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
+                .Select(d => Path.Combine(d, "steam")).FirstOrDefault(File.Exists);
+            string sh = Path.Combine(steamPath, "steam.sh");
+            psi = new ProcessStartInfo(inPath ?? (File.Exists(sh) ? sh : "steam"), "-shutdown");
+        }
+        psi.UseShellExecute = false;
+        psi.RedirectStandardOutput = psi.RedirectStandardError = false;
+        return psi;
     }
 }

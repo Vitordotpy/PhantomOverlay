@@ -53,14 +53,20 @@ public static class GameLauncher
     private static readonly string[] IgnoredExe =
         { "unins", "crash", "redist", "vc_", "vcredist", "dxsetup", "dotnet", "easyanticheat", "beservice", "cef", "setup", "uninstall", "launcher_helper", "notification" };
 
-    /// <summary>Procura o .exe principal na pasta do jogo (nome parecido com o do jogo; senão, o maior arquivo). Pode errar: o usuário pode escolher outro.</summary>
+    /// <summary>
+    /// Procura o executável principal na pasta do jogo (nome parecido com o do jogo; senão, o maior arquivo). Pode errar: o usuário
+    /// pode escolher outro. Windows: .exe. Linux: .exe (Proton/Wine) e também binários nativos (ELF com permissão de execução).
+    /// </summary>
     public static string? FindMainExe(string dir, string gameName)
     {
         try
         {
             if (!Directory.Exists(dir)) return null;
-            var exes = new DirectoryInfo(dir).EnumerateFiles("*.exe", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true })
-                .Where(f => !IgnoredExe.Any(i => f.Name.Contains(i, StringComparison.OrdinalIgnoreCase))).ToList();
+            var opts = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive };
+            var di = new DirectoryInfo(dir);
+            IEnumerable<FileInfo> files = di.EnumerateFiles("*.exe", opts);
+            if (OperatingSystem.IsLinux()) files = files.Concat(di.EnumerateFiles("*", opts).Where(IsElfProgram));
+            var exes = files.Where(f => !IgnoredExe.Any(i => f.Name.Contains(i, StringComparison.OrdinalIgnoreCase))).ToList();
             if (exes.Count == 0) return null;
             string norm = Regex.Replace(gameName.ToLowerInvariant(), "[^a-z0-9]", "");
             var match = exes.Where(f => { string n = Regex.Replace(Path.GetFileNameWithoutExtension(f.Name).ToLowerInvariant(), "[^a-z0-9]", ""); return n.Length >= 3 && (norm.Contains(n) || n.Contains(norm)); })
@@ -68,6 +74,24 @@ public static class GameLauncher
             return (match ?? exes.OrderByDescending(f => f.Length).First()).FullName;
         }
         catch { return null; }
+    }
+
+    // Extensões de executáveis nativos do Linux (Unity/Godot: .x86_64; Source/Unreal: sem extensão).
+    private static readonly string[] ElfExtensions = { "", ".x86_64", ".x86", ".amd64", ".bin", ".elf" };
+
+    /// <summary>Linux: binário ELF executável (cabeçalho 7F 45 4C 46 e permissão de execução), sem contar bibliotecas .so.</summary>
+    private static bool IsElfProgram(FileInfo f)
+    {
+        try
+        {
+            if (f.Name.Contains(".so", StringComparison.OrdinalIgnoreCase) || !ElfExtensions.Contains(f.Extension.ToLowerInvariant())) return false;
+            if ((f.UnixFileMode & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) == 0) return false;
+            if (f.Length < 64) return false;
+            Span<byte> head = stackalloc byte[4];
+            using var fs = new FileStream(f.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1);
+            return fs.Read(head) == 4 && head[0] == 0x7F && head[1] == (byte)'E' && head[2] == (byte)'L' && head[3] == (byte)'F';
+        }
+        catch { return false; }
     }
 
     // ---------------- Preferências por jogo no Windows ----------------

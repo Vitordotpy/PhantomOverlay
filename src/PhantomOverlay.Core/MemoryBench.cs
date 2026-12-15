@@ -6,11 +6,11 @@ using Microsoft.Win32.SafeHandles;
 namespace PhantomOverlay;
 
 public sealed record MemoryResult(double LatencyNs, double ReadGBs, double CopyGBs);
-public sealed record LoadResult(double SeqReadMBs, double SmallFilesMBs, double FilesPerSec, double MapLoadSeconds, string Drive);
+public sealed record LoadResult(double SeqReadMBs, double SmallFilesMBs, double FilesPerSec, double MapLoadSeconds, string Drive, bool DirectIo = true);
 
 /// <summary>
 /// Testes do que pesa em jogos fora da CPU/GPU: latência e banda da RAM, e velocidade de "carregamento de mapa"
-/// (um pacote grande + muitos arquivos pequenos), lendo do disco sem o cache do Windows.
+/// (um pacote grande + muitos arquivos pequenos), lendo do disco sem o cache do sistema.
 /// </summary>
 public static class MemoryBench
 {
@@ -91,13 +91,37 @@ public static class MemoryBench
     // ------------------------------------------------------------------ disco
 
     /// <summary>
+    /// Pasta dos arquivos de teste: a temporária do sistema. No Linux, se o /tmp for tmpfs (RAM), usa ~/.cache, que fica no disco.
+    /// </summary>
+    private static (string Dir, string Drive) WorkFolder()
+    {
+        string tmp = Path.GetTempPath();
+        if (!OperatingSystem.IsLinux()) return (Path.Combine(tmp, "PhantomOverlayBench"), Path.GetPathRoot(tmp) ?? "");
+        string baseDir = LinuxFs.IsRamFs(LinuxFs.MountOf(tmp)) ? LinuxFs.CacheHome() : tmp;
+        Directory.CreateDirectory(baseDir);
+        return (Path.Combine(baseDir, "PhantomOverlayBench"), LinuxFs.MountOf(baseDir)?.Path ?? "/");
+    }
+
+    /// <summary>
+    /// Abre para leitura sem cache. No Windows, FILE_FLAG_NO_BUFFERING. No Linux o .NET ignora essa flag: liga o O_DIRECT
+    /// com fcntl e, se o sistema de arquivos recusar, descarta as páginas do arquivo do cache (direct = false).
+    /// </summary>
+    private static SafeFileHandle OpenUncached(string path, ref bool direct)
+    {
+        var h = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, (FileOptions)FILE_FLAG_NO_BUFFERING);
+        if (!OperatingSystem.IsLinux()) return h;
+        if (!direct || !LinuxFs.SetDirect(h, true)) { direct = false; LinuxFs.DropCache(h); }
+        return h;
+    }
+
+    /// <summary>
     /// Cria os arquivos de teste numa pasta temporária, lê sem cache e apaga tudo no final.
     /// progress recebe (fase, fração).
     /// </summary>
     public static LoadResult MeasureLoading(Action<string, double> progress, CancellationToken ct)
     {
-        string dir = Path.Combine(Path.GetTempPath(), "PhantomOverlayBench");
-        string drive = Path.GetPathRoot(dir) ?? "";
+        var (dir, drive) = WorkFolder();
+        bool direct = true;
         try
         {
             Directory.CreateDirectory(dir);
@@ -129,10 +153,18 @@ public static class MemoryBench
                 {
                     var buf = new Span<byte>(mem, chunk);
                     var sw = Stopwatch.StartNew();
-                    using (var h = File.OpenHandle(pack, FileMode.Open, FileAccess.Read, FileShare.Read, (FileOptions)FILE_FLAG_NO_BUFFERING))
+                    using (var h = OpenUncached(pack, ref direct))
                         for (long off = 0; off < PackBytes && !ct.IsCancellationRequested; off += chunk)
                         {
-                            RandomAccess.Read(h, buf, off);
+                            try { RandomAccess.Read(h, buf, off); }
+                            catch (IOException) when (OperatingSystem.IsLinux() && direct && off == 0)
+                            {
+                                // Aceitou o O_DIRECT na abertura mas recusou a leitura (alguns FUSE): segue com cache.
+                                LinuxFs.SetDirect(h, false);
+                                direct = false;
+                                LinuxFs.DropCache(h);
+                                RandomAccess.Read(h, buf, off);
+                            }
                             progress(L.T("Lendo pacote do mapa"), off / (double)PackBytes);
                         }
                     seqMBs = PackBytes / 1048576.0 / sw.Elapsed.TotalSeconds;
@@ -141,16 +173,16 @@ public static class MemoryBench
                     //    como as engines modernas. Antes, uma passada não medida: o antivírus escaneia cada arquivo
                     //    novo na 1ª abertura (~30x mais lento), coisa que já aconteceu com os arquivos de um jogo instalado.
                     progress(L.T("Antivírus verificando os arquivos novos"), 0);
-                    ReadAssets(dir, 8, ct);
+                    ReadAssets(dir, 8, direct, ct);
                     sw.Restart();
                     progress(L.T("Lendo assets pequenos (8 threads)"), 0.5);
-                    ReadAssets(dir, 8, ct);
+                    ReadAssets(dir, 8, direct, ct);
                     double secs = sw.Elapsed.TotalSeconds;
                     double mapSeconds = PackBytes / 1048576.0 / seqMBs + secs;
                     smallMBs = (double)AssetCount * AssetBytes / 1048576.0 / secs;
                     filesPerSec = AssetCount / secs;
                     ct.ThrowIfCancellationRequested();
-                    return new LoadResult(seqMBs, smallMBs, filesPerSec, mapSeconds, drive);
+                    return new LoadResult(seqMBs, smallMBs, filesPerSec, mapSeconds, drive, direct);
                 }
                 finally { NativeMemory.AlignedFree(mem); }
             }
@@ -161,7 +193,7 @@ public static class MemoryBench
         }
     }
 
-    private static unsafe void ReadAssets(string dir, int threads, CancellationToken ct)
+    private static unsafe void ReadAssets(string dir, int threads, bool direct, CancellationToken ct)
     {
         Parallel.For(0, threads, new ParallelOptions { MaxDegreeOfParallelism = threads }, t =>
         {
@@ -171,8 +203,8 @@ public static class MemoryBench
                 var buf = new Span<byte>(mem, AssetBytes);
                 for (int i = t; i < AssetCount && !ct.IsCancellationRequested; i += threads)
                 {
-                    using var h = File.OpenHandle(Path.Combine(dir, $"asset{i:D4}.dat"), FileMode.Open, FileAccess.Read,
-                                                  FileShare.Read, (FileOptions)FILE_FLAG_NO_BUFFERING);
+                    bool d = direct;
+                    using var h = OpenUncached(Path.Combine(dir, $"asset{i:D4}.dat"), ref d);
                     RandomAccess.Read(h, buf, 0);
                 }
             }

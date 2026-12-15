@@ -232,11 +232,22 @@ public partial class IntegPage : PageBase
         await ConnectAllAsync();
     }
 
-    private static string? FindOpenRgb()
+    /// <summary>Como abrir o OpenRGB: programa, argumentos antes de "--server" e pasta de trabalho (null = a atual).</summary>
+    private sealed record OrgbLaunch(string File, string Prefix, string? WorkDir);
+
+    private const string OrgbFlatpakId = "org.openrgb.OpenRGB";
+    private const string OrgbServerArgs = "--server --startminimized";
+
+    /// <summary>
+    /// Procura o OpenRGB. Windows: pastas de instalação e Downloads/Área de trabalho. Linux: PATH e /usr/(local/)bin,
+    /// Flatpak (atalhos em exports/bin do usuário e do sistema, ou a pasta do app) e AppImage solto em Downloads/Área de trabalho.
+    /// slow = true também pergunta ao "flatpak info" (abre um processo: só no clique, não ao montar a tela).
+    /// </summary>
+    private static OrgbLaunch? FindOpenRgb(bool slow = false)
     {
         try
         {
-            string exeName = OperatingSystem.IsWindows() ? "OpenRGB.exe" : "openrgb";
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var dirs = new List<string>();
             if (OperatingSystem.IsWindows())
             {
@@ -246,9 +257,29 @@ public partial class IntegPage : PageBase
             }
             else
             {
-                dirs.AddRange(new[] { "/usr/bin", "/usr/local/bin", "/var/lib/flatpak/exports/bin" });
+                // Pacote da distro ou compilado: qualquer "openrgb" no PATH.
+                dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries));
+                dirs.AddRange(new[] { "/usr/bin", "/usr/local/bin" });
+                foreach (var d in dirs.Distinct())
+                    foreach (var name in new[] { "openrgb", "OpenRGB" })
+                    {
+                        string exe = Path.Combine(d, name);
+                        if (File.Exists(exe)) return new OrgbLaunch(exe, "", null);
+                    }
+                dirs.Clear();
+
+                // Flatpak: o atalho em exports/bin já roda "flatpak run"; sem ele, chama o flatpak direto.
+                string userFlatpak = Path.Combine(home, ".local", "share", "flatpak");
+                foreach (var root in new[] { userFlatpak, "/var/lib/flatpak" })
+                {
+                    string export = Path.Combine(root, "exports", "bin", OrgbFlatpakId);
+                    if (File.Exists(export)) return new OrgbLaunch(export, "", null);
+                }
+                foreach (var root in new[] { userFlatpak, "/var/lib/flatpak" })
+                    if (Directory.Exists(Path.Combine(root, "app", OrgbFlatpakId, "current")))
+                        return new OrgbLaunch("flatpak", $"run {OrgbFlatpakId}", null);
             }
-            foreach (var baseDir in new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
+            foreach (var baseDir in new[] { Path.Combine(home, "Downloads"),
                                             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) })
             {
                 if (string.IsNullOrEmpty(baseDir) || !Directory.Exists(baseDir)) continue;
@@ -259,30 +290,56 @@ public partial class IntegPage : PageBase
                 }
                 // Linux: AppImage solto em Downloads/Área de trabalho
                 if (!OperatingSystem.IsWindows())
-                    foreach (var img in Directory.GetFiles(baseDir, "OpenRGB*.AppImage")) return img;
+                    foreach (var img in Directory.GetFiles(baseDir, "OpenRGB*.AppImage")) return new OrgbLaunch(img, "", Path.GetDirectoryName(img));
             }
+            string exeName = OperatingSystem.IsWindows() ? "OpenRGB.exe" : "openrgb";
             foreach (var d in dirs)
             {
                 string exe = Path.Combine(d, exeName);
-                if (File.Exists(exe)) return exe;
+                if (File.Exists(exe)) return new OrgbLaunch(exe, "", Path.GetDirectoryName(exe));
             }
+            // Flatpak em outra instalação (ex.: /etc/flatpak/installations.d): só o próprio flatpak sabe.
+            if (slow && OperatingSystem.IsLinux() && FlatpakHas(OrgbFlatpakId))
+                return new OrgbLaunch("flatpak", $"run {OrgbFlatpakId}", null);
         }
         catch { }
         return null;
     }
 
+    /// <summary>"flatpak info &lt;id&gt;" termina com 0 se o app estiver instalado em qualquer instalação.</summary>
+    private static bool FlatpakHas(string id)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("flatpak", $"info {id}")
+            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            using var p = Process.Start(psi);
+            if (p == null) return false;
+            _ = p.StandardOutput.ReadToEndAsync();
+            _ = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } return false; }
+            return p.ExitCode == 0;
+        }
+        catch { return false; }
+    }
+
     private async void BtnOrgbOpen_Click(object? sender, RoutedEventArgs e)
     {
-        string? exe = FindOpenRgb();
-        if (exe == null)
+        var orgb = await Task.Run(() => FindOpenRgb(slow: true));
+        if (orgb == null)
         {
             Dialogs.OpenUrl("https://openrgb.org/");
             OrgbStatus.Text = "OpenRGB: " + L.T("abri o site openrgb.org no navegador. Baixe, descompacte (pode ser em Downloads ou Documentos), e volte aqui.");
             return;
         }
+        BtnOrgbOpen.Content = L.T("ABRIR O OPENRGB");
         try
         {
-            Process.Start(new ProcessStartInfo(exe, "--server --startminimized") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! });
+            string args = (orgb.Prefix + " " + OrgbServerArgs).Trim();
+            // Windows: como antes (ShellExecute). Linux: execução direta, sem passar pelo xdg-open.
+            var psi = new ProcessStartInfo(orgb.File, args) { UseShellExecute = OperatingSystem.IsWindows() };
+            if (orgb.WorkDir != null) psi.WorkingDirectory = orgb.WorkDir;
+            Process.Start(psi);
             OrgbStatus.Text = "OpenRGB: " + L.T("abrindo o servidor…");
             await Task.Delay(4000);
             await ConnectAllAsync();
