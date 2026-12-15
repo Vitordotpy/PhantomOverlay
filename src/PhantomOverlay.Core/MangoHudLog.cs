@@ -29,6 +29,9 @@ public static class MangoHudLog
     public static string SteamLaunchOptions =>
         $"MANGOHUD_CONFIG=output_folder={DefaultFolder},autostart_log=1,log_interval=0 mangohud %command%";
 
+    /// <summary>Valor da variável MANGOHUD_CONFIG para lançadores com campo de variáveis de ambiente (Heroic, Lutris, Bottles).</summary>
+    public static string ConfigValue => $"output_folder={DefaultFolder},autostart_log=1,log_interval=0";
+
     /// <summary>Log mais velho que isto (sem linha nova) não vale: o jogo fechou ou parou de gravar.</summary>
     private static readonly TimeSpan Fresh = TimeSpan.FromSeconds(2.5);
     private const int TailBytes = 256 * 1024, HeadBytes = 8 * 1024;

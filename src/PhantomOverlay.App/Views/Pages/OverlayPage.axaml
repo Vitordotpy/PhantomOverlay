@@ -269,6 +269,15 @@
                         <Button Grid.Column="1" Classes="outline" Content="COPIAR" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Center"
                                 Click="BtnCopyMangoHud_Click"/>
                     </Grid>
+                    <!-- Linux: o mesmo log em lançadores com variáveis de ambiente (Heroic, Lutris, Bottles) -->
+                    <TextBlock x:Name="HeroicHowText" IsVisible="False" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                    <Grid x:Name="HeroicPanel" IsVisible="False" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                        <Border Background="{DynamicResource Hover}" CornerRadius="4" Padding="10,8">
+                            <SelectableTextBlock x:Name="HeroicCmd" FontFamily="{DynamicResource Mono}" FontSize="12" TextWrapping="Wrap"/>
+                        </Border>
+                        <Button Grid.Column="1" Classes="outline" Content="COPIAR" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Center"
+                                Click="BtnCopyHeroic_Click"/>
+                    </Grid>
                 </StackPanel>
             </Border>
         </StackPanel>
