@@ -223,7 +223,8 @@ public static class DiskMarkRunner
                                          FileOptions.WriteThrough | FileOptions.DeleteOnClose, size);
                 run.DirectIo = false;
             }
-            if (OperatingSystem.IsLinux() && run.DirectIo && !LinuxDirect(keeper)) run.DirectIo = false;
+            // Linux: o .NET não traduz FILE_FLAG_NO_BUFFERING para O_DIRECT; liga à parte (e confere).
+            if (OperatingSystem.IsLinux() && run.DirectIo && !(LinuxFs.SetDirect(keeper, true) && LinuxDirect(keeper))) run.DirectIo = false;
 
             using (var prep = new AlignedBuffer(PrepBlock))
             {
@@ -312,8 +313,11 @@ public static class DiskMarkRunner
         try
         {
             for (int i = 0; i < handles.Length; i++)
+            {
                 handles[i] = File.OpenHandle(path, FileMode.Open, write ? FileAccess.ReadWrite : FileAccess.Read,
                                              FileShare.ReadWrite | FileShare.Delete, opts);
+                if (direct && OperatingSystem.IsLinux()) LinuxFs.SetDirect(handles[i], true); // idem: O_DIRECT à parte
+            }
             for (int i = 0; i < buffers.Length; i++)
             {
                 buffers[i] = new AlignedBuffer(t.BlockBytes);
