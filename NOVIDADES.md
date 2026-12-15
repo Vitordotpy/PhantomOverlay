@@ -1,3 +1,11 @@
+## Novidades da v0.26.1
+
+**Linux: jogos do Heroic, Lutris e Bottles**
+- Jogos abertos por lançadores em Flatpak (como o Heroic) agora são reconhecidos pelo processo certo: o overlay lê o FPS
+  do MangoHud e o perfil por jogo funciona. Antes o app pegava o número do processo de dentro da caixa do Flatpak.
+- Jogos do umu (Heroic, Lutris) não ficam mais todos com o mesmo perfil, e janelas internas do Wine não contam como jogo.
+- A tela Overlay explica como ligar o MangoHud no Heroic (variável MANGOHUD_CONFIG, com botão para copiar).
+
 ## Novidades da v0.26
 
 **Upscaling (tela nova em JOGOS)**
