@@ -304,9 +304,14 @@ public sealed class RazerChromaBackend : ILightBackend
         return doc.RootElement.TryGetProperty("uri", out var u) ? u.GetString() : null;
     }
 
+    /// <summary>O Razer Synapse (e a API REST do Chroma) só existe no Windows.</summary>
+    public static bool Supported => OperatingSystem.IsWindows();
+
     public async Task<(List<LightDevice> Devices, string Status)> ConnectAsync()
     {
         var list = new List<LightDevice>();
+        if (!Supported)
+            return (list, L.T("o Razer Synapse só existe no Windows. No Linux, use o OpenRGB: ele controla os dispositivos Razer (direto pelo USB ou pelo OpenRazer)."));
         try
         {
             _uri = await InitAsync();
@@ -325,6 +330,7 @@ public sealed class RazerChromaBackend : ILightBackend
 
     public int Acquire(LightDevice d, bool exclusive)
     {
+        if (!Supported) return 1;
         if (_uri != null) return 0;
         try { _uri = Task.Run(InitAsync).GetAwaiter().GetResult(); } catch { _uri = null; }
         _lastBeat = Environment.TickCount64;

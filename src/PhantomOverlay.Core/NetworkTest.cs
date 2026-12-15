@@ -136,7 +136,7 @@ public static class NetworkTest
             return new() { new DiskHealthCard
             {
                 Title = L.T("Sem conexão"), Meta = L.T("Nenhum adaptador conectado com gateway"), Verdict = DiskVerdict.Critical, Label = L.T("SEM REDE"),
-                Reasons = L.T("O Windows não encontrou uma conexão ativa com acesso ao roteador. Verifique o cabo, o Wi-Fi ou o adaptador."),
+                Reasons = L.T("O sistema não encontrou uma conexão ativa com acesso ao roteador. Verifique o cabo, o Wi-Fi ou o adaptador."),
             } };
 
         var props = nic.GetIPProperties();

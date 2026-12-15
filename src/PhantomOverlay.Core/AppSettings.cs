@@ -43,12 +43,17 @@ public sealed class CustomGame
     public string Args { get; set; } = "";
 }
 
-/// <summary>Configurações em %AppData%\PhantomOverlay. A chave da API é cifrada com DPAPI (só este usuário do Windows a lê).</summary>
+/// <summary>
+/// Configurações em %AppData%\PhantomOverlay (Linux: ~/.config/PhantomOverlay). A chave da API do HowManyFPS nunca vai em
+/// texto puro para o settings.json: no Windows é cifrada com DPAPI (só este usuário a lê); no Linux, onde não há DPAPI,
+/// fica num arquivo à parte (howmanyfps.key) com permissão 600, só do dono.
+/// </summary>
 public sealed class AppSettings
 {
     public static string Folder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PhantomOverlay");
     private static string FilePath => Path.Combine(Folder, "settings.json");
+    private static string KeyFile => Path.Combine(Folder, "howmanyfps.key");
 
     public string? HowManyFpsKeyProtected { get; set; }
 
@@ -166,11 +171,24 @@ public sealed class AppSettings
         foreach (var (k, _) in old) Legacy.Remove(k);
     }
 
+    // Linux: chave lida do howmanyfps.key na primeira consulta; gravada (ou apagada) no Save() quando mudou.
+    private string? _plainKey;
+    private bool _plainKeyLoaded, _plainKeyDirty;
+
     [System.Text.Json.Serialization.JsonIgnore] // nunca gravar a chave em texto puro
     public string? HowManyFpsKey
     {
         get
         {
+            if (!OperatingSystem.IsWindows())
+            {
+                if (!_plainKeyLoaded)
+                {
+                    _plainKeyLoaded = true;
+                    try { if (File.Exists(KeyFile)) _plainKey = File.ReadAllText(KeyFile).Trim(); } catch { }
+                }
+                return string.IsNullOrEmpty(_plainKey) ? null : _plainKey;
+            }
             if (string.IsNullOrEmpty(HowManyFpsKeyProtected)) return null;
             try
             {
@@ -181,6 +199,12 @@ public sealed class AppSettings
         }
         set
         {
+            if (!OperatingSystem.IsWindows())
+            {
+                _plainKey = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+                _plainKeyLoaded = _plainKeyDirty = true;
+                return;
+            }
             HowManyFpsKeyProtected = string.IsNullOrWhiteSpace(value)
                 ? null
                 : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value.Trim()), null, DataProtectionScope.CurrentUser));
@@ -232,5 +256,35 @@ public sealed class AppSettings
         if (ReadOnly) return;
         Directory.CreateDirectory(Folder);
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        if (_plainKeyDirty && !OperatingSystem.IsWindows())
+        {
+            // Uma falha aparece só para quem salvou a chave (GamesPage); os outros Save() não tentam de novo.
+            try { SaveKeyFile(_plainKey); }
+            finally { _plainKeyDirty = false; }
+        }
+    }
+
+    /// <summary>
+    /// Linux: grava a chave num arquivo só do dono (600). Escreve num temporário criado já com 600 e troca de nome,
+    /// para a chave nunca ficar legível por outros nem pela metade. Chave vazia apaga o arquivo.
+    /// </summary>
+    private static void SaveKeyFile(string? key)
+    {
+        if (string.IsNullOrEmpty(key))
+        {
+            File.Delete(KeyFile);
+            return;
+        }
+        string tmp = KeyFile + ".tmp";
+        File.Delete(tmp);
+        var opts = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+        };
+        using (var fs = new FileStream(tmp, opts))
+            fs.Write(new UTF8Encoding(false).GetBytes(key + "\n"));
+        File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite); // independe do umask
+        File.Move(tmp, KeyFile, overwrite: true);
     }
 }

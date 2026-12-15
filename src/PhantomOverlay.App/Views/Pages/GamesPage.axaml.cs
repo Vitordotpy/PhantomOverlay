@@ -35,7 +35,7 @@ public partial class GamesPage : PageBase
         GamesSub.Text = L.F("FPS esperado no seu PC · {0} · {1}", GameCatalog.ShortGpuName(gpuName), GameCatalog.ShortCpuName(cpuName));
 
         string? key = null;
-        try { key = Hub.Settings.HowManyFpsKey; } catch { } // cifrada com DPAPI (só Windows)
+        try { key = Hub.Settings.HowManyFpsKey; } catch { } // Windows: cifrada com DPAPI; Linux: arquivo 600 na pasta de configurações
         _fpsApi.ApiKey = key;
         if (_fpsApi.Configured) ApiKeyBox.Text = key;
 

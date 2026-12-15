@@ -31,6 +31,33 @@ public partial class LauncherPage : PageBase
         _lLoading = true; // os chips disparam IsCheckedChanged durante InitializeComponent
         InitializeComponent();
         _lLoading = false;
+        if (!OperatingSystem.IsWindows())
+        {
+            // Linux: jogos nativos não têm .exe (binário ELF ou script); os do Proton/Wine continuam com .exe.
+            BtnAddExe.Content = L.T("+ ADICIONAR EXECUTÁVEL");
+            BtnPickExe.Content = L.T("ESCOLHER O EXECUTÁVEL");
+        }
+    }
+
+    /// <summary>Filtros do seletor de executável: no Windows só .exe; no Linux qualquer arquivo (ELF, .sh, AppImage) ou .exe (Proton/Wine).</summary>
+    private static (string Name, string[] Patterns)[] ExeFilters() => OperatingSystem.IsWindows()
+        ? new[] { (L.T("Programas (*.exe)"), new[] { "*.exe" }) }
+        : new[] { (L.T("Todos os arquivos"), new[] { "*" }), (L.T("Programas do Windows (*.exe)"), new[] { "*.exe" }) };
+
+    private static string PickExeTitle => OperatingSystem.IsWindows() ? L.T("Escolha o .exe do jogo") : L.T("Escolha o executável do jogo");
+
+    /// <summary>Linux: avisa se o arquivo escolhido não pode ser executado (sem +x e sem ser .exe do Proton/Wine).</summary>
+    private static string? ExecWarning(string file)
+    {
+        if (OperatingSystem.IsWindows() || file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            var mode = File.GetUnixFileMode(file);
+            if ((mode & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) == 0)
+                return L.F("Atenção: {0} não tem permissão de execução. Rode \"chmod +x\" nele antes de jogar.", Path.GetFileName(file));
+        }
+        catch { }
+        return null;
     }
 
     public override void OnShown() => InitLauncher();
@@ -102,7 +129,7 @@ public partial class LauncherPage : PageBase
 
     private async void BtnAddExe_Click(object? sender, RoutedEventArgs e)
     {
-        string? file = await Dialogs.OpenFile(L.T("Escolha o .exe do jogo"), (L.T("Programas (*.exe)"), new[] { "*.exe" }));
+        string? file = await Dialogs.OpenFile(PickExeTitle, ExeFilters());
         if (file == null) return;
         if (!Hub.Settings.CustomGames.Any(c => c.Exe.Equals(file, StringComparison.OrdinalIgnoreCase)))
         {
@@ -111,6 +138,7 @@ public partial class LauncherPage : PageBase
         }
         await ScanGamesAsync();
         LGameList.SelectedItem = (LGameList.ItemsSource as IEnumerable<LibGame>)?.FirstOrDefault(g => g.Store == "Manual" && g.Id == file);
+        if (ExecWarning(file) is string warn) LStatus.Text = warn;
     }
 
     // ---------------- Perfil ----------------
@@ -239,12 +267,12 @@ public partial class LauncherPage : PageBase
         if (_lg == null || _lp == null) return;
         var g = _lg;
         var p = _lp;
-        string? file = await OpenFileIn(L.T("Escolha o .exe do jogo"), Directory.Exists(g.InstallDir) ? g.InstallDir : null,
-                                        (L.T("Programas (*.exe)"), new[] { "*.exe" }));
+        string? file = await OpenFileIn(PickExeTitle, Directory.Exists(g.InstallDir) ? g.InstallDir : null, ExeFilters());
         if (file == null) return;
         p.ExePath = file;
         try { Hub.Settings.Save(); } catch { }
         if (_lg == g) await ShowExeAsync(g, p);
+        if (_lg == g && ExecWarning(file) is string warn) LStatus.Text = warn;
     }
 
     /// <summary>Como Dialogs.OpenFile, mas abrindo numa pasta inicial (a do jogo).</summary>
@@ -271,7 +299,9 @@ public partial class LauncherPage : PageBase
         if (_lp == null) return;
         var p = _lp;
         string? file = await Dialogs.OpenFile(L.T("Programa para abrir junto com o jogo"),
-                                              (L.T("Programas e scripts"), new[] { "*.exe", "*.bat", "*.cmd", "*.lnk" }));
+                                              OperatingSystem.IsWindows()
+                                                  ? new[] { (L.T("Programas e scripts"), new[] { "*.exe", "*.bat", "*.cmd", "*.lnk" }) }
+                                                  : new[] { (L.T("Todos os arquivos"), new[] { "*" }) });
         if (file == null) return;
         p.Helpers.Add(new HelperProgram { Path = file, CloseWithGame = LHelperClose.IsChecked == true });
         try { Hub.Settings.Save(); } catch { }

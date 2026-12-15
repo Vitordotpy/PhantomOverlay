@@ -101,7 +101,7 @@
   "GERANDO…": "GENERANDO…",
   "GPU": "GPU",
   "Gargalo": "Cuello de botella",
-  "Gerado pelo PhantomOverlay. Dados lidos do Windows, do driver da placa de vídeo e dos sensores da placa-mãe; podem variar conforme o hardware.": "Generado por PhantomOverlay. Datos leídos de Windows, del driver de la tarjeta gráfica y de los sensores de la placa base; pueden variar según el hardware.",
+  "Gerado pelo PhantomOverlay. Dados lidos do sistema operacional, do driver da placa de vídeo e dos sensores da placa-mãe; podem variar conforme o hardware.": "Generado por PhantomOverlay. Datos leídos del sistema operativo, del driver de la tarjeta gráfica y de los sensores de la placa base; pueden variar según el hardware.",
   "HARDWARE": "HARDWARE",
   "HD (disco mecânico)": "HDD (disco mecánico)",
   "IDIOMA E UNIDADES": "IDIOMA Y UNIDADES",

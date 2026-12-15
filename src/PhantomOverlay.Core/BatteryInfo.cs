@@ -86,7 +86,7 @@ public static class BatteryInfo
             var reasons = new List<string>();
             var verdict = DiskVerdict.Good;
             string label = L.T("SAUDÁVEL");
-            if (wear == null) { verdict = DiskVerdict.Unknown; label = L.T("SEM DADOS"); reasons.Add(L.T("O Windows não informou a capacidade de projeto ou a atual, então o desgaste não pôde ser calculado.")); }
+            if (wear == null) { verdict = DiskVerdict.Unknown; label = L.T("SEM DADOS"); reasons.Add(L.T("O sistema não informou a capacidade de projeto ou a atual, então o desgaste não pôde ser calculado.")); }
             else if (wear >= 50) { verdict = DiskVerdict.Critical; label = L.T("DESGASTADA"); reasons.Add(L.F("Perdeu {0:0}% da capacidade original: a autonomia é metade do que era. Vale trocar a bateria.", wear)); }
             else if (wear >= 30) { verdict = DiskVerdict.Warning; label = L.T("ATENÇÃO"); reasons.Add(L.F("Perdeu {0:0}% da capacidade original. Ainda funciona, mas a autonomia já caiu bastante.", wear)); }
             else if (wear >= 15) reasons.Add(L.F("Desgaste de {0:0}%, normal para uma bateria com uso.", wear));
@@ -145,7 +145,7 @@ public static class BatteryInfo
             Meta = count == 0 ? L.T("Nenhuma bateria detectada") : L.T("Fonte, plano e consumo"),
             Verdict = DiskVerdict.Good, Label = L.T("EM USO"),
             Reasons = (plan != null ? L.F("Plano de energia ativo: {0}.", plan) : L.T("Plano de energia não identificado.")) + advice
-                      + (count == 0 ? " " + L.T("O consumo da fonte (PSU) não é medido pelo Windows; os valores abaixo são dos sensores de CPU e GPU.") : ""),
+                      + (count == 0 ? " " + L.T("O consumo da fonte (PSU) não é medido pelo sistema; os valores abaixo são dos sensores de CPU e GPU.") : ""),
             Metrics = em,
         });
         return cards;
