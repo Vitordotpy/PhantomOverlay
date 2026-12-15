@@ -2,7 +2,7 @@ using System.Management;
 
 namespace PhantomOverlay;
 
-/// <summary>Coleta informações estáticas do sistema via WMI.</summary>
+/// <summary>Coleta informações estáticas do sistema via WMI (no Linux, pelo LinuxSystemInfo).</summary>
 public static class SystemInfoCollector
 {
     /// <summary>Key da categoria de discos (DeviceWatcher e tela Sistema a procuram).</summary>
@@ -11,12 +11,14 @@ public static class SystemInfoCollector
     public static List<InfoNode> Collect()
     {
         var roots = new List<InfoNode>();
-        Safe(roots, "Sistema operacional", CollectOs);
-        Safe(roots, "Placa-mãe e BIOS", CollectBoard);
-        Safe(roots, "Processador", CollectCpu);
-        Safe(roots, "Memória RAM", CollectRam);
-        Safe(roots, "Placa de vídeo", CollectGpu);
-        Safe(roots, StorageKey, CollectDisks);
+        // Linux: as mesmas categorias e rótulos, lidos do /proc e /sys (sem WMI).
+        bool linux = OperatingSystem.IsLinux();
+        Safe(roots, "Sistema operacional", linux ? LinuxSystemInfo.CollectOs : CollectOs);
+        Safe(roots, "Placa-mãe e BIOS", linux ? LinuxSystemInfo.CollectBoard : CollectBoard);
+        Safe(roots, "Processador", linux ? LinuxSystemInfo.CollectCpu : CollectCpu);
+        Safe(roots, "Memória RAM", linux ? LinuxSystemInfo.CollectRam : CollectRam);
+        Safe(roots, "Placa de vídeo", linux ? LinuxSystemInfo.CollectGpu : CollectGpu);
+        Safe(roots, StorageKey, linux ? LinuxSystemInfo.CollectDisks : CollectDisks);
         return roots;
     }
 
@@ -297,7 +299,7 @@ public static class SystemInfoCollector
     public static void RefreshDisks(InfoNode n)
     {
         n.Children.Clear();
-        try { CollectDisks(n); }
+        try { if (OperatingSystem.IsLinux()) LinuxSystemInfo.CollectDisks(n); else CollectDisks(n); }
         catch (Exception ex) { n.Add(L.T("Erro ao ler"), ex.Message); }
     }
 
