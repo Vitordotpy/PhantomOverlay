@@ -1,3 +1,14 @@
+## Novidades da v0.27.0
+
+**Linux: FPS automático com um botão**
+- Novo cartão "FPS no Linux" na tela Overlay: o botão ATIVAR FPS NESTE JOGO instala e configura o MangoHud sozinho,
+  sem senha. Lançadores em Flatpak (Heroic, Steam) ganham a extensão do Flathub; jogos nativos usam o MangoHud oficial,
+  baixado com verificação do arquivo e instalado só para o seu usuário.
+- A configuração vai por arquivo (~/.config/MangoHud/MangoHud.conf, sem apagar o que já estava lá) e o MangoHud é ligado
+  no lançador certo: opções de inicialização da Steam ou configuração do jogo no Heroic. Depois, só reabrir o jogo.
+- O HUD do próprio MangoHud fica invisível por padrão, para aparecer só o overlay do PhantomOverlay (opção para mostrar).
+- Quando um jogo fica sem FPS, um aviso oferece ativar (uma vez por jogo). As instruções manuais foram para "Avançado".
+
 ## Novidades da v0.26.1
 
 **Linux: jogos do Heroic, Lutris e Bottles**
