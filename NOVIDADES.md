@@ -1,3 +1,19 @@
+## Novidades da v0.26
+
+**Upscaling (tela nova em JOGOS)**
+- Motor próprio por captura: o jogo roda em janela/sem borda numa resolução menor e o PhantomOverlay amplia para a tela
+  inteira com FSR 1, NIS ou bilinear, numa janela por cima que deixa os cliques passarem. Atalho Ctrl+Shift+U, perfil por
+  jogo e medições (FPS capturado e exibido, custo na GPU, latência) na tela e no overlay.
+- Geração de quadros 2x (EXPERIMENTAL, desligada por padrão): cria um quadro intermediário entre dois reais. Sem os vetores
+  de movimento do jogo, HUD e bordas de objetos rápidos podem tremer; acrescenta cerca de um quadro de latência. Limite o
+  FPS do jogo à metade da taxa do monitor.
+- Linux (X11/XWayland): medido numa RTX 3050 de 960x540 para 1920x1080: FSR 0,4 ms, NIS 0,7 ms, geração de quadros
+  70 → 140 FPS com 1,5 ms de GPU.
+- Windows: o mesmo motor com Windows.Graphics.Capture e Direct3D 11. EXPERIMENTAL: ainda não foi testado num Windows real;
+  se der problema, desligue e nos conte.
+- Linux: upscaling pelo gamescope por jogo na Biblioteca (resolução interna, FSR/NIS, nitidez, limite de FPS), aplicado nas
+  opções de inicialização da Steam preservando as que já existem (ex.: MangoHud), ou no JOGAR de jogos fora da Steam.
+
 ## Novidades da v0.25
 
 **Linux: overlay**
