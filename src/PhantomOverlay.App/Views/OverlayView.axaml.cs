@@ -77,7 +77,8 @@ public partial class OverlayView : UserControl
         double text = Math.Clamp(s.TextSize, 8, 32), fpsSize = Math.Clamp(s.FpsSize, 10, 72);
         FontSize = text;
         OFps.FontSize = fpsSize;
-        OGame.FontSize = OEditHint.FontSize = Math.Max(8, text * 0.84);
+        OGame.FontSize = text; // relógio e nome do jogo no mesmo tamanho dos outros rótulos
+        OEditHint.FontSize = Math.Max(8, text * 0.84);
         // A unidade "FPS" e o frametime ficam na linha de base do número grande.
         double baseline = Math.Max(0, (fpsSize - text) * 0.2);
         OFpsUnit.Margin = new Thickness(0, 0, 0, baseline);

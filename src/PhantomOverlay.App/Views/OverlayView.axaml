@@ -21,7 +21,7 @@
             <Canvas x:Name="OGraph" Width="190" Height="30" Margin="0,6,0,4" ClipToBounds="True" HorizontalAlignment="Left" VerticalAlignment="Center"/>
             <!-- Linhas de sensores: GPU, VRAM, CPU, RAM... montadas pelo que foi escolhido -->
             <StackPanel x:Name="ORows" Margin="0,2,0,0"/>
-            <TextBlock x:Name="OGame" Text="" FontSize="10" Margin="0,5,0,0"/>
+            <TextBlock x:Name="OGame" Text="" Margin="0,5,0,0"/>
             <!-- Só no modo de posicionar -->
             <TextBlock x:Name="OEditHint" IsVisible="False" Text="arraste para posicionar · clique duplo para concluir"
                        Foreground="#FFC24B" FontSize="10" Margin="0,6,0,0"/>
