@@ -123,6 +123,7 @@ nessa posição (com a janela 100% transparente) e salva também a imagem dele; 
 
 ## Base utilizada
 - Upscaling: AMD FidelityFX Super Resolution 1 (EASU/RCAS) e NVIDIA Image Scaling, ambos MIT — avisos em `THIRD-PARTY-NOTICES.txt`, que acompanha o app.
+- FPS no Linux: [MangoHud](https://github.com/flightlessmango/MangoHud) (MIT), baixado do GitHub pelo botão ATIVAR FPS NESTE JOGO só quando falta no sistema (não vai dentro do app) — aviso em `THIRD-PARTY-NOTICES.txt` e junto da camada baixada.
 - Sensores: [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL 2.0) — mantenha o aviso de licença ao distribuir.
 - Interface: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT) e [Material.Icons.Avalonia](https://github.com/SKProCH/Material.Icons.Avalonia) (MIT).
 - Medição de FPS: [TraceEvent](https://github.com/microsoft/perfview) (MIT), da Microsoft, para ler eventos ETW.

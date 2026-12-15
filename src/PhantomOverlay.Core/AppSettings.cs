@@ -134,6 +134,12 @@ public sealed class AppSettings
     /// <summary>Perfil por jogo (LibGame.Key ou "exe:nome" → Id do perfil; "" = Padrão). Jogo ausente = o de todos os jogos.</summary>
     public Dictionary<string, string> OverlayGameProfiles { get; set; } = new();
 
+    // FPS no Linux (MangoHud)
+    /// <summary>Mostrar o HUD do próprio MangoHud no jogo (padrão: escondido, só o overlay do app; o log continua).</summary>
+    public bool MangoHudShowHud { get; set; }
+    /// <summary>Jogos (chave de GameMatcher) que já receberam o aviso "ativar FPS neste jogo": ele aparece uma vez por jogo.</summary>
+    public List<string> FpsOfferShown { get; set; } = new();
+
     /// <summary>Estilo do perfil ("" = Padrão); null se o perfil não existe mais.</summary>
     public OverlayStyle? OverlayStyleOf(string id)
         => id == "" ? Overlay : OverlayProfiles.FirstOrDefault(p => p.Id == id)?.Style;

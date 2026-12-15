@@ -261,23 +261,56 @@
                     <TextBlock x:Name="OvStatus" FontSize="15" TextWrapping="Wrap"/>
                     <TextBlock x:Name="FpsHowText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0"
                                Text="O FPS é medido pelo rastreamento de eventos do Windows (ETW), a mesma técnica do PresentMon: nada é injetado no jogo, então é seguro com anti-cheat. Funciona com DirectX 9 a 12; jogos em Vulkan/OpenGL só aparecem se o driver apresentar via DXGI. O overlay aparece em tela cheia &quot;sem bordas&quot; e na maioria dos jogos DX11/12 em tela cheia, mas não em tela cheia exclusiva antiga."/>
-                    <!-- Linux: opções de inicialização que ligam o log do MangoHud -->
-                    <Grid x:Name="MangoHudPanel" IsVisible="False" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
-                        <Border Background="{DynamicResource Hover}" CornerRadius="4" Padding="10,8">
-                            <SelectableTextBlock x:Name="MangoHudCmd" FontFamily="{DynamicResource Mono}" FontSize="12" TextWrapping="Wrap"/>
-                        </Border>
-                        <Button Grid.Column="1" Classes="outline" Content="COPIAR" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Center"
-                                Click="BtnCopyMangoHud_Click"/>
-                    </Grid>
-                    <!-- Linux: o mesmo log em lançadores com variáveis de ambiente (Heroic, Lutris, Bottles) -->
-                    <TextBlock x:Name="HeroicHowText" IsVisible="False" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0"/>
-                    <Grid x:Name="HeroicPanel" IsVisible="False" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
-                        <Border Background="{DynamicResource Hover}" CornerRadius="4" Padding="10,8">
-                            <SelectableTextBlock x:Name="HeroicCmd" FontFamily="{DynamicResource Mono}" FontSize="12" TextWrapping="Wrap"/>
-                        </Border>
-                        <Button Grid.Column="1" Classes="outline" Content="COPIAR" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Center"
-                                Click="BtnCopyHeroic_Click"/>
-                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Linux: FPS pelo MangoHud, instalado e ligado pelo app ===== -->
+            <Border x:Name="LinuxFpsCard" Classes="card" Margin="0,14,0,0" IsVisible="False">
+                <StackPanel>
+                    <TextBlock Text="FPS NO LINUX" Classes="label"/>
+                    <TextBlock x:Name="LfGame" FontSize="15" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="LfState" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="20"/>
+                    <WrapPanel Margin="0,14,0,0">
+                        <Button x:Name="BtnFpsEnable" Classes="primary" Padding="16,9" Margin="0,0,8,6" Click="BtnFpsEnable_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon Kind="Speedometer"/>
+                                <TextBlock Text="ATIVAR FPS NESTE JOGO"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="BtnFpsDisable" Classes="outline" Content="DESLIGAR NESTE JOGO" Padding="14,9" Margin="0,0,8,6" Click="BtnFpsDisable_Click"/>
+                        <Button x:Name="BtnFpsRefresh" Classes="outline" Content="ATUALIZAR" Padding="14,9" Margin="0,0,8,6" Click="BtnFpsRefresh_Click"/>
+                    </WrapPanel>
+                    <ProgressBar x:Name="LfProgress" IsIndeterminate="True" IsVisible="False" Margin="0,6,0,0" HorizontalAlignment="Stretch"/>
+                    <TextBlock x:Name="LfStatus" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Text="O botão faz tudo sem senha: instala o MangoHud que faltar (extensão do Flathub para lançadores em Flatpak, ou o pacote oficial do GitHub na sua pasta pessoal), grava a configuração em ~/.config/MangoHud/MangoHud.conf (num bloco próprio, sem apagar o que você tiver lá) e liga o MangoHud no lançador do jogo (Steam ou Heroic, com backup do arquivo). A Steam e o Heroic precisam estar fechados. Depois, é só abrir o jogo de novo."/>
+                    <CheckBox x:Name="ChkMangoHudHud" Classes="nopersist" Content="Mostrar também o HUD do próprio MangoHud no jogo" Margin="0,12,0,0"
+                              IsCheckedChanged="ChkMangoHudHud_Changed"/>
+                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="46,-4,0,0"
+                               Text="Desligado (o padrão), o HUD do MangoHud fica invisível e só o overlay do PhantomOverlay aparece; o FPS continua chegando. Vale para todos os jogos com MangoHud, ao abrir o jogo de novo."/>
+
+                    <Expander Header="Avançado: configurar à mão" Margin="0,14,0,0" HorizontalAlignment="Stretch">
+                        <StackPanel>
+                            <TextBlock x:Name="ManualSteamText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
+                                       Text="Num jogo da Steam: Propriedades &gt; Geral &gt; Opções de inicialização, e cole (precisa do MangoHud 0.7 ou mais novo instalado no sistema):"/>
+                            <Grid x:Name="MangoHudPanel" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                <Border Background="{DynamicResource Hover}" CornerRadius="4" Padding="10,8">
+                                    <SelectableTextBlock x:Name="MangoHudCmd" FontFamily="{DynamicResource Mono}" FontSize="12" TextWrapping="Wrap"/>
+                                </Border>
+                                <Button Grid.Column="1" Classes="outline" Content="COPIAR" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Center"
+                                        Click="BtnCopyMangoHud_Click"/>
+                            </Grid>
+                            <!-- O mesmo log em lançadores com variáveis de ambiente (Heroic, Lutris, Bottles) -->
+                            <TextBlock x:Name="HeroicHowText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                            <Grid x:Name="HeroicPanel" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                <Border Background="{DynamicResource Hover}" CornerRadius="4" Padding="10,8">
+                                    <SelectableTextBlock x:Name="HeroicCmd" FontFamily="{DynamicResource Mono}" FontSize="12" TextWrapping="Wrap"/>
+                                </Border>
+                                <Button Grid.Column="1" Classes="outline" Content="COPIAR" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Center"
+                                        Click="BtnCopyHeroic_Click"/>
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
             </Border>
         </StackPanel>
