@@ -42,7 +42,7 @@ public static class UsbCleaner
     };
 
     /// <summary>Fabricantes por Vendor ID USB (placas e conversores USB-serial comuns).</summary>
-    private static readonly Dictionary<string, string> Vendors = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly Dictionary<string, string> Vendors = new(StringComparer.OrdinalIgnoreCase)
     {
         ["2341"] = "Arduino", ["2A03"] = "Arduino", ["1A86"] = "CH340/CH341", ["0403"] = "FTDI", ["10C4"] = "CP210x",
         ["303A"] = "Espressif (ESP32)", ["239A"] = "Adafruit", ["16C0"] = "Teensy", ["1B4F"] = "SparkFun",

@@ -4,8 +4,9 @@ using Avalonia.Threading;
 namespace PhantomOverlay.Services;
 
 /// <summary>
-/// Avisos de dispositivo (Windows): pendrive/HD externo e qualquer USB conectado ou removido, via WM_DEVICECHANGE
-/// (sem ficar consultando). Mostra o aviso no canto da tela e avisa as telas interessadas.
+/// Avisos de dispositivo: pendrive/HD externo e qualquer USB conectado ou removido. No Windows via WM_DEVICECHANGE
+/// (sem ficar consultando); no Linux comparando a cada 2 s as montagens (/proc/self/mounts) e os USB
+/// (/sys/bus/usb/devices), leituras de memória do kernel. Mostra o aviso no canto da tela e avisa as telas interessadas.
 /// </summary>
 public static class DeviceWatcher
 {
@@ -22,6 +23,7 @@ public static class DeviceWatcher
 
     public static void Start()
     {
+        if (OperatingSystem.IsLinux()) { StartLinux(); return; }
         if (!OperatingSystem.IsWindows()) { _ = RefreshDrivesAsync(); return; }
         SnapshotUsb();
         _ = RefreshDrivesAsync();
@@ -85,21 +87,95 @@ public static class DeviceWatcher
         foreach (var l in letters)
         {
             if (arrived && now.FirstOrDefault(d => d.Letter.Equals(l, StringComparison.OrdinalIgnoreCase)) is { } d)
-                Hub.Toast(d.Removable ? L.T("Pendrive conectado") : L.T("Unidade conectada"),
-                          L.F("{0} · {1} livres de {2}", d.Title, DriveCard.Fmt(d.Free), DriveCard.Fmt(d.Total)) + (d.Disk.Length > 0 ? $"\n{d.Disk}" : ""),
-                          "UsbFlashDrive");
+                ToastArrived(d);
             else if (!arrived)
             {
                 var old = before.FirstOrDefault(x => x.Letter.Equals(l, StringComparison.OrdinalIgnoreCase));
-                Hub.Toast(L.T("Unidade removida"), old != null ? L.F("{0} pode ser desconectada.", old.Title) : L.F("{0} removida.", l), "Eject");
+                ToastRemoved(old, l);
             }
         }
         Drives = now;
+        await DrivesUpdatedAsync();
+    }
 
-        // Discos físicos (lista da tela Sistema) também mudam com pendrive/HD externo.
+    private static void ToastArrived(DriveCard d)
+        => Hub.Toast(d.Removable ? L.T("Pendrive conectado") : L.T("Unidade conectada"),
+                     L.F("{0} · {1} livres de {2}", d.Title, DriveCard.Fmt(d.Free), DriveCard.Fmt(d.Total)) + (d.Disk.Length > 0 ? $"\n{d.Disk}" : ""),
+                     "UsbFlashDrive");
+
+    private static void ToastRemoved(DriveCard? old, string letter)
+        => Hub.Toast(L.T("Unidade removida"), old != null ? L.F("{0} pode ser desconectada.", old.Title) : L.F("{0} removida.", letter), "Eject");
+
+    /// <summary>Discos físicos (lista da tela Sistema) também mudam com pendrive/HD externo; depois avisa as telas.</summary>
+    private static async Task DrivesUpdatedAsync()
+    {
         if (Hub.SystemInfo.FirstOrDefault(c => c.Key == SystemInfoCollector.StorageKey) is { } storage)
             try { await Task.Run(() => SystemInfoCollector.RefreshDisks(storage)); } catch { }
         DrivesChanged?.Invoke();
+    }
+
+    // ---------------- Linux ----------------
+
+    private static DispatcherTimer? _linuxTimer;
+    private static string? _mountsSig;
+    private static Dictionary<string, LinuxDevices.Usb>? _usbLinux;
+    private static bool _polling;
+
+    private static async void StartLinux()
+    {
+        await RefreshDrivesAsync();
+        try
+        {
+            (_mountsSig, _usbLinux) = await Task.Run(() => (LinuxDevices.MountsSignature(), LinuxDevices.UsbSnapshot()));
+        }
+        catch { }
+        _linuxTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _linuxTimer.Tick += (_, _) => PollLinux();
+        _linuxTimer.Start();
+    }
+
+    private static async void PollLinux()
+    {
+        if (_polling) return;
+        _polling = true;
+        try
+        {
+            var (sig, usb) = await Task.Run(() => (LinuxDevices.MountsSignature(), LinuxDevices.UsbSnapshot()));
+            // Montagens antes dos USB: um pendrive montado no mesmo instante não ganha também o aviso de USB.
+            if (sig != _mountsSig)
+            {
+                _mountsSig = sig;
+                await OnLinuxMountsAsync();
+            }
+            if (_usbLinux == null) { _usbLinux = usb; return; }
+            var (added, removed) = LinuxDevices.Diff(_usbLinux, usb);
+            _usbLinux = usb;
+            if (added.Count == 0 && removed.Count == 0) return;
+            UsbChanged?.Invoke();
+            bool volumeJustNow = (DateTime.Now - _lastVolumeEvent).TotalSeconds < 4;
+            if (volumeJustNow) return;
+            if (LinuxDevices.Best(added) is { } a)
+                Hub.Toast(L.T("Dispositivo USB conectado"), a.Name + (a.Maker != null && !a.Name.Contains(a.Maker) ? $" · {a.Maker}" : ""), "Usb");
+            else if (LinuxDevices.Best(removed) is { } r)
+                Hub.Toast(L.T("Dispositivo USB desconectado"), r.Name, "UsbPort");
+        }
+        catch { }
+        finally { _polling = false; }
+    }
+
+    /// <summary>Algo foi montado ou desmontado: compara as unidades (pontos de montagem reais) com as de antes.</summary>
+    private static async Task OnLinuxMountsAsync()
+    {
+        var before = Drives;
+        List<DriveCard> now;
+        try { now = await Task.Run(DriveMap.Read); } catch { return; }
+        var (added, removed) = LinuxDevices.DriveDiff(before, now);
+        Drives = now;
+        if (added.Count == 0 && removed.Count == 0) return; // snaps, FUSE, tmpfs: montagens que não são unidades
+        _lastVolumeEvent = DateTime.Now;
+        foreach (var d in added) ToastArrived(d);
+        foreach (var d in removed) ToastRemoved(d, d.Letter); // desmontado: já dá para desconectar
+        await DrivesUpdatedAsync();
     }
 
     private static async void DiffUsb()

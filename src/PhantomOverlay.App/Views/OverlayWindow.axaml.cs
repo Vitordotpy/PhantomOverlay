@@ -12,7 +12,8 @@ namespace PhantomOverlay.Views;
 /// OSD sobre o jogo (estilo RTSS/Afterburner): janela transparente, sempre no topo, que ignora cliques
 /// e nunca rouba o foco. Aparece sobre jogos em tela cheia "sem bordas" e na maioria dos DX11/12 em
 /// tela cheia (que o Windows apresenta via flip); não aparece em tela cheia exclusiva legada.
-/// No Windows os cliques atravessam a janela (WS_EX_TRANSPARENT | WS_EX_LAYERED) e ela segue o monitor do jogo.
+/// No Windows os cliques atravessam a janela (WS_EX_TRANSPARENT | WS_EX_LAYERED); no Linux (X11) ela fica fora do
+/// gerenciador de janelas com a área de clique vazia (XShape). Nos dois ela segue o monitor do jogo.
 ///
 /// Posição livre: OverlayStyle.PosX/Y (do perfil em uso) são frações do espaço livre do monitor (0 = encosta à esquerda/topo,
 /// 1 = à direita/base), então a posição vale em qualquer resolução. No modo de posicionar (SetEditMode) a janela
@@ -35,6 +36,7 @@ public partial class OverlayWindow : Window
     private readonly WinEventProc? _onForeground;  // guardado num campo para o GC não coletar o callback
     private double _appliedScale = -1;
     private bool _x11Unmanaged;                    // Linux: janela override-redirect (fora do gerenciador de janelas)
+    private PixelRect? _linuxMonitor;              // Linux: monitor do jogo (o da última janela ativa de outro programa)
 
     /// <summary>Perfil em uso (o do jogo em primeiro plano, ou o que está sendo posicionado).</summary>
     public OverlayStyle Style { get; private set; } = Hub.Settings.Overlay;
@@ -172,11 +174,16 @@ public partial class OverlayWindow : Window
         return new PixelPoint(x, y);
     }
 
-    /// <summary>Monitor onde o overlay fica: o escolhido, ou o do jogo (Windows), ou o principal.</summary>
+    /// <summary>Monitor onde o overlay fica: o escolhido, ou o do jogo, ou o principal.</summary>
     private PixelRect? TargetMonitor()
     {
         var all = Screens.All;
         if (S.Monitor >= 0 && S.Monitor < all.Count) return all[S.Monitor].Bounds;
+        if (OperatingSystem.IsLinux())
+        {
+            TrackGameLinux(all);
+            if (_linuxMonitor is PixelRect r && all.Any(sc => sc.Bounds == r)) return r;
+        }
         if (OperatingSystem.IsWindows())
         {
             if (_monitor == IntPtr.Zero) _monitor = MonitorFromPoint(new POINT(), MONITOR_DEFAULTTOPRIMARY);
@@ -277,6 +284,21 @@ public partial class OverlayWindow : Window
         GetWindowThreadProcessId(fg, out uint pid);
         if (pid == (uint)Environment.ProcessId) return;
         _monitor = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+    }
+
+    /// <summary>
+    /// Linux: como o TrackGame, mas consultando a janela ativa (_NET_ACTIVE_WINDOW) a cada atualização, já que no X11 não
+    /// há aviso de troca de janela para quem não é o gerenciador. O monitor é o que contém o centro dela; janelas do
+    /// próprio PhantomOverlay, a área de trabalho e painéis não mudam o monitor.
+    /// </summary>
+    private void TrackGameLinux(IReadOnlyList<Avalonia.Platform.Screen> screens)
+    {
+        if (!X11.Available || screens.Count == 0) return;
+        ulong w = X11.ActiveWindow();
+        if (w == 0 || X11.WindowPid(w) == Environment.ProcessId || X11.IsDesktopOrDock(w)) return;
+        if (X11.WindowRect(w) is not { } rect) return;
+        int i = X11.ScreenIndexFor(screens.Select(sc => (sc.Bounds.X, sc.Bounds.Y, sc.Bounds.Width, sc.Bounds.Height)).ToList(), rect);
+        if (i >= 0) _linuxMonitor = screens[i].Bounds;
     }
 
     private void Unhook()

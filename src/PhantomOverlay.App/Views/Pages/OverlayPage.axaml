@@ -47,6 +47,8 @@
                         <TextBlock Foreground="{DynamicResource Muted}" Margin="46,6,0,0" TextWrapping="Wrap">
                             <Run Text="Atalho global: "/><Run Text="Ctrl + Shift + O" FontFamily="{DynamicResource Mono}" Foreground="{DynamicResource Fg}"/><Run Text=" liga e desliga, inclusive dentro do jogo."/>
                         </TextBlock>
+                        <TextBlock x:Name="HotkeyWarn" IsVisible="False" Foreground="#FFC24B" Margin="46,4,0,0" TextWrapping="Wrap"
+                                   Text="O atalho não está valendo: outro programa já usa essa combinação de teclas."/>
                         <TextBlock Text="QUANDO APARECE" Classes="label" Margin="0,18,0,8"/>
                         <WrapPanel x:Name="ShowModePanel">
                             <RadioButton Classes="chip nopersist" GroupName="OvShowMode" Content="Sempre" Tag="always" Margin="0,0,6,6"/>
@@ -257,8 +259,16 @@
                 <StackPanel>
                     <TextBlock Text="DETECÇÃO DE FPS" Classes="label"/>
                     <TextBlock x:Name="OvStatus" FontSize="15" TextWrapping="Wrap"/>
-                    <TextBlock Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0"
+                    <TextBlock x:Name="FpsHowText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0"
                                Text="O FPS é medido pelo rastreamento de eventos do Windows (ETW), a mesma técnica do PresentMon: nada é injetado no jogo, então é seguro com anti-cheat. Funciona com DirectX 9 a 12; jogos em Vulkan/OpenGL só aparecem se o driver apresentar via DXGI. O overlay aparece em tela cheia &quot;sem bordas&quot; e na maioria dos jogos DX11/12 em tela cheia, mas não em tela cheia exclusiva antiga."/>
+                    <!-- Linux: opções de inicialização que ligam o log do MangoHud -->
+                    <Grid x:Name="MangoHudPanel" IsVisible="False" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                        <Border Background="{DynamicResource Hover}" CornerRadius="4" Padding="10,8">
+                            <SelectableTextBlock x:Name="MangoHudCmd" FontFamily="{DynamicResource Mono}" FontSize="12" TextWrapping="Wrap"/>
+                        </Border>
+                        <Button Grid.Column="1" Classes="outline" Content="COPIAR" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Center"
+                                Click="BtnCopyMangoHud_Click"/>
+                    </Grid>
                 </StackPanel>
             </Border>
         </StackPanel>

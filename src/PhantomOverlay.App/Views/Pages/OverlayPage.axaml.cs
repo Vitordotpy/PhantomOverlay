@@ -28,6 +28,8 @@ public partial class OverlayPage : PageBase
     private DispatcherTimer? _overlayTimer;
     private bool _loading = true, _queued;
     private IntPtr _hotkeyHwnd;
+    private X11Hotkey? _x11Hotkey;
+    private bool _hotkeyWarned;
 
     private HashSet<string>? _ovShow;
     /// <summary>Itens do perfil em edição (caixas de seleção e pré-visualização).</summary>
@@ -75,6 +77,9 @@ public partial class OverlayPage : PageBase
             Dispatcher.UIThread.Post(RegisterOverlayHotkey);
             if (Hub.MainWindow != null) Hub.MainWindow.Opened += (_, _) => RegisterOverlayHotkey();
         }
+        else if (OperatingSystem.IsLinux()) Dispatcher.UIThread.Post(RegisterOverlayHotkey); // X11: não precisa de janela
+
+        if (OperatingSystem.IsLinux()) ShowLinuxFpsHelp();
     }
 
     private void InitOverlay() => UpdateOverlayStatus(null);
@@ -106,25 +111,51 @@ public partial class OverlayPage : PageBase
             if (_hotkeyHwnd != IntPtr.Zero) UnregisterHotKey(_hotkeyHwnd, HotkeyId);
             _hotkeyHwnd = IntPtr.Zero;
         }
+        _x11Hotkey?.Dispose();
+        _x11Hotkey = null;
     }
 
     // ---------------- Atalho global (Ctrl + Shift + O) ----------------
 
     private void RegisterOverlayHotkey()
     {
+        // Captura de desenvolvimento: roda ao lado da instância aberta, que já tem o atalho.
+        if (AppSettings.ReadOnly) return;
+        if (OperatingSystem.IsLinux())
+        {
+            if (_x11Hotkey != null || !X11.Available) return;
+            // Ctrl + Shift + O na raiz do X; o aviso chega na thread do atalho e o interruptor muda na thread da interface.
+            _x11Hotkey = X11Hotkey.Start(X11Hotkey.XK_o, X11Hotkey.ControlMask | X11Hotkey.ShiftMask,
+                () => Dispatcher.UIThread.Post(ToggleOverlay), out var status);
+            if (status == X11Hotkey.Status.Taken) HotkeyUnavailable();
+            return;
+        }
         if (!OperatingSystem.IsWindows() || _hotkeyHwnd != IntPtr.Zero) return;
         var hwnd = Hub.MainWindow?.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
         if (hwnd == IntPtr.Zero) return;
         // Ctrl + Shift + O, sem repetição ao segurar
         if (RegisterHotKey(hwnd, HotkeyId, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 0x4F))
             _hotkeyHwnd = hwnd;
+        else HotkeyUnavailable();
+    }
+
+    private void ToggleOverlay() => ChkOverlay.IsChecked = ChkOverlay.IsChecked != true;
+
+    /// <summary>Outro programa já usa o Ctrl + Shift + O: o app segue sem o atalho, avisa uma vez e mostra o motivo na tela.</summary>
+    private void HotkeyUnavailable()
+    {
+        HotkeyWarn.IsVisible = true;
+        if (_hotkeyWarned) return;
+        _hotkeyWarned = true;
+        Hub.Toast(L.T("Atalho do overlay indisponível"),
+                  L.T("Ctrl + Shift + O já é usado por outro programa. Ligue e desligue o overlay pela tela Overlay."), "KeyboardOffOutline");
     }
 
     private IntPtr HotkeyHook(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
         {
-            ChkOverlay.IsChecked = ChkOverlay.IsChecked != true;
+            ToggleOverlay();
             handled = true;
         }
         return IntPtr.Zero;
@@ -213,12 +244,32 @@ public partial class OverlayPage : PageBase
     {
         if (OperatingSystem.IsLinux())
             OvStatus.Text = !X11.Available ? L.T("Detecção de jogo indisponível: precisa de uma sessão X11 (ou XWayland)")
-                : f != null ? L.F("Ativa · {0} em primeiro plano (o FPS só é medido no Windows)", f.ProcessName)
+                : f is { HasFps: true } ? L.F("Ativa · {0}: {1:0} FPS ({2:0.0} ms) · 1% low {3:0}", f.ProcessName, f.Fps, f.FrameTimeMs, f.Low1Fps) + " · MangoHud"
+                : f != null ? L.F("Ativa · {0} em primeiro plano (sem FPS: ligue o log do MangoHud, veja abaixo)", f.ProcessName)
                 : L.T("Ativa · aguardando um jogo em primeiro plano");
         else if (!OperatingSystem.IsWindows()) OvStatus.Text = L.T("Detecção de FPS indisponível: só funciona no Windows (ETW)");
         else if (Hub.Frames.Error != null) OvStatus.Text = L.F("Detecção de FPS indisponível: {0}", Hub.Frames.Error);
         else if (f != null) OvStatus.Text = L.F("Ativa · {0}: {1:0} FPS ({2:0.0} ms) · 1% low {3:0}", f.ProcessName, f.Fps, f.FrameTimeMs, f.Low1Fps);
         else OvStatus.Text = L.T("Ativa · aguardando um jogo em primeiro plano");
+    }
+
+    /// <summary>Linux: o texto do ETW dá lugar a como ligar o log do MangoHud, de onde vem o FPS.</summary>
+    private void ShowLinuxFpsHelp()
+    {
+        FpsHowText.Text = L.T("No Linux não dá para contar os quadros de outro programa sem entrar nele. O FPS vem do log do MangoHud (versão 0.7 ou mais nova), uma camada Vulkan/OpenGL que o próprio jogo carrega. Sem o MangoHud, o jogo é detectado e o overlay mostra os sensores, mas não o FPS. Para ligar num jogo da Steam: Propriedades > Geral > Opções de inicialização, e cole:");
+        MangoHudCmd.Text = MangoHudLog.SteamLaunchOptions;
+        MangoHudPanel.IsVisible = true;
+        try { Directory.CreateDirectory(MangoHudLog.DefaultFolder); } catch { } // o MangoHud não cria a pasta do log
+    }
+
+    private async void BtnCopyMangoHud_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var cb = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (cb != null) await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(cb, MangoHudLog.SteamLaunchOptions);
+        }
+        catch { }
     }
 
     // ---------------- Opções ----------------
