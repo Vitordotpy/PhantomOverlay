@@ -1,3 +1,25 @@
+## Novidades da v0.24
+
+**Overlay**
+- O horário (e o nome do jogo) no rodapé do overlay agora tem o mesmo tamanho dos outros rótulos.
+
+**Linux: telas que estavam vazias**
+- Sistema: sistema operacional, placa-mãe e BIOS, processador (P-cores e E-cores, caches), memória, placa de vídeo e
+  discos com dados reais, também no relatório exportado. Os cartões de unidades mostram só os discos de verdade, com
+  o modelo, e as partições NTFS voltaram a aparecer (também no Uso do espaço).
+- Energia: bateria de notebook (carga, desgaste, ciclos, consumo) e o perfil de energia ativo.
+- Discos: saúde resumida de cada disco pelo smartctl. Sem root, o botão "Ler como administrador" lê todos os discos
+  pedindo a senha uma vez só (também no Disk Info).
+
+**Linux: correções**
+- Benchmark de Disco e "Memória e carregamento" não falham mais (na raiz ou com /tmp na memória) e agora medem o disco de
+  verdade, sem o cache do sistema.
+- A chave da API HowManyFps é salva (em arquivo só seu, com permissão 600).
+- O OpenRGB é encontrado também no Flatpak e no PATH; a Razer avisa que o Synapse é só do Windows.
+- Escolher o executável de um jogo aceita programas do Linux, não só .exe; "fechar a Steam" funciona no Linux.
+- Guia de overclock pela placa-mãe e versão do driver da GPU no Linux.
+- Textos que citavam o Windows em telas que funcionam nos dois sistemas.
+
 ## Novidades da v0.23
 
 **Linux: overlay em jogos**
