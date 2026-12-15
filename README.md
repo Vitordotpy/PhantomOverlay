@@ -122,6 +122,7 @@ nessa posição (com a janela 100% transparente) e salva também a imagem dele; 
   [NOVIDADES.md](NOVIDADES.md) como notas. A versão vem da tag. Cada push e PR na `main` também é compilado (workflow *Compilar*).
 
 ## Base utilizada
+- Upscaling: AMD FidelityFX Super Resolution 1 (EASU/RCAS) e NVIDIA Image Scaling, ambos MIT — avisos em `THIRD-PARTY-NOTICES.txt`, que acompanha o app.
 - Sensores: [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL 2.0) — mantenha o aviso de licença ao distribuir.
 - Interface: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT) e [Material.Icons.Avalonia](https://github.com/SKProCH/Material.Icons.Avalonia) (MIT).
 - Medição de FPS: [TraceEvent](https://github.com/microsoft/perfview) (MIT), da Microsoft, para ler eventos ETW.
