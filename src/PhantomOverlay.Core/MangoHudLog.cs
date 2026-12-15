@@ -5,7 +5,8 @@ namespace PhantomOverlay;
 
 /// <summary>
 /// FPS no Linux pelo log do MangoHud: quando o jogo roda com o MangoHud gravando (output_folder + autostart_log em
-/// MANGOHUD_CONFIG, lidos de /proc/PID/environ), o CSV mais recente da pasta é lido pelo fim a cada consulta.
+/// MANGOHUD_CONFIG ou no arquivo de configuração que o MangoHud do jogo lê; ver FolderFor), o CSV mais recente da pasta é
+/// lido pelo fim a cada consulta.
 /// O MangoHud 0.7+ grava e descarrega uma linha por amostra (com log_interval=0, uma por quadro). Formato:
 ///   os,cpu,gpu,ram,kernel,driver,cpuscheduler      (e uma linha com os valores)
 ///   fps,frametime,cpu_load,...,elapsed             (frametime em ms; elapsed em ns)
@@ -57,7 +58,8 @@ public static class MangoHudLog
                 var env = LinuxGames.Environ(pid);
                 string home = env.TryGetValue("HOME", out var h) && h.Length > 0 ? h : Home();
                 string config = env.TryGetValue("XDG_CONFIG_HOME", out var c) && c.Length > 0 ? c : Path.Combine(home, ".config");
-                _folder = (pid, FolderFor(env, home, config), now);
+                var (program, programDir, wineExe) = ProgramNames(pid);
+                _folder = (pid, FolderFor(env, home, config, program, programDir, wineExe), now);
             }
             Stats? s = null;
             if (_folder.Folder != null)
@@ -71,23 +73,81 @@ public static class MangoHudLog
     }
 
     /// <summary>
-    /// Pasta onde o MangoHud do processo grava o log, pelo ambiente dele: output_folder de MANGOHUD_CONFIG, do arquivo
-    /// de MANGOHUD_CONFIGFILE ou do MangoHud.conf do usuário; sem output_folder, a pasta pessoal (padrão do MangoHud).
-    /// null quando o processo não usa o MangoHud.
+    /// Pasta onde o MangoHud do processo grava o log, pelo ambiente dele e pelos arquivos que o MangoHud lê, na mesma ordem
+    /// dele (src/config.cpp): MANGOHUD_CONFIGFILE; senão o primeiro que existir entre wine-&lt;exe&gt;.conf,
+    /// &lt;pasta do programa&gt;/MangoHud.conf, &lt;programa&gt;.conf, /etc/MangoHud.conf e MangoHud.conf (em $XDG_CONFIG_HOME/MangoHud).
+    /// Com MANGOHUD_CONFIG, os arquivos só valem se ele tiver read_cfg, e as opções dele vencem. Em Flatpak, o
+    /// $XDG_CONFIG_HOME do jogo é ~/.var/app/&lt;id&gt;/config, onde o Flatpak liga a ~/.config/MangoHud de verdade (permissão
+    /// xdg-config/MangoHud): daqui de fora essa pasta aparece vazia, então ~/.config/MangoHud também é olhada.
+    /// Sem output_folder, a pasta pessoal (padrão do MangoHud). null quando o processo não usa o MangoHud.
     /// </summary>
-    public static string? FolderFor(IReadOnlyDictionary<string, string> env, string home, string configHome)
+    public static string? FolderFor(IReadOnlyDictionary<string, string> env, string home, string configHome,
+                                    string? programName = null, string? programDir = null, string? wineExe = null, string etcConfig = "/etc/MangoHud.conf")
     {
-        Dictionary<string, string>? opts = null;
-        if (env.TryGetValue("MANGOHUD_CONFIG", out var cfg) && cfg.Length > 0)
-            opts = ParseOptions(cfg.Split(','));
-        else if (env.TryGetValue("MANGOHUD_CONFIGFILE", out var file) && file.Length > 0)
-            opts = ParseOptions(ReadLines(Expand(file, home)));
-        else if (env.TryGetValue("MANGOHUD", out var on) && on == "1"
-                 || env.TryGetValue("LD_PRELOAD", out var pre) && pre.Contains("mangohud", StringComparison.OrdinalIgnoreCase)
-                 || env.TryGetValue("MANGOHUD_DLSYM", out _))
-            opts = ParseOptions(ReadLines(Path.Combine(configHome, "MangoHud", "MangoHud.conf")));
-        if (opts == null) return null;
+        env.TryGetValue("MANGOHUD_CONFIG", out var cfg);
+        bool uses = env.TryGetValue("MANGOHUD", out var on) && on == "1"
+                    || env.TryGetValue("LD_PRELOAD", out var pre) && pre.Contains("mangohud", StringComparison.OrdinalIgnoreCase)
+                    || env.ContainsKey("MANGOHUD_DLSYM") || cfg is { Length: > 0 }
+                    || env.TryGetValue("MANGOHUD_CONFIGFILE", out var cf) && cf.Length > 0;
+        if (!uses) return null;
+
+        var envOpts = cfg is { Length: > 0 } ? ParseOptions(cfg.Split(',')) : null;
+        bool readFile = envOpts == null || envOpts.TryGetValue("read_cfg", out var rc) && rc != "0";
+        var opts = readFile ? ParseOptions(ReadLines(ConfigFileFor(env, home, configHome, programName, programDir, wineExe, etcConfig)))
+                            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (envOpts != null) foreach (var (k, v) in envOpts) opts[k] = v;
         return opts.TryGetValue("output_folder", out var folder) && folder.Length > 0 ? Expand(folder, home) : home;
+    }
+
+    /// <summary>O arquivo de configuração que o MangoHud do processo lê (ver <see cref="FolderFor"/>), ou null se nenhum existe.</summary>
+    public static string? ConfigFileFor(IReadOnlyDictionary<string, string> env, string home, string configHome,
+                                        string? programName = null, string? programDir = null, string? wineExe = null, string etcConfig = "/etc/MangoHud.conf")
+    {
+        if (env.TryGetValue("MANGOHUD_CONFIGFILE", out var file) && file.Length > 0) return Expand(file, home);
+        bool flatpak = env.ContainsKey("FLATPAK_ID") || configHome.Contains("/.var/app/", StringComparison.Ordinal);
+        var dirs = new List<string> { Path.Combine(configHome, "MangoHud") };
+        string hostDir = Path.Combine(home, ".config", "MangoHud");
+        if (flatpak && !dirs.Contains(hostDir)) dirs.Add(hostDir);
+        string? InDirs(string name) => dirs.Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
+        // Da maior para a menor prioridade (o MangoHud lê só o primeiro que achar).
+        if (wineExe is { Length: > 0 } && InDirs("wine-" + wineExe + ".conf") is string w) return w;
+        if (programDir is { Length: > 0 } && Path.Combine(programDir, "MangoHud.conf") is var pd && File.Exists(pd)) return pd;
+        if (programName is { Length: > 0 } && InDirs(programName + ".conf") is string pn) return pn;
+        if (!flatpak && File.Exists(etcConfig)) return etcConfig; // no Flatpak o /etc é o do runtime
+        return InDirs("MangoHud.conf");
+    }
+
+    /// <summary>
+    /// Nome do programa como o MangoHud vê: o do executável (/proc/PID/exe) e a pasta dele; no Wine (wine-preloader), o nome
+    /// do .exe do jogo sem a extensão, para wine-&lt;exe&gt;.conf.
+    /// </summary>
+    private static (string? Program, string? Dir, string? WineExe) ProgramNames(int pid)
+    {
+        string? exe = null;
+        try { exe = new FileInfo($"/proc/{pid}/exe").LinkTarget; } catch { }
+        if (exe == null) return (null, null, null);
+        string program = Path.GetFileName(exe);
+        string? wine = null;
+        if (program is "wine-preloader" or "wine64-preloader")
+        {
+            try
+            {
+                string comm = File.ReadAllText($"/proc/{pid}/comm").Trim();
+                if (comm.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) wine = comm[..^4];
+                else
+                    foreach (var a in File.ReadAllText($"/proc/{pid}/cmdline").Split('\0', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        int n = a.LastIndexOfAny(new[] { '/', '\\' });
+                        if (n < 0 || n >= a.Length - 1) continue;
+                        string name = a[(n + 1)..];
+                        int dot = name.LastIndexOf('.');
+                        wine = dot > 0 ? name[..dot] : name;
+                        break;
+                    }
+            }
+            catch { }
+        }
+        return (program, Path.GetDirectoryName(exe), wine);
     }
 
     /// <summary>Lê o CSV mais recente da pasta (fora os "_summary.csv"), se ele foi escrito há menos de maxAge.</summary>
@@ -211,18 +271,21 @@ public static class MangoHudLog
         var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var raw in items)
         {
-            string item = raw.Trim();
-            if (item.Length == 0 || item.StartsWith('#')) continue;
+            string item = raw;
+            int hash = item.IndexOf('#'); // comentário, também no fim da linha (como no MangoHud)
+            if (hash >= 0) item = item[..hash];
+            item = item.Trim();
+            if (item.Length == 0) continue;
             int i = item.IndexOf('=');
-            if (i < 0) d[item] = "";
+            if (i < 0) d[item] = "1"; // opção sem valor = ligada
             else d[item[..i].Trim()] = item[(i + 1)..].Trim();
         }
         return d;
     }
 
-    private static IEnumerable<string> ReadLines(string path)
+    private static IEnumerable<string> ReadLines(string? path)
     {
-        try { return File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>(); }
+        try { return path != null && File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>(); }
         catch { return Array.Empty<string>(); }
     }
 

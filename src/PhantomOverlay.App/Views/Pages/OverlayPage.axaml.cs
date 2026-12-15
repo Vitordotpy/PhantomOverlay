@@ -98,6 +98,7 @@ public partial class OverlayPage : PageBase
         FillMonitors();
         UpdatePad();
         UpdateOverlay();
+        if (OperatingSystem.IsLinux() && !_fpsBusy) RefreshFpsState();
     }
 
     public override void OnAppClosing()
@@ -231,6 +232,7 @@ public partial class OverlayPage : PageBase
         }
         else _overlay?.Hide();
 
+        TrackLinuxGame(f);
         if (IsVisible)
         {
             Preview.Update(f, previewLines ?? BuildOverlayLines(f, OvShow), OvShow, Clock(OvShow));
@@ -253,16 +255,221 @@ public partial class OverlayPage : PageBase
         else OvStatus.Text = L.T("Ativa · aguardando um jogo em primeiro plano");
     }
 
-    /// <summary>Linux: o texto do ETW dá lugar a como ligar o log do MangoHud, de onde vem o FPS.</summary>
+    /// <summary>
+    /// Linux: o texto do ETW dá lugar à explicação do MangoHud, de onde vem o FPS, e aparece o cartão "FPS no Linux"
+    /// (ATIVAR FPS NESTE JOGO), com o passo a passo manual no "Avançado".
+    /// </summary>
     private void ShowLinuxFpsHelp()
     {
-        FpsHowText.Text = L.T("No Linux não dá para contar os quadros de outro programa sem entrar nele. O FPS vem do log do MangoHud (versão 0.7 ou mais nova), uma camada Vulkan/OpenGL que o próprio jogo carrega. Sem o MangoHud, o jogo é detectado e o overlay mostra os sensores, mas não o FPS. Para ligar num jogo da Steam: Propriedades > Geral > Opções de inicialização, e cole:");
+        FpsHowText.Text = L.T("No Linux não dá para contar os quadros de outro programa sem entrar nele. O FPS vem do log do MangoHud (versão 0.7 ou mais nova), uma camada Vulkan/OpenGL que o próprio jogo carrega. Sem o MangoHud, o jogo é detectado e o overlay mostra os sensores, mas não o FPS: use ATIVAR FPS NESTE JOGO, mais abaixo.");
         MangoHudCmd.Text = MangoHudLog.SteamLaunchOptions;
-        MangoHudPanel.IsVisible = true;
         HeroicHowText.Text = L.T("No Heroic (ou Lutris, Bottles): nas configurações do jogo, ligue o MangoHud e, em Avançado > Variáveis de ambiente, crie MANGOHUD_CONFIG com o valor abaixo. Heroic em Flatpak: instale também a extensão org.freedesktop.Platform.VulkanLayer.MangoHud do Flathub, do mesmo ramo do runtime do Heroic. Depois, abra o jogo de novo.");
         HeroicCmd.Text = MangoHudLog.ConfigValue;
-        HeroicHowText.IsVisible = HeroicPanel.IsVisible = true;
-        try { Directory.CreateDirectory(MangoHudLog.DefaultFolder); } catch { } // o MangoHud não cria a pasta do log
+        LinuxFpsCard.IsVisible = true;
+        _fpsLoading = true;
+        ChkMangoHudHud.IsChecked = S.MangoHudShowHud;
+        _fpsLoading = false;
+        if (!AppSettings.ReadOnly) try { Directory.CreateDirectory(MangoHudLog.DefaultFolder); } catch { } // o MangoHud não cria a pasta do log
+        // Captura de desenvolvimento: PHANTOM_SHOT_FPSGAME="Nome|Lançador|id" (Lançador = um FpsLauncher; id = appName do
+        // Heroic ou appid da Steam) simula o jogo detectado. Só lê; nada é gravado no modo --screenshot.
+        if (AppSettings.ReadOnly && Environment.GetEnvironmentVariable("PHANTOM_SHOT_FPSGAME") is { Length: > 0 } shot)
+        {
+            var parts = shot.Split('|');
+            var l = parts.Length > 1 && Enum.TryParse<FpsLauncher>(parts[1], out var pl) ? pl : FpsLauncher.HeroicFlatpak;
+            string? id = parts.Length > 2 && parts[2].Length > 0 ? parts[2] : null;
+            bool steam = l is FpsLauncher.SteamNative or FpsLauncher.SteamFlatpak;
+            _fpsGame = new FpsGame(l, parts[0], steam ? id : null, steam ? null : id, null, null)
+                { FlatpakId = l == FpsLauncher.SteamFlatpak ? MangoHudSetup.SteamFlatpak : l == FpsLauncher.HeroicFlatpak ? MangoHudSetup.HeroicFlatpak : null };
+        }
+        RefreshFpsState();
+    }
+
+    // ---------------- FPS no Linux: ATIVAR FPS NESTE JOGO ----------------
+
+    /// <summary>Jogo em que o botão age: o detectado em primeiro plano (ou o último detectado).</summary>
+    private FpsGame? _fpsGame;
+    private string? _fpsGameKey;
+    private int _fpsPid;
+    private FpsStatus? _fpsStatus;
+    private bool _fpsBusy, _fpsLoading, _fpsRefreshing;
+    /// <summary>Desde quando o jogo em primeiro plano está sem FPS (para o aviso de uma vez por jogo).</summary>
+    private long _noFpsSince;
+    private bool _offerChecking;
+
+    private static readonly MangoHudPaths FpsPaths = MangoHudPaths.Current();
+
+    private static string LauncherName(FpsLauncher l) => l switch
+    {
+        FpsLauncher.SteamNative => "Steam",
+        FpsLauncher.SteamFlatpak => L.T("Steam (Flatpak)"),
+        FpsLauncher.HeroicNative => "Heroic",
+        FpsLauncher.HeroicFlatpak => L.T("Heroic (Flatpak)"),
+        FpsLauncher.Lutris => "Lutris",
+        FpsLauncher.Bottles => "Bottles",
+        _ => L.T("outro lançador"),
+    };
+
+    /// <summary>Linux, a cada atualização: guarda o jogo em primeiro plano e, se ele seguir sem FPS, avisa uma vez.</summary>
+    private void TrackLinuxGame(FrameStats? f)
+    {
+        if (!OperatingSystem.IsLinux() || AppSettings.ReadOnly) return;
+        if (f == null || f.ProcessId <= 0) { _noFpsSince = 0; return; }
+        if (f.ProcessId != _fpsPid)
+        {
+            _fpsPid = f.ProcessId;
+            _noFpsSince = 0;
+            if (LinuxGames.Foreground() is { } g && g.Pid == f.ProcessId)
+            {
+                try
+                {
+                    _fpsGame = MangoHudLaunchers.Identify(g, LinuxGames.Environ(g.Pid), f.ProcessName);
+                    _fpsGameKey = _gameKey;
+                    RefreshFpsState();
+                }
+                catch { }
+            }
+        }
+        if (f.HasFps || _fpsGame is not { Supported: true } game || _fpsGameKey == null || S.FpsOfferShown.Contains(_fpsGameKey)) { if (f.HasFps) _noFpsSince = 0; return; }
+        long now = Environment.TickCount64;
+        if (_noFpsSince == 0) { _noFpsSince = now; return; }
+        if (now - _noFpsSince < 15_000 || _offerChecking) return;
+        // 15 s em jogo sem FPS: se o lançador ainda não liga o MangoHud, oferece (uma vez por jogo, mesmo se ignorado).
+        _offerChecking = true;
+        string key = _fpsGameKey;
+        _ = Task.Run(() => FpsSetup.Status(FpsPaths, game, S.MangoHudShowHud)).ContinueWith(t =>
+        {
+            _offerChecking = false;
+            if (!S.FpsOfferShown.Contains(key)) S.FpsOfferShown.Add(key);
+            SaveSoon();
+            if (t.IsCompletedSuccessfully && t.Result.GameOn == true) return; // já ligado: só falta reabrir o jogo
+            Hub.Toast(L.T("FPS deste jogo no overlay"),
+                L.F("{0} está aberto sem FPS. Clique aqui (ou em Overlay > ATIVAR FPS NESTE JOGO) para o app ligar o MangoHud; vale ao abrir o jogo de novo.", game.Name),
+                "Speedometer", () =>
+                {
+                    (Application.Current as App)?.ShowMain();
+                    Hub.Navigate?.Invoke("Overlay");
+                });
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    /// <summary>Lê o estado (MangoHud, configuração, lançador) fora da thread da interface e atualiza o cartão.</summary>
+    private void RefreshFpsState()
+    {
+        if (!OperatingSystem.IsLinux() || _fpsRefreshing) return;
+        _fpsRefreshing = true;
+        var g = _fpsGame;
+        bool show = S.MangoHudShowHud;
+        UpdateFpsCard();
+        _ = Task.Run(() => FpsSetup.Status(FpsPaths, g, show)).ContinueWith(t =>
+        {
+            _fpsRefreshing = false;
+            if (t.IsCompletedSuccessfully && ReferenceEquals(g, _fpsGame)) _fpsStatus = t.Result;
+            UpdateFpsCard();
+            if (!ReferenceEquals(g, _fpsGame)) RefreshFpsState();
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private void UpdateFpsCard()
+    {
+        var g = _fpsGame;
+        var st = _fpsStatus;
+        LfGame.Text = g == null
+            ? L.T("Nenhum jogo detectado ainda: abra o jogo, volte para esta tela e clique no botão.")
+            : L.F("Jogo: {0} · {1}", g.Name, LauncherName(g.Launcher));
+        var lines = new List<string>();
+        if (st != null)
+        {
+            if (g?.Flatpak == true)
+                lines.Add(st.Flatpak == null ? L.F("MangoHud: o {0} não foi achado no Flatpak deste usuário.", g.FlatpakId ?? "?")
+                    : st.Flatpak.ExtensionInstalled ? L.F("MangoHud: extensão do Flathub instalada (ramo {0}).", st.Flatpak.Branch ?? "?")
+                    : L.F("MangoHud: falta a extensão do Flathub (ramo {0}); o botão instala.", st.Flatpak.Branch ?? "?"));
+            else if (st.System.Usable) lines.Add(L.F("MangoHud: {0} do sistema.", st.System.Version!.ToString()));
+            else if (st.OwnLayer) lines.Add(L.F("MangoHud: {0} baixado pelo app (camada na sua pasta pessoal).", MangoHudSetup.LayerVersion));
+            else lines.Add(L.F("MangoHud: não instalado; o botão baixa o {0} oficial do GitHub (sem senha).", MangoHudSetup.LayerVersion));
+            if (g?.Flatpak != true && st.System.OldPresent)
+                lines.Add(L.F("Há um MangoHud antigo no sistema ({0}): ele não grava o FPS durante o jogo. Se aparecerem dois HUDs, desinstale-o.", st.System.Version?.ToString() ?? L.T("versão desconhecida")));
+            lines.Add(st.ConfigOk ? L.F("Configuração: pronta (log em {0}).", FpsPaths.LogFolder) : L.T("Configuração: falta; o botão grava em ~/.config/MangoHud/MangoHud.conf."));
+            if (g != null)
+                lines.Add(!g.Supported ? L.T("Este lançador ainda não é automático: use o Avançado, abaixo.")
+                    : st.GameOn == true ? L.F("Neste jogo: ligado no {0}. Se o FPS não aparece, feche e abra o jogo de novo.", LauncherName(g.Launcher))
+                    : st.GameOn == false ? L.T("Neste jogo: desligado.")
+                    : L.T("Neste jogo: não deu para ler a configuração do lançador."));
+        }
+        else lines.Add(L.T("Conferindo o MangoHud…"));
+        LfState.Text = string.Join("\n", lines);
+        bool can = g is { Supported: true } && !_fpsBusy && !AppSettings.ReadOnly;
+        BtnFpsEnable.IsEnabled = can;
+        BtnFpsDisable.IsEnabled = can && st?.GameOn == true;
+        BtnFpsRefresh.IsEnabled = !_fpsBusy;
+        LfProgress.IsVisible = _fpsBusy;
+    }
+
+    private async void BtnFpsEnable_Click(object? sender, RoutedEventArgs e)
+    {
+        var g = _fpsGame;
+        if (g == null || !g.Supported || _fpsBusy) return;
+        _fpsBusy = true;
+        UpdateFpsCard();
+        void Status(string t) => LfStatus.Text = t;
+        try
+        {
+            if (g.IsSteam && !await LauncherClose.EnsureSteamClosedAsync(Status)) return;
+            if (g.IsHeroic && !await LauncherClose.EnsureHeroicClosedAsync(FpsPaths, Status)) return;
+            var progress = new Progress<string>(Status);
+            bool show = S.MangoHudShowHud;
+            string? err = await Task.Run(() => FpsSetup.EnableAsync(FpsPaths, g, show, progress));
+            await Task.Delay(50); // a última etapa do Progress chega antes da mensagem final
+            LfStatus.Text = err ?? (g.IsHeroic
+                ? L.T("Pronto: abra o Heroic e o jogo de novo. O FPS aparece no overlay alguns segundos depois de o jogo abrir.")
+                : L.T("Pronto: feche e abra o jogo de novo. O FPS aparece no overlay alguns segundos depois de o jogo abrir."));
+            if (err == null) Hub.AddEvent("Speedometer", L.T("FPS ativado"), L.F("{0} · {1}", g.Name, LauncherName(g.Launcher)));
+        }
+        catch (Exception ex) { LfStatus.Text = L.F("Erro: {0}", ex.Message); }
+        finally
+        {
+            _fpsBusy = false;
+            RefreshFpsState();
+        }
+    }
+
+    private async void BtnFpsDisable_Click(object? sender, RoutedEventArgs e)
+    {
+        var g = _fpsGame;
+        if (g == null || !g.Supported || _fpsBusy) return;
+        _fpsBusy = true;
+        UpdateFpsCard();
+        void Status(string t) => LfStatus.Text = t;
+        try
+        {
+            if (g.IsSteam && !await LauncherClose.EnsureSteamClosedAsync(Status)) return;
+            if (g.IsHeroic && !await LauncherClose.EnsureHeroicClosedAsync(FpsPaths, Status)) return;
+            string? err = await Task.Run(() => FpsSetup.Disable(FpsPaths, g));
+            LfStatus.Text = err ?? L.T("MangoHud desligado neste jogo. O que foi instalado continua (serve para outros jogos).");
+        }
+        catch (Exception ex) { LfStatus.Text = L.F("Erro: {0}", ex.Message); }
+        finally
+        {
+            _fpsBusy = false;
+            RefreshFpsState();
+        }
+    }
+
+    private void BtnFpsRefresh_Click(object? sender, RoutedEventArgs e) => RefreshFpsState();
+
+    /// <summary>Mostrar/esconder o HUD do MangoHud: salva e, se o bloco já está no MangoHud.conf, refaz o bloco.</summary>
+    private async void ChkMangoHudHud_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (_fpsLoading) return;
+        bool show = ChkMangoHudHud.IsChecked == true;
+        if (S.MangoHudShowHud == show) return;
+        S.MangoHudShowHud = show;
+        SaveSoon();
+        if (AppSettings.ReadOnly) return;
+        bool had = await Task.Run(() => MangoHudSetup.ConfigReady(FpsPaths, !show));
+        if (!had) { RefreshFpsState(); return; }
+        string? err = await Task.Run(() => MangoHudSetup.WriteConfig(FpsPaths, show));
+        LfStatus.Text = err ?? (show ? L.T("HUD do MangoHud visível a partir da próxima vez que o jogo abrir.") : L.T("HUD do MangoHud escondido a partir da próxima vez que o jogo abrir."));
+        RefreshFpsState();
     }
 
     private async void BtnCopyHeroic_Click(object? sender, RoutedEventArgs e)

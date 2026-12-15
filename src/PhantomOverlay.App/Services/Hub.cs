@@ -188,12 +188,15 @@ public static class Hub
 
     private static Views.ToastWindow? _toast;
 
-    /// <summary>Aviso no canto da tela (e registro nos eventos recentes). Icon = MaterialIconKind em texto.</summary>
-    public static void Toast(string title, string text, string icon)
+    /// <summary>
+    /// Aviso no canto da tela (e registro nos eventos recentes). Icon = MaterialIconKind em texto. onClick: o que um clique
+    /// no aviso faz (ex.: abrir uma tela); sem ele, o clique não faz nada.
+    /// </summary>
+    public static void Toast(string title, string text, string icon, Action? onClick = null)
     {
         AddEvent(icon, title, text.Split('\n')[0]);
         _toast ??= new Views.ToastWindow();
-        _toast.Notify(title, text, icon);
+        _toast.Notify(title, text, icon, onClick);
     }
 
     internal static IntPtr RaiseWndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, ref bool handled)

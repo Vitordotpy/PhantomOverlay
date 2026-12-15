@@ -361,18 +361,7 @@ public partial class LauncherPage : PageBase
     }
 
     /// <summary>A Steam precisa estar fechada para gravar as opções: pede confirmação e a fecha. False = não fechou (ou o usuário desistiu).</summary>
-    private async Task<bool> EnsureSteamClosedAsync()
-    {
-        if (!SteamInfo.IsRunning) return true;
-        bool ok = await Dialogs.Confirm(
-            L.T("A Steam precisa ser fechada para gravar as opções de inicialização (senão ela as sobrescreve ao sair).\n\nFechar a Steam agora? Jogos abertos serão encerrados. Feito um backup do arquivo antes de alterar."),
-            L.T("JOGOS · Steam"));
-        if (!ok) return false;
-        LStatus.Text = L.T("Fechando a Steam…");
-        if (await SteamInfo.ShutdownAsync()) return true;
-        LStatus.Text = L.T("A Steam não fechou. Feche-a manualmente e tente de novo.");
-        return false;
-    }
+    private Task<bool> EnsureSteamClosedAsync() => LauncherClose.EnsureSteamClosedAsync(s => LStatus.Text = s);
 
     // ---------------- Upscaling (gamescope, Linux) ----------------
 
