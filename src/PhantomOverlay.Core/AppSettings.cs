@@ -34,6 +34,8 @@ public sealed class GameProfile
     public string Style { get; set; } = "source";      // source | unity | unreal
     public string Extra { get; set; } = "";
     public List<HelperProgram> Helpers { get; set; } = new();
+    /// <summary>Linux: upscaling pelo gamescope (opções da Steam ou, fora da Steam, o JOGAR embrulha o executável).</summary>
+    public GamescopeOptions Gamescope { get; set; } = new();
 }
 
 /// <summary>Jogo adicionado à mão (qualquer .exe).</summary>

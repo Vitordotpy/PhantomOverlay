@@ -115,6 +115,82 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Upscaling pelo gamescope (só Linux) -->
+                <Border x:Name="LGsCard" Classes="card" Margin="0,0,0,14" IsVisible="False">
+                    <StackPanel>
+                        <TextBlock Text="UPSCALING (GAMESCOPE)" Classes="label"/>
+                        <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"
+                                   Text="O gamescope roda o jogo numa resolução menor e aumenta a imagem até a do monitor com FSR ou NIS: mais FPS com pouca perda de nitidez."/>
+                        <Border x:Name="LGsMissing" IsVisible="False" BorderBrush="#FFC24B" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock x:Name="LGsMissingTitle" Foreground="#FFC24B" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <SelectableTextBlock x:Name="LGsMissingText" FontSize="12" TextWrapping="Wrap"/>
+                                <Button Classes="outline" Content="PROCURAR DE NOVO" Padding="12,6" FontSize="11" Margin="0,8,0,0"
+                                        HorizontalAlignment="Left" Click="BtnGsRedetect_Click"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="Resolução interna (o jogo roda nela)" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                        <WrapPanel x:Name="LGsScalePanel" Margin="0,4,0,6">
+                            <RadioButton Classes="chip" GroupName="LGsScale" Content="Qualidade 77%" Tag="quality" IsChecked="True" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsScale" Content="Equilibrado 67%" Tag="balanced" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsScale" Content="Desempenho 59%" Tag="performance" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsScale" Content="Ultra desempenho 50%" Tag="ultra" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsScale" Content="Personalizada" Tag="custom" IsCheckedChanged="LGs_Changed"/>
+                        </WrapPanel>
+                        <StackPanel x:Name="LGsCustomBox" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6" IsVisible="False">
+                            <TextBox x:Name="LGsCustomW" Classes="nopersist" Width="90" PlaceholderText="largura" TextChanged="LGsText_Changed"/>
+                            <TextBlock Text="x" VerticalAlignment="Center"/>
+                            <TextBox x:Name="LGsCustomH" Classes="nopersist" Width="90" PlaceholderText="altura" TextChanged="LGsText_Changed"/>
+                        </StackPanel>
+                        <TextBlock x:Name="LGsSizes" Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <TextBlock Text="Resolução de saída" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                        <WrapPanel x:Name="LGsOutPanel" Margin="0,4,0,10">
+                            <RadioButton x:Name="LGsOutMonitor" Classes="chip nopersist" GroupName="LGsOut" Content="Monitor" Tag="" IsChecked="True" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsOut" Content="1920x1080" Tag="1920x1080" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsOut" Content="2560x1440" Tag="2560x1440" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsOut" Content="3840x2160" Tag="3840x2160" IsCheckedChanged="LGs_Changed"/>
+                        </WrapPanel>
+                        <TextBlock Text="Filtro" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                        <WrapPanel x:Name="LGsFilterPanel" Margin="0,4,0,10">
+                            <RadioButton Classes="chip" GroupName="LGsFilter" Content="FSR (AMD)" Tag="fsr" IsChecked="True" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFilter" Content="NIS (NVIDIA)" Tag="nis" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFilter" Content="Linear" Tag="linear" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFilter" Content="Pixel (nítido, retrô)" Tag="pixel" IsCheckedChanged="LGs_Changed"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="LGsSharpText" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2,0,10" Width="460" HorizontalAlignment="Left">
+                            <TextBlock Grid.Column="0" Text="Mais nítido" Foreground="{DynamicResource Faint}" FontSize="11" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Slider x:Name="LGsSharp" Grid.Column="1" Classes="nopersist" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    Value="2" ValueChanged="LGsSharp_Changed"/>
+                            <TextBlock Grid.Column="2" Text="Mais suave" Foreground="{DynamicResource Faint}" FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        </Grid>
+                        <TextBlock Text="Limite de FPS" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                        <WrapPanel x:Name="LGsFpsPanel" Margin="0,4,0,10">
+                            <RadioButton Classes="chip" GroupName="LGsFps" Content="Sem limite" Tag="0" IsChecked="True" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFps" Content="30" Tag="30" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFps" Content="60" Tag="60" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFps" Content="90" Tag="90" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFps" Content="120" Tag="120" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFps" Content="144" Tag="144" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFps" Content="165" Tag="165" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFps" Content="180" Tag="180" IsCheckedChanged="LGs_Changed"/>
+                            <RadioButton Classes="chip" GroupName="LGsFps" Content="240" Tag="240" IsCheckedChanged="LGs_Changed"/>
+                        </WrapPanel>
+                        <CheckBox x:Name="LGsFull" Classes="nopersist" Content="Tela cheia (-f)" IsChecked="True" Margin="0,0,0,10" Click="LGs_Changed"/>
+                        <CheckBox x:Name="LGsOn" Classes="nopersist" Content="Abrir no gamescope ao clicar em JOGAR" Margin="0,0,0,10" Click="LGs_Changed"/>
+                        <TextBlock x:Name="LGsPreviewLabel" Text="COMANDO" Classes="label"/>
+                        <SelectableTextBlock x:Name="LGsPreview" FontFamily="{DynamicResource Mono}" TextWrapping="Wrap" Margin="0,4,0,10"/>
+                        <StackPanel x:Name="LGsSteamBox" IsVisible="False">
+                            <TextBlock x:Name="LGsSteamNow" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <Button x:Name="BtnGsApply" Classes="primary" Content="APLICAR NA STEAM" Padding="20,9" Margin="0,0,8,0" Click="BtnGsApply_Click"/>
+                                <Button x:Name="BtnGsRemove" Classes="outline" Content="REMOVER" Padding="20,9" Click="BtnGsRemove_Click"/>
+                            </WrapPanel>
+                        </StackPanel>
+                        <TextBlock x:Name="LGsNote" Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- Programas auxiliares -->
                 <Border Classes="card" Margin="0,0,0,14">
                     <StackPanel>

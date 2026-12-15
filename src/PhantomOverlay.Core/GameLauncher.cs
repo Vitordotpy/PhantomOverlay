@@ -163,11 +163,14 @@ public static class GameLauncher
 
     /// <summary>
     /// Aplica o perfil, inicia o jogo e acompanha o processo até ele fechar. Ao terminar (ou cancelar) desfaz o que for temporário.
-    /// <paramref name="learnedExe"/> é chamado quando o .exe real do jogo é descoberto.
+    /// <paramref name="learnedExe"/> é chamado quando o .exe real do jogo é descoberto. <paramref name="monitor"/>: resolução do
+    /// monitor em pixels, para a saída do gamescope (Linux, jogos fora da Steam com o upscaling ligado).
     /// </summary>
-    public static async Task RunAsync(LibGame g, GameProfile p, Action<string> status, Action<string> learnedExe, CancellationToken ct)
+    public static async Task RunAsync(LibGame g, GameProfile p, Action<string> status, Action<string> learnedExe, CancellationToken ct,
+                                      (int W, int H)? monitor = null)
     {
         string? oldPlan = null;
+        string note = ""; // aviso que acompanha o status "em execução" (ex.: gamescope ausente)
         var helpers = new List<(Process Proc, bool Close)>();
         try
         {
@@ -220,7 +223,22 @@ public static class GameLauncher
             else if (exe != null)
             {
                 if (args.Length == 0 && OperatingSystem.IsWindows()) Process.Start("explorer.exe", $"\"{exe}\""); // abre sem privilégio de administrador
-                else if (!OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" });
+                else if (!OperatingSystem.IsWindows())
+                {
+                    var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" };
+                    if (OperatingSystem.IsLinux() && p.Gamescope.Enabled)
+                    {
+                        var gs = await Task.Run(() => Gamescope.Detect(), ct);
+                        if (gs.NativePath == null) note = " " + L.T("(gamescope não encontrado: o jogo abriu sem upscaling.)");
+                        else
+                        {
+                            var (mw, mh) = monitor ?? (1920, 1080);
+                            psi = Gamescope.WrapLaunch(gs.NativePath, Gamescope.BuildArgs(p.Gamescope, mw, mh, gs.ModernFlags), exe, args);
+                        }
+                    }
+                    Process.Start(psi)?.Dispose();
+                    if (note.Length > 0) status(L.F("Iniciando {0}…", g.Name) + note);
+                }
                 else Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" });
             }
             else throw new InvalidOperationException(L.T("Não achei o executável deste jogo. Escolha o .exe na seção Desempenho."));
@@ -232,7 +250,7 @@ public static class GameLauncher
                 await Task.Delay(1500, ct);
                 game = FindGameProcess(g.InstallDir, p.ExePath ?? g.ExePath);
             }
-            if (game == null) { status(L.T("Não detectei o processo do jogo (ele pode ter demorado a abrir). Os ajustes continuam aplicados.")); return; }
+            if (game == null) { status(L.T("Não detectei o processo do jogo (ele pode ter demorado a abrir). Os ajustes continuam aplicados.") + note); return; }
 
             while (game != null)
             {
@@ -248,7 +266,7 @@ public static class GameLauncher
                     "normal" => L.F("{0} em execução.", g.Name),
                     "high" => L.F("{0} em execução · prioridade alta.", g.Name),
                     _ => L.F("{0} em execução · prioridade acima do normal.", g.Name),
-                });
+                } + note);
                 try { await game.WaitForExitAsync(ct); } catch (OperationCanceledException) { throw; } catch { }
                 game.Dispose();
                 game = null;
@@ -261,7 +279,7 @@ public static class GameLauncher
             }
             status(L.F("{0} encerrado. Ajustes temporários desfeitos.", g.Name));
         }
-        catch (OperationCanceledException) { status(L.T("Acompanhamento cancelado.")); }
+        catch (OperationCanceledException) { status(L.T("Acompanhamento cancelado.") + note); }
         catch (Exception ex) { status(L.F("Falhou: {0}", ex.Message)); }
         finally
         {
