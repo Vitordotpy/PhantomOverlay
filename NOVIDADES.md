@@ -1,3 +1,23 @@
+## Novidades da v0.25
+
+**Linux: overlay**
+- Atalho Ctrl+Shift+O liga e desliga o overlay (X11). Se outro programa já usa a tecla, o app avisa.
+- O overlay acompanha o monitor do jogo.
+- FPS no Linux pelo MangoHud (0.7 ou mais novo): a tela Overlay mostra a linha para pôr nas opções de inicialização do
+  jogo na Steam, com botão para copiar.
+- Aviso de pendrive e dispositivo USB conectado, como no Windows.
+
+**Linux: ferramentas liberadas**
+- Inicialização: programas que abrem com o sistema (pastas de autostart) e serviços do usuário, com ligar/desligar.
+- Otimização: fechar programas pesados, perfil de energia, GameMode e governor da CPU.
+- Instalar apps pelo Flathub (Steam, Chrome, Discord, VLC).
+- Portas COM: diagnóstico de portas seriais, grupo dialout e brltty.
+- Visão geral → Saúde do PC com itens do Linux: sensores, NVIDIA, erros do kernel, perfil de energia (o modo economia
+  causa travadas em jogos), governor e GameMode.
+
+**Disk Mark no Linux**
+- Agora mede o disco de verdade, sem o cache do sistema (antes um SSD SATA chegava a mostrar 3300 MB/s de leitura).
+
 ## Novidades da v0.24
 
 **Overlay**
