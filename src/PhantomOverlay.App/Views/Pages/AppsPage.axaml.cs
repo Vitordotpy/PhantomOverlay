@@ -4,18 +4,53 @@ using PhantomOverlay.Services;
 
 namespace PhantomOverlay.Views.Pages;
 
-/// <summary>Instalar apps (só Windows): essenciais pós-formatação pelo winget.</summary>
+/// <summary>Instalar apps: essenciais pós-formatação pelo winget (Windows) ou pelo Flatpak/Flathub (Linux).</summary>
 public partial class AppsPage : PageBase
 {
     private List<InstallableApp>? _installApps;
-    private bool _appsBusy, _appsStop;
+    private bool _appsBusy, _appsStop, _appsLoading;
 
     public AppsPage()
     {
         InitializeComponent();
+        if (OperatingSystem.IsLinux())
+        {
+            AppsSub.Text = L.T("Os essenciais depois de instalar o Linux · pelo Flathub, sem senha de administrador");
+            AppsNote.Text = L.T("Usa o Flatpak com o Flathub, a loja de apps que funciona em qualquer distribuição. A instalação é só para o seu usuário (não pede senha) e um app de cada vez; o primeiro pode demorar porque baixa também a base comum dos apps. Só aparecem os apps que existem no Flathub. O que já está instalado (pelo Flatpak ou pelo pacote da distribuição) aparece marcado como INSTALADO.");
+        }
     }
 
-    public override void OnShown() => InitApps();
+    public override void OnShown()
+    {
+        if (OperatingSystem.IsLinux()) _ = InitAppsLinux();
+        else InitApps();
+    }
+
+    /// <summary>Linux: "flatpak list" leva alguns segundos, então roda fora da tela.</summary>
+    private async Task InitAppsLinux()
+    {
+        if (_appsBusy || _appsLoading) return;
+        _appsLoading = true;
+        try
+        {
+            bool first = _installApps == null;
+            _installApps ??= AppInstaller.Catalog();
+            AppsList.ItemsSource = _installApps;
+            bool flatpak = AppInstaller.FlatpakAvailable;
+            BtnAppsInstall.IsEnabled = false;
+            AppsStatus.Text = L.T("Conferindo o que já está instalado…");
+            var apps = _installApps;
+            AppInstaller.ApplyInstalled(apps, await Task.Run(() => AppInstaller.ProbeInstalled(apps)));
+            if (first) foreach (var a in apps) a.Selected = a.PreSelect && !a.Installed;
+            BtnAppsStore.IsVisible = false;
+            BtnAppsInstall.IsEnabled = flatpak;
+            int installed = apps.Count(a => a.Installed);
+            AppsStatus.Text = flatpak
+                ? L.F("{0} de {1} já instalados. Marque o que quer e clique em INSTALAR SELECIONADOS.", installed, apps.Count)
+                : L.T("O Flatpak não está instalado. Instale pelo terminal (Ubuntu, Zorin, Mint: sudo apt install flatpak) ou pela loja de apps da sua distribuição, entre de novo na sessão e abra esta tela outra vez.");
+        }
+        finally { _appsLoading = false; }
+    }
 
     public override void OnAppClosing() => _appsStop = true;
 
@@ -72,7 +107,7 @@ public partial class AppsPage : PageBase
 
         var sel = _installApps.Where(a => a.Selected && !a.Installed).ToList();
         if (sel.Count == 0) { AppsStatus.Text = L.T("Nenhum app selecionado."); return; }
-        if (sel.Any(a => a.WingetId == "RARLab.WinRAR") && sel.Any(a => a.WingetId == "7zip.7zip"))
+        if (OperatingSystem.IsWindows() && sel.Any(a => a.WingetId == "RARLab.WinRAR") && sel.Any(a => a.WingetId == "7zip.7zip"))
         {
             if (!await Dialogs.Confirm(L.T("WinRAR e 7-Zip fazem a mesma coisa. Instalar os dois mesmo assim?"), L.T("Instalar apps"))) return;
         }
@@ -87,7 +122,9 @@ public partial class AppsPage : PageBase
         foreach (var app in sel)
         {
             if (_appsStop) { app.Status = L.T("Não instalado (parado)."); continue; }
-            AppsStatus.Text = L.F("Instalando {0} ({1} de {2})… baixando do site oficial, pode levar alguns minutos.", app.Name, done + 1, sel.Count);
+            AppsStatus.Text = OperatingSystem.IsLinux()
+                ? L.F("Instalando {0} ({1} de {2})… baixando do Flathub, pode levar alguns minutos.", app.Name, done + 1, sel.Count)
+                : L.F("Instalando {0} ({1} de {2})… baixando do site oficial, pode levar alguns minutos.", app.Name, done + 1, sel.Count);
             app.Status = L.T("Instalando…");
             try
             {
@@ -101,7 +138,8 @@ public partial class AppsPage : PageBase
             SetProgress((double)done / sel.Count);
         }
 
-        AppInstaller.RefreshInstalled(_installApps);
+        var all = _installApps;
+        AppInstaller.ApplyInstalled(all, await Task.Run(() => AppInstaller.ProbeInstalled(all)));
         _appsBusy = false;
         BtnAppsInstall.Content = L.T("INSTALAR SELECIONADOS");
         BtnAppsInstall.IsEnabled = true;

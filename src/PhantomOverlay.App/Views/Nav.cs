@@ -43,15 +43,15 @@ public static class Nav
         }),
         new("FERRAMENTAS", new NavItem[]
         {
-            new("Optimize", "Otimização", MaterialIconKind.RocketLaunchOutline, WindowsOnly: true),
-            new("Startup", "Inicialização", MaterialIconKind.PowerSettings, WindowsOnly: true),
-            new("Apps", "Instalar apps", MaterialIconKind.PackageDown, WindowsOnly: true),
+            new("Optimize", "Otimização", MaterialIconKind.RocketLaunchOutline),
+            new("Startup", "Inicialização", MaterialIconKind.PowerSettings),
+            new("Apps", "Instalar apps", MaterialIconKind.PackageDown),
             new("Driver", "Drivers", MaterialIconKind.Chip, WindowsOnly: true),
             new("Integ", "Integração", MaterialIconKind.LightbulbOnOutline),
         }),
         new("MAKER", new NavItem[]
         {
-            new("MakerPorts", "Portas COM", MaterialIconKind.SerialPort, WindowsOnly: true),
+            new("MakerPorts", "Portas COM", MaterialIconKind.SerialPort),
             new("MakerDrv", "Drivers seriais", MaterialIconKind.Usb, WindowsOnly: true),
         }),
         new(null, new NavItem[]

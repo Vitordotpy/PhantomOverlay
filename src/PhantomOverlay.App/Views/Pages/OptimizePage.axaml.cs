@@ -5,22 +5,43 @@ using PhantomOverlay.Services;
 
 namespace PhantomOverlay.Views.Pages;
 
-/// <summary>OTIMIZAÇÃO (só Windows): libera memória, fecha programas em segundo plano e ajustes do Windows para jogos.</summary>
+/// <summary>
+/// OTIMIZAÇÃO: fecha programas em segundo plano e ajusta o sistema para jogos. Windows: também limpa a memória e
+/// mostra os ajustes do Windows. Linux: perfil de energia (powerprofilesctl), Feral GameMode e governor da CPU.
+/// </summary>
 public partial class OptimizePage : PageBase
 {
     private List<BackgroundApp> _apps = new();
-    private readonly List<Tweak> _tweaks = WindowsTweaks.All(); // só as definições; o estado é lido ao abrir a página
+    private readonly List<Tweak> _tweaks = OperatingSystem.IsWindows() ? WindowsTweaks.All() : new(); // só as definições; o estado é lido ao abrir a página
     private bool _optInit;
+    private string? _profile;               // Linux: perfil de energia atual
+    private List<string> _profiles = new(); // Linux: perfis oferecidos por este PC
 
     public OptimizePage()
     {
         InitializeComponent();
         Hub.Tick += () => { if (IsVisible) UpdateRamStatus(); };
+        if (OperatingSystem.IsLinux())
+        {
+            OptSub.Text = L.T("Fecha o que atrapalha e ajusta o Linux para jogos");
+            OptIntro.Text = L.T("Um clique: fecha os programas marcados na lista abaixo e liga o perfil de energia Desempenho. Use antes de abrir um jogo.");
+            OptAppsNote.Text = L.T("Programas do seu usuário que usam mais de 150 MB de RAM. Fechar pede para o programa encerrar (como no Monitor do Sistema), sem forçar; salve antes o que estiver aberto. Marcados = seguros de fechar durante o jogo.");
+            WinTweaksCard.IsVisible = false;
+            LinuxTweaksCard.IsVisible = true;
+            LxGameModeCmd.Text = "gamemoderun %command%";
+        }
     }
 
     /// <summary>Carrega a página quando ela é aberta (os ajustes do Windows só na primeira vez).</summary>
     public override void OnShown()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            RefreshApps();
+            UpdateRamStatus();
+            _ = RefreshLinuxTweaks();
+            return;
+        }
         if (!_optInit)
         {
             _optInit = true;
@@ -51,6 +72,7 @@ public partial class OptimizePage : PageBase
 
     private async void BtnOptimize_Click(object? sender, RoutedEventArgs e)
     {
+        if (OperatingSystem.IsLinux()) { await OptimizeLinux(); return; }
         var toClose = _apps.Where(a => a.Selected).ToList();
         string list = toClose.Count == 0 ? L.T("nenhum programa marcado")
                                          : string.Join("\n", toClose.Select(a => $"  • {a.Title}"));
@@ -72,6 +94,101 @@ public partial class OptimizePage : PageBase
         OptResult.Text = string.Join(" · ", parts) + ".";
         RefreshApps();
         UpdateRamStatus();
+    }
+
+    // ---------------------------------------------------------------- Linux
+
+    /// <summary>Lê perfil de energia, GameMode e governor fora da tela (são comandos) e mostra.</summary>
+    private async Task RefreshLinuxTweaks()
+    {
+        var (profile, profiles, gmInstalled, gmActive, governor) = await Task.Run(() =>
+            (LinuxTweaks.PowerProfile(), LinuxTweaks.PowerProfiles(), LinuxTweaks.GameModeInstalled, LinuxTweaks.GameModeActive(), LinuxTweaks.Governor()));
+        _profile = profile;
+        _profiles = profiles;
+
+        if (profile == null)
+        {
+            LxProfileBadge.Text = L.T("INDISPONÍVEL");
+            LxProfileButtons.IsVisible = false;
+            LxProfileStatus.Text = L.T("Este sistema não tem o power-profiles-daemon (powerprofilesctl). Use o controle de energia da sua distribuição.");
+        }
+        else
+        {
+            LxProfileBadge.Text = LinuxTweaks.ProfileText(profile).ToUpperInvariant();
+            LxProfileButtons.IsVisible = true;
+            foreach (var b in new[] { LxProfSaver, LxProfBalanced, LxProfPerf })
+            {
+                string tag = (string)b.Tag!;
+                b.IsVisible = profiles.Contains(tag) || tag == profile;
+                b.Classes.Set("primary", tag == profile);
+                b.Classes.Set("outline", tag != profile);
+            }
+            if (string.IsNullOrEmpty(LxProfileStatus.Text) || profile == "power-saver")
+                LxProfileStatus.Text = profile == "power-saver"
+                    ? L.T("Em economia de energia agora: troque antes de jogar.")
+                    : !profiles.Contains("performance") ? L.T("Este PC não oferece o perfil Desempenho (o hardware ou o driver não tem).") : "";
+        }
+
+        LxGameModeBadge.Text = !gmInstalled ? L.T("NÃO INSTALADO") : gmActive == true ? L.T("ATIVO AGORA") : L.T("INSTALADO");
+        LxGameModeStatus.Text = gmInstalled
+            ? L.T("Instalado. Ele só age enquanto um jogo aberto com gamemoderun está rodando.")
+            : L.T("Não instalado. Instale o pacote \"gamemode\" pela loja de apps ou pelo terminal: sudo apt install gamemode (Ubuntu, Zorin, Mint, Pop!_OS), sudo dnf install gamemode (Fedora) ou sudo pacman -S gamemode (Arch).");
+
+        if (governor is (string gov, string driver))
+        {
+            bool slow = LinuxTweaks.GovernorIsSlow(gov, driver);
+            LxGovBadge.Text = gov.ToUpperInvariant();
+            LxGovText.Text = slow
+                ? L.F("Governor \"{0}\" com o driver {1}: a CPU fica no clock mínimo. Troque o perfil de energia ou, no terminal, use sudo cpupower frequency-set -g schedutil.", gov, driver)
+                : L.F("Governor \"{0}\" com o driver {1}: o clock sobe sozinho quando o jogo precisa. Não precisa mexer.", gov, driver);
+        }
+        else
+        {
+            LxGovBadge.Text = L.T("INDISPONÍVEL");
+            LxGovText.Text = L.T("A CPU não informa o governor (comum em máquina virtual).");
+        }
+    }
+
+    private async void LxProfile_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string profile } || profile == _profile) return;
+        LxProfileButtons.IsEnabled = false;
+        string? err = await Task.Run(() => LinuxTweaks.SetPowerProfile(profile));
+        LxProfileButtons.IsEnabled = true;
+        LxProfileStatus.Text = err == null ? L.F("Perfil trocado para {0}.", LinuxTweaks.ProfileText(profile)) : L.F("Falhou: {0}", err);
+        await RefreshLinuxTweaks();
+    }
+
+    /// <summary>Linux: fecha os programas marcados e liga o perfil Desempenho (se o PC tiver e não estiver nele).</summary>
+    private async Task OptimizeLinux()
+    {
+        var toClose = _apps.Where(a => a.Selected).ToList();
+        string list = toClose.Count == 0 ? L.T("nenhum programa marcado")
+                                         : string.Join("\n", toClose.Select(a => $"  • {a.Title}"));
+        bool setPerf = _profile != null && _profile != "performance" && _profiles.Contains("performance");
+        string ask = setPerf
+            ? L.F("O OTIMIZAÇÃO vai:\n\n1. Fechar os programas marcados:\n{0}\n2. Trocar o perfil de energia para Desempenho.\n\nSalve o que estiver aberto nesses programas antes. Continuar?", list)
+            : L.F("O OTIMIZAÇÃO vai fechar os programas marcados:\n{0}\n\nSalve o que estiver aberto nesses programas antes. Continuar?", list);
+        if (!await Dialogs.Confirm(ask, L.T("OTIMIZAÇÃO"))) return;
+
+        BtnOptimize.IsEnabled = false;
+        BtnOptimize.Content = L.T("OTIMIZANDO…");
+        OptResult.Text = "";
+        var closeResult = await Task.Run(() => Optimizer.CloseApps(toClose));
+        string? profileErr = setPerf ? await Task.Run(() => LinuxTweaks.SetPowerProfile("performance")) : null;
+        BtnOptimize.IsEnabled = true;
+        BtnOptimize.Content = L.T("OTIMIZAÇÃO");
+
+        var parts = new List<string>();
+        if (setPerf) parts.Add(profileErr == null ? L.T("perfil de energia em Desempenho") : L.F("perfil de energia não trocado ({0})", profileErr));
+        if (closeResult.Closed.Count > 0) parts.Add(L.F("fechados: {0}", string.Join(", ", closeResult.Closed)));
+        if (closeResult.NotClosed.Count > 0)
+            parts.Add(L.F("não fecharam (podem ter algo não salvo ou pedir confirmação): {0}", string.Join(", ", closeResult.NotClosed)));
+        if (parts.Count == 0) parts.Add(L.T("nada a fazer"));
+        OptResult.Text = string.Join(" · ", parts) + ".";
+        RefreshApps();
+        UpdateRamStatus();
+        await RefreshLinuxTweaks();
     }
 
     private void Tweak_Click(object? sender, RoutedEventArgs e)

@@ -4,7 +4,10 @@ using Microsoft.Win32;
 
 namespace PhantomOverlay;
 
-/// <summary>Programa que abre junto com o Windows (chave Run do registro ou atalho na pasta Inicializar).</summary>
+/// <summary>
+/// Programa que abre junto com o sistema: no Windows, chave Run do registro ou atalho na pasta Inicializar; no Linux,
+/// arquivo .desktop do autostart ou serviço do systemd do usuário.
+/// </summary>
 public sealed class StartupEntry
 {
     public string Name { get; init; } = "";
@@ -14,9 +17,12 @@ public sealed class StartupEntry
     public bool Enabled { get; set; }
     public string Detail { get; init; } = "";          // descrição · fabricante
     public bool FileMissing { get; init; }
+    /// <summary>Dá para remover (no Linux, itens do sistema e serviços só se desligam).</summary>
+    public bool CanRemove { get; init; } = true;
 
-    internal string Kind { get; init; } = "";          // Run | Run32 | Folder
-    internal string? FilePath { get; init; }           // só para Folder
+    internal string Kind { get; init; } = "";          // Run | Run32 | Folder | Desktop | Service
+    internal string? FilePath { get; init; }           // Folder/Desktop: arquivo; Service: nome da unidade
+    internal string? SystemPath { get; init; }         // Desktop: arquivo do sistema com o mesmo nome (se houver)
 
     public string State => FileMissing ? L.T("ARQUIVO NÃO EXISTE") : Enabled ? L.T("ATIVADO") : L.T("DESATIVADO");
 }
@@ -45,6 +51,11 @@ public static class StartupManager
     public static List<StartupEntry> List()
     {
         var list = new List<StartupEntry>();
+        if (OperatingSystem.IsLinux())
+        {
+            LinuxStartup.List(list);
+            return list.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
         ReadRun(list, RegistryHive.CurrentUser, RegistryView.Default, "Run", false, L.T("Registro · usuário"));
         ReadRun(list, RegistryHive.LocalMachine, RegistryView.Registry64, "Run", true, L.T("Registro · todos os usuários"));
         ReadRun(list, RegistryHive.LocalMachine, RegistryView.Registry32, "Run32", true, L.T("Registro · todos os usuários (32 bits)"));
@@ -116,6 +127,7 @@ public static class StartupManager
 
     public static void SetEnabled(StartupEntry e, bool enabled)
     {
+        if (e.Kind is "Desktop" or "Service") { LinuxStartup.SetEnabled(e, enabled); return; }
         var data = new byte[12];
         data[0] = enabled ? (byte)2 : (byte)3;
         if (!enabled) BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(data, 4);
@@ -129,7 +141,8 @@ public static class StartupManager
     public static StartupBackup Remove(StartupEntry e)
     {
         StartupBackup b;
-        if (e.Kind == "Folder")
+        if (!e.CanRemove) throw new InvalidOperationException(L.T("Este item só pode ser desativado."));
+        if (e.Kind is "Folder" or "Desktop")
         {
             Directory.CreateDirectory(BackupFolder);
             string copy = Path.Combine(BackupFolder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileName(e.FilePath!)}");
@@ -145,18 +158,21 @@ public static class StartupManager
             key.DeleteValue(e.Name);
             b = new StartupBackup { Kind = e.Kind, Machine = e.Machine, Name = e.Name, Command = e.Command };
         }
-        try
+        if (OperatingSystem.IsWindows())
         {
-            using var ap = (e.Machine ? Registry.LocalMachine : Registry.CurrentUser).OpenSubKey(ApprovedPath + ApprovedKind(e), writable: true);
-            ap?.DeleteValue(ApprovedName(e), throwOnMissingValue: false);
+            try
+            {
+                using var ap = (e.Machine ? Registry.LocalMachine : Registry.CurrentUser).OpenSubKey(ApprovedPath + ApprovedKind(e), writable: true);
+                ap?.DeleteValue(ApprovedName(e), throwOnMissingValue: false);
+            }
+            catch { }
         }
-        catch { }
         return b;
     }
 
     public static void Restore(StartupBackup b)
     {
-        if (b.Kind == "Folder")
+        if (b.Kind is "Folder" or "Desktop")
         {
             if (b.Backup == null || b.Original == null || !File.Exists(b.Backup)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(b.Original)!);

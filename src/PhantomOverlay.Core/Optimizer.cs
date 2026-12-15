@@ -28,7 +28,10 @@ public sealed class BackgroundApp : INotifyPropertyChanged
 public sealed record CleanupResult(long FreedBytes, int Trimmed, bool StandbyPurged, string? StandbyError);
 public sealed record CloseResult(List<string> Closed, List<string> NotClosed);
 
-/// <summary>Limpeza de memória e fechamento de programas em segundo plano.</summary>
+/// <summary>
+/// Limpeza de memória e fechamento de programas em segundo plano. No Linux só o fechamento: o kernel já devolve o cache
+/// sozinho quando falta RAM e não há equivalente à lista de espera do Windows.
+/// </summary>
 public static class Optimizer
 {
     /// <summary>Processos que nunca aparecem na lista (sistema, segurança, drivers, o próprio app).</summary>
@@ -66,6 +69,7 @@ public static class Optimizer
 
     public static List<BackgroundApp> ListApps()
     {
+        if (OperatingSystem.IsLinux()) return ListAppsLinux();
         int session = Process.GetCurrentProcess().SessionId;
         var groups = new Dictionary<string, List<Process>>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in Process.GetProcesses())
@@ -109,6 +113,7 @@ public static class Optimizer
     /// </summary>
     public static CloseResult CloseApps(IEnumerable<BackgroundApp> apps)
     {
+        if (OperatingSystem.IsLinux()) return CloseAppsLinux(apps);
         var closed = new List<string>();
         var notClosed = new List<string>();
         foreach (var app in apps)
@@ -131,6 +136,160 @@ public static class Optimizer
         }
         return new CloseResult(closed, notClosed);
     }
+
+    // ---------------------------------------------------------------- Linux
+
+    /// <summary>Linux: processos do sistema e da área de trabalho que nunca aparecem (fechar derrubaria a sessão, o som etc.).</summary>
+    private static readonly HashSet<string> ProtectedLinux = new(StringComparer.Ordinal)
+    {
+        "systemd", "gnome-shell", "gnome-session-binary", "gnome-session-ctl", "Xorg", "Xwayland", "Xvfb", "pipewire",
+        "pipewire-pulse", "wireplumber", "pulseaudio", "dbus-daemon", "dbus-broker", "gjs", "plasmashell", "kwin_x11",
+        "kwin_wayland", "ksmserver", "krunner", "kded5", "kded6", "gnome-terminal-server", "konsole", "xfce4-terminal",
+        "tilix", "bash", "zsh", "fish", "sh", "ssh-agent", "gpg-agent", "PhantomOverlay", "dotnet", "code", "steam",
+        "steamwebhelper", "ibus-daemon", "mutter", "xfwm4", "xfce4-panel", "xfdesktop", "xfce4-session", "cinnamon",
+        "muffin", "marco", "mate-panel", "budgie-wm", "budgie-panel", "orca", "gamemoded", "sunshine", "nvidia-settings",
+        "bwrap", "flatpak-session-helper", "flatpak-portal", "node", "java", "perl", "ruby", "wine", "wineserver",
+        "wine64-preloader", "wine-preloader",
+    };
+    // Interpretadores (python3.10, node...) rodam coisas diferentes com o mesmo nome; fechar pelo nome derrubaria todas.
+    private static readonly string[] ProtectedLinuxPrefixes =
+    {
+        "gsd-", "gvfs", "ibus-", "at-spi", "xdg-", "evolution-", "tracker-", "goa-", "kwin", "polkit", "gnome-shell",
+        "gnome-session", "gnome-terminal", "python", "Xorg",
+    };
+
+    /// <summary>Linux: programas de segundo plano seguros de fechar durante o jogo (pré-marcados).</summary>
+    private static readonly Dictionary<string, string> SuggestedLinux = new(StringComparer.Ordinal)
+    {
+        ["dropbox"] = "Dropbox",
+        ["insync"] = "Insync",
+        ["megasync"] = "MEGAsync",
+        ["onedrive"] = "OneDrive",
+        ["zoom"] = "Zoom",
+        ["teams-for-linux"] = "Microsoft Teams",
+        ["skypeforlinux"] = "Skype",
+    };
+
+    /// <summary>Uso mínimo de RAM para um programa (sem ser sugerido) aparecer na lista no Linux.</summary>
+    private const long LinuxMinBytes = 150L * 1048576;
+
+    private static bool IsProtectedLinux(string name) =>
+        ProtectedLinux.Contains(name) || ProtectedLinuxPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Linux: os processos do próprio usuário, agrupados pelo nome, que usam bastante RAM (ou são sugeridos). Sem
+    /// janela para conferir (X11 e Wayland não dizem a que processo uma janela pertence de forma confiável), a
+    /// lista é por memória; nada é marcado além dos sugeridos.
+    /// </summary>
+    private static List<BackgroundApp> ListAppsLinux()
+    {
+        string? myUid = UidOf("self");
+        var groups = new Dictionary<string, (long Mem, List<int> Pids)>(StringComparer.Ordinal);
+        foreach (var dir in SafeDirs("/proc"))
+        {
+            if (!int.TryParse(Path.GetFileName(dir), out int pid) || pid == Environment.ProcessId) continue;
+            var (comm, uid, rss) = ProcStatus(pid);
+            if (comm == null || rss <= 0 || uid != myUid) continue;
+            string name = ProcKey(pid, comm);
+            if (IsProtectedLinux(name) || IsProtectedLinux(comm)) continue;
+            if (!groups.TryGetValue(name, out var g)) g = (0, new List<int>());
+            g.Pids.Add(pid);
+            groups[name] = (g.Mem + rss, g.Pids);
+        }
+
+        var result = new List<BackgroundApp>();
+        foreach (var (name, g) in groups)
+        {
+            bool suggested = SuggestedLinux.ContainsKey(name);
+            if (!suggested && g.Mem < LinuxMinBytes) continue;
+            string detail = suggested ? SuggestedLinux[name] : L.T("Programa do usuário");
+            if (g.Pids.Count > 1) detail += " · " + L.F("{0} processos", g.Pids.Count);
+            result.Add(new BackgroundApp
+            {
+                ProcessName = name, Title = name, Detail = detail, MemoryBytes = g.Mem, Count = g.Pids.Count,
+                HasWindow = false, Suggested = suggested, Selected = suggested,
+            });
+        }
+        return result.OrderByDescending(a => a.Suggested).ThenByDescending(a => a.MemoryBytes).ToList();
+    }
+
+    /// <summary>
+    /// Linux: pede para cada processo do grupo terminar (SIGTERM, como o "Encerrar" do Monitor do Sistema), sem forçar
+    /// (nada de SIGKILL): o programa pode salvar e fechar do jeito dele. Só processos do próprio usuário.
+    /// </summary>
+    private static CloseResult CloseAppsLinux(IEnumerable<BackgroundApp> apps)
+    {
+        const int SIGTERM = 15;
+        string? myUid = UidOf("self");
+        var closed = new List<string>();
+        var notClosed = new List<string>();
+        foreach (var app in apps)
+        {
+            List<int> Alive() => SafeDirs("/proc")
+                .Select(d => int.TryParse(Path.GetFileName(d), out int pid) ? pid : -1)
+                .Where(pid => pid > 0 && pid != Environment.ProcessId && ProcStatus(pid) is (string comm, var u, _) && u == myUid &&
+                              ProcKey(pid, comm) == app.ProcessName)
+                .ToList();
+            foreach (var pid in Alive()) kill(pid, SIGTERM);
+            var sw = Stopwatch.StartNew();
+            while (sw.Elapsed.TotalSeconds < 4 && Alive().Count > 0) Thread.Sleep(200);
+            (Alive().Count == 0 ? closed : notClosed).Add(app.Title);
+        }
+        return new CloseResult(closed, notClosed);
+    }
+
+    private static IEnumerable<string> SafeDirs(string path)
+    {
+        try { return Directory.GetDirectories(path); } catch { return Array.Empty<string>(); }
+    }
+
+    /// <summary>Nome, UID real e memória residente (bytes) de /proc/&lt;pid&gt;/status. Threads do kernel não têm VmRSS.</summary>
+    private static (string? Name, string? Uid, long Rss) ProcStatus(int pid)
+    {
+        string? name = null, uid = null;
+        long rss = 0;
+        try
+        {
+            foreach (var line in File.ReadLines($"/proc/{pid}/status"))
+            {
+                if (line.StartsWith("Name:")) name = line[5..].Trim();
+                else if (line.StartsWith("Uid:")) uid = line[4..].Split('\t', ' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                else if (line.StartsWith("VmRSS:") && long.TryParse(line[6..].Trim().Split(' ')[0], out long kb)) rss = kb * 1024;
+            }
+        }
+        catch { }
+        return (name, uid, rss);
+    }
+
+    /// <summary>
+    /// Nome do programa: o executável (/proc/&lt;pid&gt;/exe), que junta os processos filhos de navegadores e apps
+    /// Electron (o Name do status muda por processo, ex.: "Isolated Web Co" no Firefox, e é cortado em 15 letras).
+    /// </summary>
+    private static string ProcKey(int pid, string comm)
+    {
+        try
+        {
+            if (new FileInfo($"/proc/{pid}/exe").LinkTarget is { Length: > 0 } exe)
+            {
+                string name = Path.GetFileName(exe.EndsWith(" (deleted)") ? exe[..^10] : exe);
+                if (name.Any(char.IsLetter)) return name; // "2.1.347" (executável com nome de versão): fica o Name
+            }
+        }
+        catch { }
+        return comm;
+    }
+
+    private static string? UidOf(string pid)
+    {
+        try
+        {
+            return File.ReadLines($"/proc/{pid}/status").FirstOrDefault(l => l.StartsWith("Uid:"))?[4..]
+                       .Split('\t', ' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        }
+        catch { return null; }
+    }
+
+    [DllImport("libc", SetLastError = true)] private static extern int kill(int pid, int sig);
 
     /// <summary>
     /// Esvazia a lista de espera (standby) da RAM, como o ISLC, e enxuga o working set dos processos.

@@ -6,12 +6,15 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="36,30,36,30">
             <Grid Margin="0,0,0,20">
-                <StackPanel Margin="0,0,190,0">
+                <StackPanel Margin="0,0,330,0">
                     <TextBlock Text="INICIALIZAÇÃO" Classes="h1"/>
-                    <TextBlock Text="Programas que abrem junto com o Windows · desative ou remova o que não precisa" Classes="sub"/>
+                    <TextBlock x:Name="StartupSub" Text="Programas que abrem junto com o Windows · desative ou remova o que não precisa" Classes="sub"/>
                 </StackPanel>
-                <Button Classes="primary" Content="ATUALIZAR" Padding="20,9"
-                        HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnStartupScan_Click"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Button x:Name="BtnStartupFolder" Classes="outline" Content="ABRIR PASTA" Padding="16,9" Margin="0,0,10,0"
+                            IsVisible="False" Click="BtnStartupFolder_Click"/>
+                    <Button Classes="primary" Content="ATUALIZAR" Padding="20,9" Click="BtnStartupScan_Click"/>
+                </StackPanel>
             </Grid>
 
             <Border Classes="card">
@@ -21,7 +24,7 @@
                         <Button x:Name="BtnStartupRestore" Classes="outline" Content="RESTAURAR REMOVIDOS" Padding="10,4" FontSize="11"
                                 HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnStartupRestore_Click"/>
                     </Grid>
-                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"
+                    <TextBlock x:Name="StartupNote" Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"
                                Text="O interruptor ativa ou desativa na hora, do mesmo jeito que o Gerenciador de Tarefas (a entrada continua lá e pode ser religada). REMOVER apaga a entrada da inicialização; o programa continua instalado e dá para desfazer em &quot;Restaurar removidos&quot;. Vale na próxima vez que o Windows iniciar."/>
                     <ItemsControl x:Name="StartupList">
                         <ItemsControl.ItemTemplate>
@@ -42,7 +45,7 @@
                                             <TextBlock Text="{Binding Source}" Foreground="{DynamicResource Faint}" FontSize="10.5" Margin="0,1,0,0"/>
                                         </StackPanel>
                                         <Button Grid.Column="2" Classes="outline" Content="REMOVER" Padding="12,5" FontSize="11"
-                                                Tag="{Binding}" Click="StartupRemove_Click" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                                                IsVisible="{Binding CanRemove}" Tag="{Binding}" Click="StartupRemove_Click" VerticalAlignment="Center" Margin="14,0,0,0"/>
                                     </Grid>
                                 </Border>
                             </DataTemplate>

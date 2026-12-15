@@ -32,7 +32,7 @@ public partial class DashPage : PageBase
     public DashPage()
     {
         InitializeComponent();
-        BtnOptimize.IsVisible = OperatingSystem.IsWindows(); // OTIMIZAÇÃO só existe no Windows
+        BtnOptimize.IsVisible = OperatingSystem.IsWindows() || OperatingSystem.IsLinux(); // a tela OTIMIZAÇÃO existe nesses dois
 
         // A coleta roda a cada segundo mesmo com a tela fechada: o histórico do gráfico continua acumulando.
         Hub.Tick += CollectDashSample;
@@ -284,10 +284,12 @@ public partial class DashPage : PageBase
 
     // ---------------- saúde do PC ----------------
 
+    private static DashCheck Item(bool ok, string title, string okText, string badText) => new(title, ok ? okText : badText, ok);
+
     private void UpdateDashHealth()
     {
         _healthAt = DateTime.Now;
-        DashCheck Item(bool ok, string title, string okText, string badText) => new(title, ok ? okText : badText, ok);
+        if (OperatingSystem.IsLinux()) { _ = UpdateLinuxHealth(); return; }
 
         var list = new List<DashCheck>();
         if (Hub.Monitor.IsOpen && OperatingSystem.IsWindows()) // enquanto detecta o hardware, ainda não dá para saber
@@ -324,5 +326,50 @@ public partial class DashPage : PageBase
         }
 
         DashHealth.ItemsSource = list;
+    }
+
+    private bool _linuxHealthBusy;
+
+    /// <summary>
+    /// Saúde do PC no Linux: sensores (já lidos pelo app) e, fora da tela, os comandos (journalctl, powerprofilesctl,
+    /// gamemoded), que podem levar alguns segundos. Itens que não dá para conferir neste PC ficam de fora.
+    /// </summary>
+    private async Task UpdateLinuxHealth()
+    {
+        if (_linuxHealthBusy) return;
+        _linuxHealthBusy = true;
+        try
+        {
+            var list = new List<DashCheck>();
+            if (Hub.SensorsReady) // enquanto detecta o hardware, ainda não dá para saber
+            {
+                var sensors = Hub.Monitor.DiagnoseCpuSensors();
+                list.Add(Item(sensors == SensorMonitor.CpuSensorProblem.None, L.T("Sensores da CPU"),
+                              L.T("Temperatura disponível."), SensorMonitor.Explain(sensors).Split('.')[0] + "."));
+            }
+            if (Hub.GpusReady && LinuxHardware.Gpus.FirstOrDefault(g => g.Ven == "10DE") is { } nv)
+                list.Add(Item(nv.NvmlHandle != IntPtr.Zero, L.T("Leituras da GPU NVIDIA"), L.T("Temperatura, uso e consumo disponíveis."),
+                              nv.Driver == "nvidia" ? L.T("O driver NVIDIA não respondeu.") : L.T("Falta o driver proprietário da NVIDIA.")));
+
+            var (kernel, profile, gameMode, governor) = await Task.Run(() =>
+                (LinuxTweaks.KernelErrors(), LinuxTweaks.PowerProfile(), LinuxTweaks.GameModeInstalled, LinuxTweaks.Governor()));
+
+            if (kernel is (int count, string last))
+                list.Add(Item(count == 0, L.T("Sem erros do kernel"), L.T("Nenhum erro no registro do kernel desde que o PC ligou."),
+                              L.F("{0} erros desde que o PC ligou. Último: {1}", count, last.Length > 90 ? last[..90] + "…" : last)));
+            if (profile != null)
+                list.Add(Item(profile != "power-saver", L.T("Perfil de energia"),
+                              L.F("{0}: a CPU e a GPU podem usar todo o desempenho.", LinuxTweaks.ProfileText(profile)),
+                              L.T("Economia de energia: a CPU fica presa em clock baixo e os jogos travam. Troque em OTIMIZAÇÃO.")));
+            if (governor is (string gov, string driver))
+                list.Add(Item(!LinuxTweaks.GovernorIsSlow(gov, driver), L.T("Governor da CPU"),
+                              L.F("{0} ({1}): o clock sobe quando precisa.", gov, driver),
+                              L.F("{0} ({1}): a CPU fica no clock mínimo.", gov, driver)));
+            list.Add(Item(gameMode, L.T("GameMode instalado"), L.T("Jogos podem pedir o modo de desempenho do Feral GameMode."),
+                          L.T("Não instalado: veja como em OTIMIZAÇÃO.")));
+            DashHealth.ItemsSource = list;
+        }
+        catch { }
+        finally { _linuxHealthBusy = false; }
     }
 }

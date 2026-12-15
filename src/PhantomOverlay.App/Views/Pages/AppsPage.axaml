@@ -8,7 +8,7 @@
             <Grid Margin="0,0,0,20">
                 <StackPanel Margin="0,0,250,0">
                     <TextBlock Text="INSTALAR APPS" Classes="h1"/>
-                    <TextBlock Text="Os essenciais depois de formatar o PC · versão oficial mais recente, instalação silenciosa" Classes="sub"/>
+                    <TextBlock x:Name="AppsSub" Text="Os essenciais depois de formatar o PC · versão oficial mais recente, instalação silenciosa" Classes="sub"/>
                 </StackPanel>
                 <Button x:Name="BtnAppsInstall" Classes="primary" Content="INSTALAR SELECIONADOS" Padding="20,9"
                         HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnAppsInstall_Click"/>
@@ -29,7 +29,7 @@
                             <Button Classes="outline" Content="DESMARCAR" Padding="10,4" FontSize="11" Click="BtnAppsNone_Click"/>
                         </WrapPanel>
                     </Grid>
-                    <TextBlock Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"
+                    <TextBlock x:Name="AppsNote" Foreground="{DynamicResource Faint}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"
                                Text="Usa o winget, o instalador de pacotes da Microsoft que já vem no Windows 10/11: baixa do site oficial de cada fabricante e confere o arquivo antes de instalar. Os apps são instalados um de cada vez, sem janelas. O que já está instalado aparece marcado como INSTALADO."/>
                     <ItemsControl x:Name="AppsList">
                         <ItemsControl.ItemTemplate>

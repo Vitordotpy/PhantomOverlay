@@ -69,8 +69,15 @@ um botão **CORRIGIR** que instala com um clique. Se o Windows mostrar "O Window
 
 ### Linux
 O app e o instalador compilam e rodam no Linux, mas essa versão ainda é **experimental e pouco testada**. Telas que dependem
-do Windows (Otimização, Inicialização, Instalar apps, Drivers, Maker) não aparecem; FPS do overlay, bateria, benchmarks de GPU
+do Windows (Drivers, Drivers seriais) não aparecem; FPS do overlay, bateria, benchmarks de GPU
 e saúde dos discos pelo Windows ficam indisponíveis. O Disk Info usa o `smartctl` (pacote smartmontools) quando instalado.
+
+Ferramentas no Linux, sem root: Inicialização lista o autostart XDG (`~/.config/autostart` e `/etc/xdg/autostart`; um item do
+sistema é desligado só para você com uma cópia `Hidden=true` em `~/.config/autostart`) e os serviços `systemctl --user` ligados
+por você; Otimização fecha programas pesados (SIGTERM, sem forçar), troca o perfil de energia (`powerprofilesctl`) e mostra
+o GameMode e o governor da CPU; Instalar apps usa o Flatpak (`flatpak install --user` do Flathub); Portas COM vira um
+diagnóstico de `/dev/ttyUSB*`/`/dev/ttyACM*`, grupo `dialout` e brltty. A Saúde do PC (Visão geral) confere sensores, NVIDIA,
+erros do kernel (`journalctl -k`, se o usuário puder ler), perfil de energia, governor e GameMode.
 
 Sensores no Linux, sem root: carga e clock da CPU (`/proc/stat`, cpufreq), temperatura da CPU pelo módulo `coretemp` (Intel)
 ou `k10temp` (AMD), memória (`/proc/meminfo`), GPU NVIDIA pela NVML do driver proprietário (`libnvidia-ml.so.1`), GPU AMD

@@ -3,20 +3,79 @@ using PhantomOverlay.Services;
 
 namespace PhantomOverlay.Views.Pages;
 
-/// <summary>MAKER · Portas COM (só Windows): dispositivos USB/seriais "fantasmas" e números COM presos.</summary>
+/// <summary>
+/// MAKER · Portas COM. Windows: dispositivos USB/seriais "fantasmas" e números COM presos. Linux: diagnóstico das
+/// portas /dev/ttyUSB*/ttyACM* (grupo dialout, brltty).
+/// </summary>
 public partial class MakerPortsPage : PageBase
 {
+    public sealed record LxCheck(string Title, string Detail, bool Ok);
+
     private List<UsbDevice> _usb = new();
     private bool _loaded;
 
     public MakerPortsPage()
     {
         InitializeComponent();
+        if (OperatingSystem.IsLinux())
+        {
+            PortsSub.Text = L.T("Arduino, ESP32 e conversores seriais · por que a porta não aparece ou dá permissão negada");
+            WinPortsCard.IsVisible = false;
+            LinuxPortsCard.IsVisible = true;
+            return;
+        }
         // Placa plugada/removida: atualiza a lista se a tela está aberta.
         DeviceWatcher.UsbChanged += () => { if (IsVisible) ScanUsb(); };
     }
 
-    public override void OnShown() => ScanUsb();
+    public override void OnShown()
+    {
+        if (OperatingSystem.IsLinux()) ScanLinux();
+        else ScanUsb();
+    }
+
+    private void BtnLxScan_Click(object? sender, RoutedEventArgs e) => ScanLinux();
+
+    private void ScanLinux()
+    {
+        LinuxSerial.Report r;
+        try { r = LinuxSerial.Read(); }
+        catch (Exception ex) { LxPorts.Text = L.F("Não foi possível listar os dispositivos: {0}", ex.Message); return; }
+
+        LxPorts.Text = r.Ports.Count == 0
+            ? L.T("Nenhuma porta serial conectada. Plugue a placa e clique em PROCURAR.")
+            : string.Join("\n", r.Ports.Select(p => string.Join(" · ", new[] { p.Device, p.Name, p.Driver }.Where(x => x.Length > 0))
+                                                     + (p.CanOpen ? "" : " · " + L.T("sem permissão"))));
+
+        var checks = new List<LxCheck>();
+        var fix = new List<string>();
+        string user = Environment.UserName;
+        if (r.InGroupNow)
+            checks.Add(new(L.F("Usuário no grupo {0}", r.Group), L.T("Os programas podem abrir as portas seriais."), true));
+        else if (r.InGroupFile)
+            checks.Add(new(L.F("Usuário no grupo {0}", r.Group), L.T("Você já foi adicionado ao grupo, mas esta sessão ainda não tem a permissão: saia da sessão e entre de novo (ou reinicie o PC)."), false));
+        else
+        {
+            checks.Add(new(L.F("Usuário no grupo {0}", r.Group), L.F("Sem o grupo {0}, a IDE do Arduino mostra \"permissão negada\" ao enviar. Depois do comando abaixo, saia da sessão e entre de novo.", r.Group), false));
+            fix.Add($"sudo usermod -aG {r.Group} {user}");
+        }
+
+        if (r.BrlttyInstalled)
+        {
+            checks.Add(new(L.T("brltty (leitor de braile)"), r.BrlttyRunning
+                ? L.T("Está instalado e rodando. Ele costuma tomar o conversor CH340 (placas Arduino genéricas) logo depois de plugar, e a porta /dev/ttyUSB0 some. Se você não usa display braile, pode remover.")
+                : L.T("Está instalado. Ele costuma tomar o conversor CH340 (placas Arduino genéricas) logo depois de plugar, e a porta /dev/ttyUSB0 some. Se você não usa display braile, pode remover."), false));
+            fix.Add(LinuxCmd.Which("apt") != null ? "sudo apt remove brltty" : LinuxCmd.Which("dnf") != null ? "sudo dnf remove brltty" : "sudo pacman -R brltty");
+        }
+        else checks.Add(new(L.T("brltty (leitor de braile)"), L.T("Não está instalado: não vai tomar o conversor CH340."), true));
+
+        if (r.Ports.FirstOrDefault(p => !p.CanOpen) is { } locked && r.InGroupNow)
+            checks.Add(new(L.F("Permissão em {0}", locked.Device), L.T("A porta existe, mas este usuário não consegue abri-la. Outro programa (monitor serial, ModemManager) pode estar usando, ou uma regra do udev mudou o dono."), false));
+
+        LxChecks.ItemsSource = checks;
+        LxFixPanel.IsVisible = fix.Count > 0;
+        LxFix.Text = string.Join("\n", fix);
+    }
 
     private void ScanUsb()
     {
