@@ -82,6 +82,45 @@ public static class X11
     }
 
     /// <summary>
+    /// Retângulo da janela na tela (coordenadas da raiz, em pixels), ou null se ela não existir mais.
+    /// A borda do gerenciador de janelas fica de fora; para achar o monitor (pelo centro) não faz diferença.
+    /// </summary>
+    public static (int X, int Y, int W, int H)? WindowRect(ulong window)
+    {
+        if (window == 0) return null;
+        lock (_lock)
+        {
+            var d = Display;
+            if (d == IntPtr.Zero) return null;
+            var buf = new byte[XWindowAttributesSize];
+            if (XGetWindowAttributes(d, (IntPtr)(long)window, buf) == 0) return null;
+            int w = BitConverter.ToInt32(buf, 8), h = BitConverter.ToInt32(buf, 12);
+            if (!XTranslateCoordinates(d, window, XDefaultRootWindow(d), 0, 0, out int x, out int y, out _)) return null;
+            return (x, y, w, h);
+        }
+    }
+
+    /// <summary>
+    /// Índice do monitor que contém o centro da janela; com o centro fora de todos (janela meio fora da tela),
+    /// o monitor mais próximo dele. -1 sem monitores.
+    /// </summary>
+    public static int ScreenIndexFor(IReadOnlyList<(int X, int Y, int W, int H)> screens, (int X, int Y, int W, int H) window)
+    {
+        long cx = window.X + window.W / 2, cy = window.Y + window.H / 2;
+        int best = -1;
+        long bestDist = long.MaxValue;
+        for (int i = 0; i < screens.Count; i++)
+        {
+            var s = screens[i];
+            long dx = cx < s.X ? s.X - cx : cx >= s.X + s.W ? cx - (s.X + s.W - 1) : 0;
+            long dy = cy < s.Y ? s.Y - cy : cy >= s.Y + s.H ? cy - (s.Y + s.H - 1) : 0;
+            long dist = dx * dx + dy * dy;
+            if (dist < bestDist) { bestDist = dist; best = i; }
+        }
+        return best;
+    }
+
+    /// <summary>
     /// Tira a janela do gerenciador de janelas (override-redirect): ela fica acima de tudo, inclusive de jogos em tela
     /// cheia, e não aparece no Alt+Tab. Desligado, volta a ser uma janela comum (para poder ser arrastada).
     /// Se a janela estiver na tela, ela é escondida e mostrada de novo para o gerenciador perceber.
@@ -186,6 +225,8 @@ public static class X11
     [DllImport("libX11.so.6")] private static extern int XRaiseWindow(IntPtr d, IntPtr w);
     [DllImport("libX11.so.6")] private static extern int XChangeWindowAttributes(IntPtr d, IntPtr w, ulong mask, byte[] attrs);
     [DllImport("libX11.so.6")] private static extern int XGetWindowAttributes(IntPtr d, IntPtr w, byte[] attrs);
+    [DllImport("libX11.so.6")]
+    private static extern bool XTranslateCoordinates(IntPtr d, ulong src, ulong dest, int srcX, int srcY, out int destX, out int destY, out ulong child);
     [DllImport("libXext.so.6")]
     private static extern void XShapeCombineRectangles(IntPtr d, IntPtr w, int kind, int x, int y, IntPtr rects, int n, int op, int ordering);
     [DllImport("libXext.so.6")] private static extern void XShapeCombineMask(IntPtr d, IntPtr w, int kind, int x, int y, IntPtr mask, int op);
@@ -195,8 +236,8 @@ public static class X11
 /// Detecção de jogo em primeiro plano no Linux (no Windows quem faz isso é o FrameMonitor, pelos quadros via ETW).
 /// O processo da janela ativa é um jogo quando: a janela é da Steam (WM_CLASS "steam_app_N", caso do Proton), o processo
 /// foi aberto pela Steam ou pelo Lutris (variáveis de ambiente), ou ele roda de dentro da pasta de um jogo da Biblioteca
-/// (Steam, manuais) ou de "steamapps/common". O FPS não é medido: no Linux não há como ler os quadros de outro processo
-/// sem injetar código nele.
+/// (Steam, manuais) ou de "steamapps/common". O FPS não é medido daqui: no Linux não há como ler os quadros de outro
+/// processo sem injetar código nele; quando o jogo roda com o MangoHud gravando log, ele vem do log (MangoHudLog).
 /// </summary>
 public static class LinuxGames
 {
@@ -272,7 +313,8 @@ public static class LinuxGames
 
     private static string WinFileName(string winPath) => winPath[(winPath.LastIndexOfAny(new[] { '\\', '/' }) + 1)..];
 
-    private static Dictionary<string, string> Environ(int pid)
+    /// <summary>Variáveis de ambiente do processo (/proc/PID/environ; vazio se não puder ler).</summary>
+    internal static Dictionary<string, string> Environ(int pid)
     {
         var d = new Dictionary<string, string>();
         foreach (var kv in ReadText($"/proc/{pid}/environ").Split('\0', StringSplitOptions.RemoveEmptyEntries))
