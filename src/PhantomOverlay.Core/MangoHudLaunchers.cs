@@ -231,7 +231,10 @@ public static class MangoHudLaunchers
         => w?["exe"] is JsonValue v && v.TryGetValue<string>(out var exe)
            && (exe == wrapperExe || exe.Contains("/PhantomOverlay/mangohud-layer/", StringComparison.Ordinal));
 
-    /// <summary>O MangoHud está ligado no jogo do Heroic ("showMangohud": true ou o "mangohud" do app nos wrappers)? null = sem configuração.</summary>
+    /// <summary>
+    /// O MangoHud está ligado no jogo do Heroic pelo jeito do app (variável MANGOHUD=1)? null = sem configuração.
+    /// "showMangohud" sozinho não conta: é o jeito que trava launchers (ver SetHeroicMangoHud), e o botão troca.
+    /// </summary>
     public static bool? HeroicMangoHudOn(string heroicDir, string appName)
     {
         try
@@ -241,19 +244,24 @@ public static class MangoHudLaunchers
             var game = JsonNode.Parse(File.ReadAllText(f))?[appName];
             if (game == null) return null;
             bool show = game["showMangohud"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-            return show || (game["wrapperOptions"] is JsonArray arr && arr.Any(w => IsOurWrapper(w, null)));
+            return !show && game["enviromentOptions"] is JsonArray env && env.Any(IsOurEnv);
         }
         catch { return null; }
     }
 
+    private static bool IsOurEnv(JsonNode? e)
+        => e?["key"] is JsonValue k && k.TryGetValue<string>(out var key) && key == "MANGOHUD";
+
     /// <summary>
     /// Liga ou desliga o MangoHud no GamesConfig/&lt;appName&gt;.json do Heroic, mexendo só nisso e preservando o resto do JSON.
-    /// wrapperExe = null: "showMangohud" (o Heroic põe "mangohud --dlsym" antes do jogo; no Flatpak vem da extensão).
-    /// wrapperExe = caminho: Heroic nativo sem MangoHud no sistema; o "mangohud" da camada própria vai em "wrapperOptions"
-    /// e "showMangohud" fica desligado (senão o Heroic recusa abrir o jogo por não achar "mangohud" no PATH).
-    /// Antes da primeira alteração, guarda uma cópia (.phantomoverlay.bak). null = ok; senão o erro.
+    /// Liga pela variável MANGOHUD=1 ("enviromentOptions", com o erro de grafia do próprio Heroic), que acende só a camada
+    /// Vulkan (extensão do Flatpak, MangoHud do sistema ou a camada própria) e respeita a "blacklist" do MangoHud.conf.
+    /// NÃO usa "showMangohud": com ele o Heroic roda "mangohud --dlsym", que injeta a parte OpenGL em tudo o que o jogo abre;
+    /// o launcher do Black Desert (CEF de 32 bits) fica travado para sempre no ícone de carregamento.
+    /// Também tira o "showMangohud" e o "mangohud" nos wrappers que a v0.27.0 punha. Antes da primeira alteração, guarda uma
+    /// cópia (.phantomoverlay.bak). null = ok; senão o erro.
     /// </summary>
-    public static string? SetHeroicMangoHud(string heroicDir, string appName, bool on, string? wrapperExe = null)
+    public static string? SetHeroicMangoHud(string heroicDir, string appName, bool on)
     {
         string f = Path.Combine(heroicDir, "GamesConfig", appName + ".json");
         try
@@ -263,17 +271,20 @@ public static class MangoHudLaunchers
             if (JsonNode.Parse(text) is not JsonObject root) return L.T("O arquivo de configurações do jogo no Heroic não é um JSON válido. Nada foi alterado.");
             if (root[appName] is not JsonObject game) root[appName] = game = new JsonObject();
 
-            var wrappers = game["wrapperOptions"] as JsonArray;
-            if (wrappers != null)
+            if (game["wrapperOptions"] is JsonArray wrappers)
                 for (int i = wrappers.Count - 1; i >= 0; i--)
-                    if (IsOurWrapper(wrappers[i], wrapperExe)) wrappers.RemoveAt(i);
-            if (on && wrapperExe != null)
+                    if (IsOurWrapper(wrappers[i], null)) wrappers.RemoveAt(i);
+            if (game.ContainsKey("showMangohud")) game["showMangohud"] = false;
+
+            var env = game["enviromentOptions"] as JsonArray;
+            if (env != null)
+                for (int i = env.Count - 1; i >= 0; i--)
+                    if (IsOurEnv(env[i])) env.RemoveAt(i);
+            if (on)
             {
-                if (wrappers == null) game["wrapperOptions"] = wrappers = new JsonArray();
-                wrappers.Add(new JsonObject { ["exe"] = wrapperExe, ["args"] = "" });
-                game["showMangohud"] = false;
+                if (env == null) game["enviromentOptions"] = env = new JsonArray();
+                env.Add(new JsonObject { ["key"] = "MANGOHUD", ["value"] = "1" });
             }
-            else game["showMangohud"] = on;
 
             string next = root.ToJsonString(new JsonSerializerOptions(MangoHudSetup.JsonOut) { IndentSize = 2 }) + "\n";
             if (next == text) return null;
@@ -325,8 +336,6 @@ public static class FpsSetup
     {
         if (!g.Supported) return L.T("O app ainda não sabe ligar o FPS neste lançador sozinho. Veja Avançado, mais abaixo.");
         var sys = MangoHudSetup.DetectSystem(p);
-        string? wrapperExe = null;
-        bool useSystemWrapper = false;
 
         // 1. O MangoHud que o jogo vai carregar.
         if (g.Flatpak)
@@ -342,15 +351,13 @@ public static class FpsSetup
             status?.Report(L.T("Conferindo as permissões do lançador…"));
             if (await MangoHudSetup.EnsureFlatpakAccessAsync(p, g.FlatpakId!, ct) is string err2) return err2;
         }
-        else if (sys.Usable) useSystemWrapper = true;
-        else
+        else if (!sys.Usable)
         {
             if (!MangoHudSetup.OwnLayerInstalled(p))
             {
                 status?.Report(L.F("Baixando o MangoHud {0} (GitHub, ~9 MB)…", MangoHudSetup.LayerVersion));
                 if (await MangoHudSetup.DownloadAndInstallLayerAsync(p, null, ct) is string err) return err;
             }
-            if (g.Launcher == FpsLauncher.HeroicNative) wrapperExe = MangoHudSetup.OwnWrapper(p);
         }
 
         // 2. Configuração por arquivo (log na pasta do app, HUD do MangoHud escondido ou não).
@@ -362,14 +369,14 @@ public static class FpsSetup
         {
             status?.Report(L.T("Gravando as opções de inicialização na Steam…"));
             string? cur = SteamInfo.GetLaunchOptions(g.SteamAppId!);
-            string opts = MangoHudLaunchers.MergeSteamOptions(cur, useSystemWrapper && g.Launcher == FpsLauncher.SteamNative, p.LogFolder);
+            string opts = MangoHudLaunchers.MergeSteamOptions(cur, false, p.LogFolder); // MANGOHUD=1: só a camada Vulkan (o "mangohud" injeta OpenGL em launchers)
             return SteamInfo.SetLaunchOptions(g.SteamAppId!, opts);
         }
         status?.Report(L.T("Ligando o MangoHud no Heroic…"));
         string dir = MangoHudLaunchers.HeroicDir(p, g.Launcher == FpsLauncher.HeroicFlatpak);
         string? app = MangoHudLaunchers.FindHeroicApp(dir, p.Home, g.HeroicAppName, g.WinePrefix, g.Path);
         if (app == null) return L.T("Não achei este jogo nas configurações do Heroic. Abra as configurações do jogo no Heroic uma vez e tente de novo.");
-        return MangoHudLaunchers.SetHeroicMangoHud(dir, app, true, wrapperExe);
+        return MangoHudLaunchers.SetHeroicMangoHud(dir, app, true);
     }
 
     /// <summary>Desliga o MangoHud no lançador deste jogo (o que foi instalado e o MangoHud.conf ficam). null = ok; senão o erro.</summary>
@@ -385,7 +392,7 @@ public static class FpsSetup
         {
             string dir = MangoHudLaunchers.HeroicDir(p, g.Launcher == FpsLauncher.HeroicFlatpak);
             string? app = MangoHudLaunchers.FindHeroicApp(dir, p.Home, g.HeroicAppName, g.WinePrefix, g.Path);
-            return app == null ? L.T("Não achei este jogo nas configurações do Heroic.") : MangoHudLaunchers.SetHeroicMangoHud(dir, app, false, MangoHudSetup.OwnWrapper(p));
+            return app == null ? L.T("Não achei este jogo nas configurações do Heroic.") : MangoHudLaunchers.SetHeroicMangoHud(dir, app, false);
         }
         return L.T("O app ainda não sabe ligar o FPS neste lançador sozinho. Veja Avançado, mais abaixo.");
     }
