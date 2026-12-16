@@ -1,3 +1,12 @@
+## Novidades da v0.27.1
+
+**Linux: o FPS automático não trava mais launchers**
+- O botão ATIVAR FPS NESTE JOGO ligava a opção "MangoHud" do Heroic, que injeta o MangoHud também no launcher do jogo:
+  o do Black Desert ficava preso no ícone de carregamento. Agora o app liga só a camada Vulkan do MangoHud (MANGOHUD=1),
+  no Heroic e na Steam, e desfaz o que a v0.27.0 tinha ligado ao clicar de novo.
+- O MangoHud não entra em launchers e auxiliares conhecidos (Black Desert, Ubisoft, Rockstar, Battle.net, GOG, EA, Riot).
+- Jogos nativos de Linux em OpenGL deixam de mostrar o FPS; jogos pelo Proton (DirectX → Vulkan) continuam.
+
 ## Novidades da v0.27.0
 
 **Linux: FPS automático com um botão**

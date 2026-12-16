@@ -10,7 +10,7 @@
     <Product>PhantomOverlay</Product>
     <Company>PhantomOverlay</Company>
     <Authors>Vitordotpy</Authors>
-    <Version>0.27.0</Version>
+    <Version>0.27.1</Version>
     <!-- Release pede administrador (sensores de baixo nível). Em Debug abre sem UAC, para testar rápido;
          os sensores de CPU que dependem do PawnIO ficam indisponíveis nesse modo. -->
     <ApplicationManifest Condition="'$(Configuration)' == 'Release'">app.manifest</ApplicationManifest>
