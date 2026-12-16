@@ -26,9 +26,12 @@ public static class MangoHudLog
         Path.Combine(Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } x && Path.IsPathRooted(x) ? x
                      : Path.Combine(Home(), ".local", "share"), "PhantomOverlay", "mangohud");
 
-    /// <summary>Opções de inicialização da Steam que ligam o log do MangoHud na pasta sugerida (caminho completo, sem "~").</summary>
+    /// <summary>
+    /// Opções de inicialização da Steam que ligam o log do MangoHud na pasta sugerida (caminho completo, sem "~"). MANGOHUD=1
+    /// (só a camada Vulkan) em vez de "mangohud %command%", que injeta OpenGL também no launcher do jogo e trava alguns.
+    /// </summary>
     public static string SteamLaunchOptions =>
-        $"MANGOHUD_CONFIG=output_folder={DefaultFolder},autostart_log=1,log_interval=0 mangohud %command%";
+        $"MANGOHUD=1 MANGOHUD_CONFIG=output_folder={DefaultFolder},autostart_log=1,log_interval=0 %command%";
 
     /// <summary>Valor da variável MANGOHUD_CONFIG para lançadores com campo de variáveis de ambiente (Heroic, Lutris, Bottles).</summary>
     public static string ConfigValue => $"output_folder={DefaultFolder},autostart_log=1,log_interval=0";

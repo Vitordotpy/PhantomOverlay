@@ -501,7 +501,7 @@ public static class MangoHudSetup
     // ---------------- MangoHud.conf ----------------
 
     /// <summary>O bloco do app no MangoHud.conf. showHud=false esconde o HUD do MangoHud (transparente) e deixa o log.</summary>
-    public static string BuildBlock(string logFolder, bool showHud)
+    public static string BuildBlock(string logFolder, bool showHud, IEnumerable<string>? userBlacklist = null)
     {
         var sb = new StringBuilder();
         sb.Append(BlockStart).Append(" (feito pelo PhantomOverlay: o que fica entre estas duas linhas é refeito por ele)\n");
@@ -511,9 +511,39 @@ public static class MangoHudSetup
         // Com no_display o MangoHud não grava o log: o HUD fica invisível (texto e fundo transparentes) em vez de desligado.
         sb.Append("no_display=0\n");
         if (!showHud) sb.Append("alpha=0\nbackground_alpha=0\n");
+        // Launchers (navegadores embutidos, muitos de 32 bits) travam ou quebram com o MangoHud dentro, e o Heroic/Steam
+        // ligam o MangoHud em tudo o que o jogo abre. A lista do MangoHud não pega estes. Os do usuário (fora do bloco)
+        // entram junto: no MangoHud a última linha "blacklist=" vence.
+        var bl = LauncherBlacklist.Concat(userBlacklist ?? Enumerable.Empty<string>())
+                                  .Distinct(StringComparer.OrdinalIgnoreCase);
+        sb.Append("blacklist=").Append(string.Join(",", bl)).Append('\n');
         sb.Append(BlockEnd).Append('\n');
         return sb.ToString();
     }
+
+    /// <summary>Processos em que o MangoHud não entra: launchers e auxiliares, não o jogo (o FPS é do jogo).</summary>
+    public static readonly string[] LauncherBlacklist =
+    {
+        // Black Desert (Pearl Abyss): o launcher é um CEF de 32 bits e fica travado no carregamento com o MangoHud.
+        "BlackDesertLauncher.exe", "BlackDesertPatcher32.pae", "BlackDesertPatcher.exe",
+        // Ubisoft, Rockstar, Battle.net, GOG, EA, Riot, Epic (auxiliares que a lista do MangoHud não tem)
+        "UbisoftConnect.exe", "UplayWebCore.exe", "upc.exe", "UplayService.exe",
+        "Launcher.exe", "LauncherPatcher.exe", "SocialClubHelper.exe", "RockstarService.exe", "PlayGTAV.exe", "GTAVLauncher.exe",
+        "Battle.net.exe", "Agent.exe", "GalaxyClient.exe", "GalaxyClient Helper.exe", "GalaxyCommunication.exe",
+        "EABackgroundService.exe", "EAConnect_microsoft.exe", "RiotClientServices.exe", "RiotClientUx.exe", "RiotClientUxRender.exe",
+        "EpicWebHelper.exe", "UnrealCEFSubProcess.exe",
+        // Navegadores embutidos genéricos e verificadores de pré-requisitos
+        "CefSharp.BrowserSubprocess.exe", "QtWebEngineProcess.exe", "QtWebEngineProcess", "msedgewebview2.exe",
+        "CrashReportClient.exe", "crashpad_handler.exe", "UnityCrashHandler64.exe", "UnityCrashHandler32.exe",
+    };
+
+    /// <summary>Os itens de "blacklist=" do usuário (fora do bloco do app), para não perdê-los: a linha do bloco vence.</summary>
+    public static List<string> UserBlacklist(string? text) =>
+        RemoveBlock(text ?? "").Split('\n').Select(l => l.Trim())
+            .Where(l => l.StartsWith("blacklist", StringComparison.Ordinal) && l.Contains('='))
+            .Where(l => l[..l.IndexOf('=')].Trim() == "blacklist")
+            .SelectMany(l => l[(l.IndexOf('=') + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .ToList();
 
     /// <summary>
     /// Tira o bloco do app (se houver) e põe o novo no FIM do arquivo: no MangoHud a última linha de cada opção vale, então
@@ -542,7 +572,7 @@ public static class MangoHudSetup
     /// <summary>O bloco do app está no MangoHud.conf (com esta pasta de log e o HUD como pedido)?</summary>
     public static bool ConfigReady(MangoHudPaths p, bool showHud)
     {
-        try { return File.Exists(p.ConfigFile) && File.ReadAllText(p.ConfigFile).Replace("\r\n", "\n").Contains(BuildBlock(p.LogFolder, showHud)); }
+        try { return File.Exists(p.ConfigFile) && File.ReadAllText(p.ConfigFile).Replace("\r\n", "\n") is var t && t.Contains(BuildBlock(p.LogFolder, showHud, UserBlacklist(t))); }
         catch { return false; }
     }
 
@@ -558,7 +588,7 @@ public static class MangoHudSetup
             string file = p.ConfigFile;
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             string? old = File.Exists(file) ? File.ReadAllText(file) : null;
-            string next = ApplyBlock(old, BuildBlock(p.LogFolder, showHud));
+            string next = ApplyBlock(old, BuildBlock(p.LogFolder, showHud, UserBlacklist(old?.Replace("\r\n", "\n"))));
             if (old == next) return null;
             string bak = file + ".phantomoverlay.bak";
             if (old != null && old.Trim().Length > 0 && !File.Exists(bak)) File.Copy(file, bak);

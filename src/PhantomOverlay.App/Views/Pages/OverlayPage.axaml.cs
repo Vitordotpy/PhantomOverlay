@@ -263,7 +263,7 @@ public partial class OverlayPage : PageBase
     {
         FpsHowText.Text = L.T("No Linux não dá para contar os quadros de outro programa sem entrar nele. O FPS vem do log do MangoHud (versão 0.7 ou mais nova), uma camada Vulkan/OpenGL que o próprio jogo carrega. Sem o MangoHud, o jogo é detectado e o overlay mostra os sensores, mas não o FPS: use ATIVAR FPS NESTE JOGO, mais abaixo.");
         MangoHudCmd.Text = MangoHudLog.SteamLaunchOptions;
-        HeroicHowText.Text = L.T("No Heroic (ou Lutris, Bottles): nas configurações do jogo, ligue o MangoHud e, em Avançado > Variáveis de ambiente, crie MANGOHUD_CONFIG com o valor abaixo. Heroic em Flatpak: instale também a extensão org.freedesktop.Platform.VulkanLayer.MangoHud do Flathub, do mesmo ramo do runtime do Heroic. Depois, abra o jogo de novo.");
+        HeroicHowText.Text = L.T("No Heroic (ou Lutris, Bottles): nas configurações do jogo, em Avançado > Variáveis de ambiente, crie MANGOHUD com o valor 1 e MANGOHUD_CONFIG com o valor abaixo. Não ligue a opção \"MangoHud\" do lançador: ela injeta o MangoHud também no launcher do jogo, e alguns (como o do Black Desert) travam no carregamento. Heroic em Flatpak: instale também a extensão org.freedesktop.Platform.VulkanLayer.MangoHud do Flathub, do mesmo ramo do runtime do Heroic. Depois, abra o jogo de novo.");
         HeroicCmd.Text = MangoHudLog.ConfigValue;
         LinuxFpsCard.IsVisible = true;
         _fpsLoading = true;
