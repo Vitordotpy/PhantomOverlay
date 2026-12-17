@@ -302,5 +302,8 @@
   "Última verificação: {0:dd/MM/yyyy HH:mm}": "Última comprobación: {0:dd/MM/yyyy HH:mm}",
   "Uso do disco (tempo ativo)": "Uso del disco (tiempo activo)",
   "Leitura dos discos": "Lectura de los discos",
-  "Escrita dos discos": "Escritura de los discos"
+  "Escrita dos discos": "Escritura de los discos",
+  "Todos (o mais ocupado)": "Todos (el más ocupado)",
+  "{0} (não encontrado)": "{0} (no encontrado)",
+  "Disco das leituras de disco": "Disco de las lecturas de disco"
 }

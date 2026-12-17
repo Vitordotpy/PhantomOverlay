@@ -77,6 +77,10 @@
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
                     <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+                        <TextBlock Text="Disco das leituras de disco" VerticalAlignment="Center"/>
+                        <ContentControl x:Name="TrayDiskHost"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
                         <TextBlock Text="Cor padrão do valor" VerticalAlignment="Center"/>
                         <ColorPicker x:Name="TrayColor" Classes="nopersist" IsAlphaEnabled="False"/>
                     </StackPanel>

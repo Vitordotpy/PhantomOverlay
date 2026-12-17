@@ -119,6 +119,8 @@ public sealed class AppSettings
     public string TrayReadoutsMode { get; set; } = "taskbar";
     /// <summary>Cor por item (sobrepõe TrayReadoutColor).</summary>
     public Dictionary<string, string> TrayReadoutColors { get; set; } = new();
+    /// <summary>Disco das leituras de disco na barra/bandeja (chave de DiskActivity.Disks). Null = todos.</summary>
+    public string? TrayDisk { get; set; }
 
     // Overlay
     /// <summary>"Mostrar overlay" ligado: lembrado entre aberturas (o app pode iniciar só na bandeja).</summary>

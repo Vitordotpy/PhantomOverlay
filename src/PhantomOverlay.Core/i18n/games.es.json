@@ -465,5 +465,6 @@
   "DISCO": "DISCO",
   "Uso (tempo ativo)": "Uso (tiempo activo)",
   "Leitura (MB/s)": "Lectura (MB/s)",
-  "Escrita (MB/s)": "Escritura (MB/s)"
+  "Escrita (MB/s)": "Escritura (MB/s)",
+  "Disco mostrado": "Disco mostrado"
 }

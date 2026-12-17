@@ -1,3 +1,12 @@
+## Novidades da v0.28.1
+
+**Escolha do disco**
+- Overlay: em "O que mostrar", **Disco mostrado** escolhe "Todos (o mais ocupado)" ou um disco (C:, D:..., com o modelo ao lado).
+  Vale por perfil: o perfil de um jogo pode olhar o SSD onde ele está instalado.
+- Barra de tarefas: **Disco das leituras de disco** em Configurações.
+- A letra do disco aparece junto: "DISCO E:" com um disco escolhido; com "Todos", a letra do mais ocupado no uso ("C: 12%").
+  Leitura e escrita com "Todos" continuam sendo a soma dos discos.
+
 ## Novidades da v0.28
 
 **Uso dos discos no overlay e na barra de tarefas**

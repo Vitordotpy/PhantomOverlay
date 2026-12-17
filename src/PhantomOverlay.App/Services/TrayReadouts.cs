@@ -34,11 +34,26 @@ public static class TrayReadouts
         new("gpu.vram", "VRAM em uso", "VRAM", "%", () => GpuSensor(SensorType.Load, "GPU Memory"), "vram_pct"),
         new("ram.load", "RAM em uso", "RAM", "%", () => Hub.Monitor.Rows.FirstOrDefault(r =>
             r.HardwareType == HardwareType.Memory && r.Type == SensorType.Load && r.Name == "Memory")?.RawValue, "ram_pct"),
-        new("disk.active", "Uso do disco (tempo ativo)", "Disco", "%", () => (float?)DiskActivity.Read().ActivePct, "disk_active"),
-        new("disk.read", "Leitura dos discos", "Leitura", "MB/s", () => (float?)(DiskActivity.Read().ReadBps / 1048576), "disk_read"),
-        new("disk.write", "Escrita dos discos", "Escrita", "MB/s", () => (float?)(DiskActivity.Read().WriteBps / 1048576), "disk_write"),
+        new("disk.active", "Uso do disco (tempo ativo)", "Disco", "%", () => (float?)DiskActivity.Read(Hub.Settings.TrayDisk).ActivePct, "disk_active"),
+        new("disk.read", "Leitura dos discos", "Leitura", "MB/s", () => (float?)(DiskActivity.Read(Hub.Settings.TrayDisk).ReadBps / 1048576), "disk_read"),
+        new("disk.write", "Escrita dos discos", "Escrita", "MB/s", () => (float?)(DiskActivity.Read(Hub.Settings.TrayDisk).WriteBps / 1048576), "disk_write"),
         new("fps", "FPS do jogo em foco", "FPS", "", () => Hub.Frames.Running && OperatingSystem.IsWindows() && Hub.Frames.GetForegroundStats() is { HasFps: true } s ? (float)s.Fps : null, "fps"),
     };
+
+    /// <summary>
+    /// Disco a que a leitura se refere, para mostrar: o escolhido em Configurações; com "todos", o mais ocupado no uso
+    /// (leitura e escrita são a soma, sem disco). Null para os outros itens.
+    /// </summary>
+    private static string? DiskOf(TrayMetric m)
+    {
+        if (!m.Key.StartsWith("disk.")) return null;
+        string? disk = Hub.Settings.TrayDisk;
+        if (string.IsNullOrEmpty(disk) && m.Key == "disk.active") disk = DiskActivity.Read().Disk;
+        return string.IsNullOrEmpty(disk) ? null : DiskActivity.DisplayName(disk);
+    }
+
+    /// <summary>Rótulo na faixa: "CPU", "Disco D", "Leitura D" (os dois-pontos vêm depois).</summary>
+    private static string ShortOf(TrayMetric m) => DiskOf(m) is { } d ? $"{L.T(m.Short)} {d.TrimEnd(':')}" : L.T(m.Short);
 
     private static float? GpuSensor(SensorType type, string name)
         => Hub.Gpus.Count == 0 ? null
@@ -168,7 +183,8 @@ public static class TrayReadouts
             if (_lastText.TryGetValue(key, out var last) && last == sig) continue;
             _lastText[key] = sig;
             icon.Icon = Render(text, colorHex);
-            icon.ToolTipText = v != null ? $"{L.T(m.Label)}: {FormatValue(m, v)}" : $"{L.T(m.Label)}: {L.T("sem leitura")}";
+            string name = DiskOf(m) is { } dn ? $"{L.T(m.Label)} ({dn})" : L.T(m.Label);
+            icon.ToolTipText = v != null ? $"{name}: {FormatValue(m, v)}" : $"{name}: {L.T("sem leitura")}";
         }
     }
 
@@ -249,7 +265,7 @@ public static class TrayReadouts
         bool light = TaskbarBand.LightTaskbar();
         string auto = light ? "#1B1B1B" : "#FFFFFF";
         var items = keys.Select(k => All.First(m => m.Key == k))
-                        .Select(m => { var v = ReadSafe(m); return (Label: L.T(m.Short) + ":", Value: FormatValue(m, v), Color: ColorOf(m, v, auto)); })
+                        .Select(m => { var v = ReadSafe(m); return (Label: ShortOf(m) + ":", Value: FormatValue(m, v), Color: ColorOf(m, v, auto)); })
                         .ToList();
 
         string sig = string.Join("|", items) + $"{height}{scale}{horizontal}{light}{_bandHover}";

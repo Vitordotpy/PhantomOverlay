@@ -37,6 +37,8 @@ public sealed class OverlayStyle
     public double FpsSize { get; set; } = 24;
     /// <summary>Distância entre o overlay e a borda da tela, em pixels de um monitor 1080p (0 = encostado).</summary>
     public double EdgeMargin { get; set; } = 12;
+    /// <summary>Disco dos itens de disco (chave de DiskActivity.Disks: "C:", "D: E:"...). Null = todos (o mais ocupado e a soma).</summary>
+    public string? Disk { get; set; }
     /// <summary>Cor de cada rótulo (chaves de OverlayStyle.Labels: "fps", "low1", "GPU"...). Ausente = LabelColor (o nome do jogo: cinza).</summary>
     public Dictionary<string, string> LabelColors { get; set; } = new();
     /// <summary>Por item (chave de OverlayMetrics): cor própria e limites. Ausente = padrão de OverlayMetrics.Rules.</summary>

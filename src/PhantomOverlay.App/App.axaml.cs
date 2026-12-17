@@ -53,6 +53,16 @@ public partial class App : Application
             UpdateService.Start();
 
             if (!minimized) _main.Show();
+            else if (AppSettings.ReadOnly && desktop.Args?.Contains("--screenshot") == true)
+            {
+                // Captura de desenvolvimento com --minimized: a janela precisa existir para ser desenhada, mas fora da tela,
+                // sem foco e sem botão na barra de tarefas (não aparece por cima do que o usuário estiver fazendo).
+                _main.ShowActivated = false;
+                _main.ShowInTaskbar = false;
+                _main.WindowStartupLocation = WindowStartupLocation.Manual;
+                _main.Position = new PixelPoint(-32000, -32000);
+                _main.Show();
+            }
 
             SingleInstance.ShowRequested += () => Dispatcher.UIThread.Post(ShowMain);
             SingleInstance.StartListening();

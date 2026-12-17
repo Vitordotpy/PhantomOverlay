@@ -185,6 +185,8 @@ public partial class SettingsPage : PageBase
             items.Add(row);
         }
         TrayList.ItemsSource = items;
+        // Qual disco nas três leituras de disco: todos (o mais ocupado e a soma) ou um só.
+        TrayDiskHost.Content = DiskPicker.Create(s.TrayDisk, key => Save(() => { s.TrayDisk = key; TrayReadouts.Apply(); }));
     }
 
     // ---------------- Atualizações ----------------

@@ -302,5 +302,8 @@
   "Última verificação: {0:dd/MM/yyyy HH:mm}": "Last checked: {0:MM/dd/yyyy HH:mm}",
   "Uso do disco (tempo ativo)": "Disk usage (active time)",
   "Leitura dos discos": "Disk read",
-  "Escrita dos discos": "Disk write"
+  "Escrita dos discos": "Disk write",
+  "Todos (o mais ocupado)": "All (the busiest)",
+  "{0} (não encontrado)": "{0} (not found)",
+  "Disco das leituras de disco": "Disk for the disk readouts"
 }

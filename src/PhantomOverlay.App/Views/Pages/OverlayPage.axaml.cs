@@ -224,7 +224,7 @@ public partial class OverlayPage : PageBase
             var w = EnsureWindow();
             if (!ReferenceEquals(w.Style, winStyle)) w.SetStyle(winStyle);
             HashSet<string> show = ReferenceEquals(winStyle, Ed) ? OvShow : winStyle.Shown();
-            var lines = BuildOverlayLines(f, show);
+            var lines = BuildOverlayLines(f, show, winStyle.Disk);
             if (ReferenceEquals(show, OvShow)) previewLines = lines;
             if (!w.IsVisible) w.Show();
             w.Update(f, lines, show, Clock(show));
@@ -235,7 +235,7 @@ public partial class OverlayPage : PageBase
         TrackLinuxGame(f);
         if (IsVisible)
         {
-            Preview.Update(f, previewLines ?? BuildOverlayLines(f, OvShow), OvShow, Clock(OvShow));
+            Preview.Update(f, previewLines ?? BuildOverlayLines(f, OvShow, Ed.Disk), OvShow, Clock(OvShow));
             UpdateOverlayStatus(f);
             UpdateActiveProfileText();
             UpdatePad();
@@ -1035,6 +1035,21 @@ public partial class OverlayPage : PageBase
                 wrap.Children.Add(cb);
             }
             OvItemsPanel.Children.Add(wrap);
+            if (group.Key == "Disco")
+            {
+                // Qual disco: todos (o mais ocupado e a soma) ou um só. Vale para este perfil.
+                var picker = DiskPicker.Create(Ed.Disk, key =>
+                {
+                    if (_loading) return;
+                    Ed.Disk = key;
+                    SaveOverlayItems();
+                });
+                OvItemsPanel.Children.Add(new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 2, 0, 6),
+                    Children = { new TextBlock { Text = L.T("Disco mostrado"), VerticalAlignment = VerticalAlignment.Center }, picker },
+                });
+            }
         }
     }
 
@@ -1109,7 +1124,7 @@ public partial class OverlayPage : PageBase
 
     /// <summary>Monta as linhas GPU / VRAM / CPU / RAM só com o que foi escolhido; linha vazia não aparece.
     /// Cada valor leva a chave e o número, para o overlay colorir pelos limites.</summary>
-    private List<OverlayLine> BuildOverlayLines(FrameStats? f, ISet<string> show)
+    private List<OverlayLine> BuildOverlayLines(FrameStats? f, ISet<string> show, string? diskKey)
     {
         var s = BottleneckAnalyzer.Sample(Hub.Monitor, Hub.Gpus.FirstOrDefault(), f);
         var lines = new List<OverlayLine>();
@@ -1164,15 +1179,26 @@ public partial class OverlayPage : PageBase
         if (show.Contains("ram_pct")) ram.Add(P("ram_pct", s.RamPct));
         Line("RAM", ram);
 
-        // Disco: tempo ativo do disco mais ocupado e leitura/escrita somadas (como no Gerenciador de Tarefas).
+        // Disco escolhido no perfil: "DISCO D:  12%  L ...  E ...". Todos: tempo ativo do mais ocupado com a letra dele
+        // ("C: 12%", largura fixa para o overlay não pular) e leitura/escrita somadas (como no Gerenciador de Tarefas).
         if (show.Contains("disk_active") || show.Contains("disk_read") || show.Contains("disk_write"))
         {
-            var d = DiskActivity.Read();
+            var d = DiskActivity.Read(diskKey);
             var disk = new List<OverlaySegment>();
-            if (show.Contains("disk_active")) disk.Add(P("disk_active", d.ActivePct));
+            if (show.Contains("disk_active"))
+            {
+                var pct = P("disk_active", d.ActivePct);
+                if (diskKey == null && d.Disk != null)
+                {
+                    int w = DiskActivity.Disks().Select(k => DiskActivity.DisplayName(k).Length).DefaultIfEmpty(0).Max();
+                    pct = pct with { Text = DiskActivity.DisplayName(d.Disk).PadRight(w) + " " + pct.Text };
+                }
+                disk.Add(pct);
+            }
             if (show.Contains("disk_read")) disk.Add(Seg("disk_read", L.F("L {0}", DiskActivity.FormatRate(d.ReadBps)), d.ReadBps / 1048576));
             if (show.Contains("disk_write")) disk.Add(Seg("disk_write", L.F("E {0}", DiskActivity.FormatRate(d.WriteBps)), d.WriteBps / 1048576));
-            if (disk.Count > 0) lines.Add(new OverlayLine(L.T("DISCO"), disk, "disk"));
+            string label = diskKey == null ? L.T("DISCO") : L.T("DISCO") + " " + DiskActivity.DisplayName(diskKey);
+            if (disk.Count > 0) lines.Add(new OverlayLine(label, disk, "disk"));
         }
 
         // Upscaling ligado: FPS do jogo (capturado) e o que chega na tela (o dobro com geração de quadros).

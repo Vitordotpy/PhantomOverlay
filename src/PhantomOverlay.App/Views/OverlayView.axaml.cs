@@ -164,6 +164,8 @@ public partial class OverlayView : UserControl
     private void BuildRows(IReadOnlyList<OverlayLine> lines)
     {
         while (ORows.Children.Count > lines.Count) ORows.Children.RemoveAt(ORows.Children.Count - 1);
+        // Coluna dos rótulos: 6 letras (GPU, VRAM...) ou mais, se um rótulo for maior (ex.: "DISCO D:").
+        int pad = Math.Max(6, lines.Count > 0 ? lines.Max(l => l.Label.Length) + 1 : 0);
         for (int i = 0; i < lines.Count; i++)
         {
             TextBlock tb;
@@ -171,7 +173,7 @@ public partial class OverlayView : UserControl
             else { tb = new TextBlock(); ORows.Children.Add(tb); }
             var inl = new InlineCollection();
             // Rótulo com largura fixa na coluna (monoespaçada): GPU, VRAM, CPU, RAM alinham.
-            inl.Add(new Run(_horizontal ? lines[i].Label + " " : lines[i].Label.PadRight(6)) { Foreground = LabelBrush(lines[i].Key ?? lines[i].Label) });
+            inl.Add(new Run(_horizontal ? lines[i].Label + " " : lines[i].Label.PadRight(pad)) { Foreground = LabelBrush(lines[i].Key ?? lines[i].Label) });
             for (int p = 0; p < lines[i].Parts.Count; p++)
             {
                 var part = lines[i].Parts[p];
