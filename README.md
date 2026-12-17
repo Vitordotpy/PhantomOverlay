@@ -43,7 +43,7 @@ um botão **CORRIGIR** que instala com um clique. Se o Windows mostrar "O Window
 **JOGOS**
 - **Biblioteca**: detecta jogos da Steam, Epic, GOG e Ubisoft, com perfil por jogo (prioridade, plano de energia, GPU, argumentos de inicialização).
 - **FPS estimado** em jogos populares, **detector de gargalo** ao vivo e por sessão.
-- **Overlay** (estilo RTSS): FPS, frametime, 1% low, gráfico e sensores de GPU/VRAM/CPU/RAM, medido por ETW sem injetar nada no jogo.
+- **Overlay** (estilo RTSS): FPS, frametime, 1% low, gráfico e sensores de GPU/VRAM/CPU/RAM/disco, medido por ETW sem injetar nada no jogo.
   Posição livre em qualquer monitor, tamanho fixo ou pela resolução, fundo ajustável, coluna ou faixa horizontal, cores com limites
   de atenção e crítico (rótulos e valores, com código hex), distância da borda e escolha de quando aparece (sempre, fora da área de
   trabalho ou só com jogo aberto). **Perfis de overlay**: um para todos os jogos e um para cada jogo. Atalho **Ctrl+Shift+O**.

@@ -299,5 +299,8 @@
   "{0} · {1} categorias": "{0} · {1} categories",
   "{0} · {1} livres de {2}": "{0} · {1} free of {2}",
   "Ícones na bandeja": "Tray icons",
-  "Última verificação: {0:dd/MM/yyyy HH:mm}": "Last checked: {0:MM/dd/yyyy HH:mm}"
+  "Última verificação: {0:dd/MM/yyyy HH:mm}": "Last checked: {0:MM/dd/yyyy HH:mm}",
+  "Uso do disco (tempo ativo)": "Disk usage (active time)",
+  "Leitura dos discos": "Disk read",
+  "Escrita dos discos": "Disk write"
 }

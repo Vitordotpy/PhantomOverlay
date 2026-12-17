@@ -459,5 +459,11 @@
   "{0} · testado às {1:HH:mm:ss}": "{0} · probado a las {1:HH:mm:ss}",
   "{0}% de carga": "{0}% de carga",
   "Íon-lítio": "Iones de litio",
-  "ÓTIMO": "MUY BUENO"
+  "ÓTIMO": "MUY BUENO",
+  "L {0}": "L {0}",
+  "E {0}": "E {0}",
+  "DISCO": "DISCO",
+  "Uso (tempo ativo)": "Uso (tiempo activo)",
+  "Leitura (MB/s)": "Lectura (MB/s)",
+  "Escrita (MB/s)": "Escritura (MB/s)"
 }

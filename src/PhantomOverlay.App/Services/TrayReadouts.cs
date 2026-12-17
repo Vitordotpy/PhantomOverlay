@@ -9,7 +9,8 @@ namespace PhantomOverlay.Services;
 
 /// <summary>
 /// Leitura que pode ficar fixa ao lado da bandeja. Label = nome completo (chave de tradução); Short = nome curto na faixa;
-/// Unit = "°C" (convertida para °F se escolhido), "%", "W" ou ""; Rule = chave do limite de cor do overlay.
+/// Unit = "°C" (convertida para °F se escolhido), "%", "W", "MB/s" ou ""; Rule = chave do limite de cor do overlay.
+/// Short é traduzido na hora de desenhar (CPU, GPU... ficam iguais em todos os idiomas).
 /// </summary>
 public sealed record TrayMetric(string Key, string Label, string Short, string Unit, Func<float?> Read, string? Rule = null);
 
@@ -33,6 +34,9 @@ public static class TrayReadouts
         new("gpu.vram", "VRAM em uso", "VRAM", "%", () => GpuSensor(SensorType.Load, "GPU Memory"), "vram_pct"),
         new("ram.load", "RAM em uso", "RAM", "%", () => Hub.Monitor.Rows.FirstOrDefault(r =>
             r.HardwareType == HardwareType.Memory && r.Type == SensorType.Load && r.Name == "Memory")?.RawValue, "ram_pct"),
+        new("disk.active", "Uso do disco (tempo ativo)", "Disco", "%", () => (float?)DiskActivity.Read().ActivePct, "disk_active"),
+        new("disk.read", "Leitura dos discos", "Leitura", "MB/s", () => (float?)(DiskActivity.Read().ReadBps / 1048576), "disk_read"),
+        new("disk.write", "Escrita dos discos", "Escrita", "MB/s", () => (float?)(DiskActivity.Read().WriteBps / 1048576), "disk_write"),
         new("fps", "FPS do jogo em foco", "FPS", "", () => Hub.Frames.Running && OperatingSystem.IsWindows() && Hub.Frames.GetForegroundStats() is { HasFps: true } s ? (float)s.Fps : null, "fps"),
     };
 
@@ -49,6 +53,7 @@ public static class TrayReadouts
             "°C" => Units.FormatTemp(f, "0", space: false),
             "%" => Math.Round(f).ToString("0", CultureInfo.CurrentCulture) + "%",
             "W" => Math.Round(f).ToString("0", CultureInfo.CurrentCulture) + " W",
+            "MB/s" => DiskActivity.FormatRate(f * 1048576.0),
             _ => Math.Round(f).ToString("0", CultureInfo.CurrentCulture),
         };
     }
@@ -154,8 +159,10 @@ public static class TrayReadouts
         {
             var m = All.First(x => x.Key == key);
             float? v = ReadSafe(m);
-            string text = v is float f ? Math.Round(m.Unit == "°C" ? Units.Temp(f) : f).ToString("0", CultureInfo.InvariantCulture) : "–";
-            if (text.Length > 3) text = "99+";
+            string text = v is not float f ? "–"
+                : m.Unit == "MB/s" && f >= 999.5 ? (f / 1024).ToString("0.#", CultureInfo.InvariantCulture) + "G" // 1.2G = 1,2 GB/s
+                : Math.Round(m.Unit == "°C" ? Units.Temp(f) : f).ToString("0", CultureInfo.InvariantCulture);
+            if (text.Length > 4 || (text.Length > 3 && !text.EndsWith('G'))) text = "99+";
             string colorHex = ColorOf(m, v, Hub.Settings.TrayReadoutColor);
             string sig = text + colorHex;
             if (_lastText.TryGetValue(key, out var last) && last == sig) continue;
@@ -242,7 +249,7 @@ public static class TrayReadouts
         bool light = TaskbarBand.LightTaskbar();
         string auto = light ? "#1B1B1B" : "#FFFFFF";
         var items = keys.Select(k => All.First(m => m.Key == k))
-                        .Select(m => { var v = ReadSafe(m); return (Label: m.Short + ":", Value: FormatValue(m, v), Color: ColorOf(m, v, auto)); })
+                        .Select(m => { var v = ReadSafe(m); return (Label: L.T(m.Short) + ":", Value: FormatValue(m, v), Color: ColorOf(m, v, auto)); })
                         .ToList();
 
         string sig = string.Join("|", items) + $"{height}{scale}{horizontal}{light}{_bandHover}";

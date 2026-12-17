@@ -47,7 +47,7 @@ public sealed class OverlayStyle
     /// <summary>Rótulos que podem ter cor própria: chave e texto mostrado no overlay.</summary>
     public static readonly (string Key, string Text)[] Labels =
     {
-        ("fps", "FPS"), ("low1", "1% low"), ("GPU", "GPU"), ("VRAM", "VRAM"), ("CPU", "CPU"), ("RAM", "RAM"), ("game", "Nome do jogo"),
+        ("fps", "FPS"), ("low1", "1% low"), ("GPU", "GPU"), ("VRAM", "VRAM"), ("CPU", "CPU"), ("RAM", "RAM"), ("disk", "Disco"), ("game", "Nome do jogo"),
     };
 
     /// <summary>Cor padrão do nome do jogo (mais apagada que os outros rótulos).</summary>

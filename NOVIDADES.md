@@ -1,3 +1,11 @@
+## Novidades da v0.28
+
+**Uso dos discos no overlay e na barra de tarefas**
+- Novo grupo **Disco** no overlay: tempo ativo (o "%" do Gerenciador de Tarefas, do disco mais ocupado) e leitura/escrita
+  em MB/s somando todos os discos. Com limites de atenção e crítico e cor própria, como os outros itens.
+- Nas leituras da barra de tarefas (texto ou ícones): uso do disco, leitura e escrita.
+- Funciona sem administrador (contadores de desempenho do Windows; no Linux, /proc/diskstats).
+
 ## Novidades da v0.27.1
 
 **Linux: o FPS automático não trava mais launchers**

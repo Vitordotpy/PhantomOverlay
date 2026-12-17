@@ -299,5 +299,8 @@
   "{0} · {1} categorias": "{0} · {1} categorías",
   "{0} · {1} livres de {2}": "{0} · {1} libres de {2}",
   "Ícones na bandeja": "Iconos en la bandeja",
-  "Última verificação: {0:dd/MM/yyyy HH:mm}": "Última comprobación: {0:dd/MM/yyyy HH:mm}"
+  "Última verificação: {0:dd/MM/yyyy HH:mm}": "Última comprobación: {0:dd/MM/yyyy HH:mm}",
+  "Uso do disco (tempo ativo)": "Uso del disco (tiempo activo)",
+  "Leitura dos discos": "Lectura de los discos",
+  "Escrita dos discos": "Escritura de los discos"
 }

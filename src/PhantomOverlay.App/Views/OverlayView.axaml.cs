@@ -171,7 +171,7 @@ public partial class OverlayView : UserControl
             else { tb = new TextBlock(); ORows.Children.Add(tb); }
             var inl = new InlineCollection();
             // Rótulo com largura fixa na coluna (monoespaçada): GPU, VRAM, CPU, RAM alinham.
-            inl.Add(new Run(_horizontal ? lines[i].Label + " " : lines[i].Label.PadRight(6)) { Foreground = LabelBrush(lines[i].Label) });
+            inl.Add(new Run(_horizontal ? lines[i].Label + " " : lines[i].Label.PadRight(6)) { Foreground = LabelBrush(lines[i].Key ?? lines[i].Label) });
             for (int p = 0; p < lines[i].Parts.Count; p++)
             {
                 var part = lines[i].Parts[p];

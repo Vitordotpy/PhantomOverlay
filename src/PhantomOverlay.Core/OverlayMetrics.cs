@@ -7,7 +7,8 @@ public sealed record OverlayMetric(string Key, string Group, string Label, bool 
 public sealed record OverlaySegment(string Key, string Text, double? Value);
 
 /// <summary>Linha do overlay já pronta para mostrar (ex.: "GPU" · 98%  65 °C  2790 MHz).</summary>
-public sealed record OverlayLine(string Label, IReadOnlyList<OverlaySegment> Parts)
+/// <summary>Key = chave da cor do rótulo (OverlayStyle.Labels) quando o texto mostrado é traduzido (ex.: "DISCO").</summary>
+public sealed record OverlayLine(string Label, IReadOnlyList<OverlaySegment> Parts, string? Key = null)
 {
     public string Value => string.Join("  ", Parts.Select(p => p.Text));
 }
@@ -62,6 +63,10 @@ public static class OverlayMetrics
         new("ram_used", "RAM", "Usada (GB)", true),
         new("ram_pct", "RAM", "Uso (%)", false),
 
+        new("disk_active", "Disco", "Uso (tempo ativo)", false),
+        new("disk_read", "Disco", "Leitura (MB/s)", false),
+        new("disk_write", "Disco", "Escrita (MB/s)", false),
+
         new("game", "Outros", "Nome do jogo", true),
         new("clock", "Outros", "Hora", false),
     };
@@ -88,6 +93,9 @@ public static class OverlayMetrics
         new("cpu_clock", "GHz", null, null),
         new("cpu_power", "W", null, null),
         new("ram_pct", "%", 85, 95),
+        new("disk_active", "%", 80, 95),
+        new("disk_read", "MB/s", null, null),
+        new("disk_write", "MB/s", null, null),
     };
 
     public static OverlayRuleInfo? RuleInfo(string key) => Rules.FirstOrDefault(r => r.Key == key);
@@ -96,7 +104,7 @@ public static class OverlayMetrics
     public static string LabelOf(string key)
     {
         var m = All.FirstOrDefault(x => x.Key == key);
-        return m == null ? key : m.Group is "FPS" or "Outros" ? L.T(m.Label) : $"{m.Group} · {L.T(m.Label)}";
+        return m == null ? key : m.Group is "FPS" or "Outros" ? L.T(m.Label) : $"{L.T(m.Group)} · {L.T(m.Label)}";
     }
 
     /// <summary>Unidade mostrada para os limites: "°C" vira "°F" se o usuário escolheu Fahrenheit (os limites ficam guardados em °C).</summary>

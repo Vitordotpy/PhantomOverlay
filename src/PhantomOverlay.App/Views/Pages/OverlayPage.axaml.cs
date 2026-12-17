@@ -1164,6 +1164,17 @@ public partial class OverlayPage : PageBase
         if (show.Contains("ram_pct")) ram.Add(P("ram_pct", s.RamPct));
         Line("RAM", ram);
 
+        // Disco: tempo ativo do disco mais ocupado e leitura/escrita somadas (como no Gerenciador de Tarefas).
+        if (show.Contains("disk_active") || show.Contains("disk_read") || show.Contains("disk_write"))
+        {
+            var d = DiskActivity.Read();
+            var disk = new List<OverlaySegment>();
+            if (show.Contains("disk_active")) disk.Add(P("disk_active", d.ActivePct));
+            if (show.Contains("disk_read")) disk.Add(Seg("disk_read", L.F("L {0}", DiskActivity.FormatRate(d.ReadBps)), d.ReadBps / 1048576));
+            if (show.Contains("disk_write")) disk.Add(Seg("disk_write", L.F("E {0}", DiskActivity.FormatRate(d.WriteBps)), d.WriteBps / 1048576));
+            if (disk.Count > 0) lines.Add(new OverlayLine(L.T("DISCO"), disk, "disk"));
+        }
+
         // Upscaling ligado: FPS do jogo (capturado) e o que chega na tela (o dobro com geração de quadros).
         if (UpscaleService.Running && UpscaleService.Stats is { } up && up.CaptureFps > 0)
             Line("SCALE", new List<OverlaySegment> { Seg("upscale", $"{up.CaptureFps:0} → {up.OutputFps:0} FPS") });
