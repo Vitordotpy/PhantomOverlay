@@ -8,6 +8,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>PhantomOverlay</RootNamespace>
+    <!-- Nome do produto igual ao do app nos arquivos assinados (exigência da SignPath). -->
+    <Product>PhantomOverlay</Product>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Sempre otimizado: o PHANTOM BENCH e os stress tests precisam do JIT otimizado também em Debug -->
     <Optimize>true</Optimize>

@@ -6,6 +6,9 @@ name: Publicar release
 # A versão da tag vai para o app e para o instalador (-p:Version=X.Y.Z); o app compara com ela para se atualizar.
 # Anexos: PhantomOverlay-Setup-win-x64.exe, PhantomOverlay-Setup-linux-x64, PhantomOverlay-portable-win-x64.zip,
 #         PhantomOverlay-portable-linux-x64.tar.gz e SHA256SUMS.txt ("<sha256>  <arquivo>"); notas = NOVIDADES.md.
+# Assinatura digital (Windows, SignPath Foundation): só com a variável de repositório SIGNPATH_ORGANIZATION_ID e o secret
+# SIGNPATH_API_TOKEN (passo a passo em docs/ASSINATURA.md). O app é assinado antes de entrar no instalador e na versão
+# portátil; o instalador, depois. Cada pedido espera a aprovação manual no site da SignPath.
 on:
   push:
     tags: ['v*']
@@ -82,6 +85,45 @@ jobs:
           # Símbolos nativos do SkiaSharp/HarfBuzz (~100 MB) não servem ao usuário.
           Get-ChildItem artifacts/app-$env:RID -Recurse -Include *.pdb, *.dbg | Remove-Item -Force
 
+      # ---- Assinatura do app (Windows, SignPath; desligada sem SIGNPATH_ORGANIZATION_ID) ----
+      - name: Assinatura do app - enviar os arquivos
+        id: unsigned-app
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-app-${{ matrix.rid }}
+          path: |
+            artifacts/app-${{ matrix.rid }}/PhantomOverlay.exe
+            artifacts/app-${{ matrix.rid }}/PhantomOverlay.dll
+            artifacts/app-${{ matrix.rid }}/PhantomOverlay.Core.dll
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Assinatura do app - pedido na SignPath (aguarda aprovação)
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'PhantomOverlay' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: artifacts/signed-app
+
+      - name: Assinatura do app - usar os arquivos assinados
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          foreach ($f in 'PhantomOverlay.exe', 'PhantomOverlay.dll', 'PhantomOverlay.Core.dll') {
+            Copy-Item "artifacts/signed-app/$f" "artifacts/app-$env:RID/$f" -Force
+            $s = Get-AuthenticodeSignature "artifacts/app-$env:RID/$f"
+            Write-Host "$f : $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "Assinatura inválida em $f ($($s.Status))." }
+          }
+
       - name: Teste de fumaça (Linux)
         if: runner.os == 'Linux'
         shell: bash
@@ -109,6 +151,40 @@ jobs:
           dotnet publish src/PhantomOverlay.Installer/PhantomOverlay.Installer.csproj -c Release -r $env:RID --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:Version=$env:VERSION `
             "-p:PayloadZip=$PWD/artifacts/app-$env:RID.zip" -o artifacts/setup-$env:RID -nologo
+
+      # ---- Assinatura do instalador (Windows, SignPath; desligada sem SIGNPATH_ORGANIZATION_ID) ----
+      - name: Assinatura do instalador - enviar o arquivo
+        id: unsigned-setup
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-setup-${{ matrix.rid }}
+          path: artifacts/setup-${{ matrix.rid }}/PhantomOverlay-Setup.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Assinatura do instalador - pedido na SignPath (aguarda aprovação)
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'PhantomOverlay' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.unsigned-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: artifacts/signed-setup
+
+      - name: Assinatura do instalador - usar o arquivo assinado
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          Copy-Item artifacts/signed-setup/PhantomOverlay-Setup.exe artifacts/setup-$env:RID/PhantomOverlay-Setup.exe -Force
+          $s = Get-AuthenticodeSignature artifacts/setup-$env:RID/PhantomOverlay-Setup.exe
+          Write-Host "PhantomOverlay-Setup.exe : $($s.Status) $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne 'Valid') { throw "Assinatura inválida no instalador ($($s.Status))." }
 
       - name: Montar os anexos (Windows)
         if: runner.os == 'Windows'
