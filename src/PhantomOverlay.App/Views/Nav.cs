@@ -50,6 +50,7 @@ public static class Nav
             new("Apps", "Instalar apps", MaterialIconKind.PackageDown),
             new("Driver", "Drivers", MaterialIconKind.Chip, WindowsOnly: true),
             new("Integ", "Integração", MaterialIconKind.LightbulbOnOutline),
+            new("Share", "Compartilhar tela", MaterialIconKind.MonitorShare),
         }),
         new("MAKER", new NavItem[]
         {

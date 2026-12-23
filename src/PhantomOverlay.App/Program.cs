@@ -9,7 +9,9 @@ internal static class Program
     public static int Main(string[] args)
     {
         // Uma única instância: abrir de novo só traz a janela que já está aberta para a frente.
-        bool devShot = args.Contains("--screenshot"); // captura de desenvolvimento: roda ao lado de uma instância aberta
+        // Captura de desenvolvimento e testes do compartilhamento de tela: rodam ao lado de uma instância aberta.
+        bool devShot = args.Contains("--screenshot") || args.Contains("--share-host") || args.Contains("--share-join")
+                       || args.Contains("--share-test-window");
         AppSettings.ReadOnly = devShot; // e não grava nas configurações reais
         if (!devShot && !SingleInstance.TryAcquire())
         {

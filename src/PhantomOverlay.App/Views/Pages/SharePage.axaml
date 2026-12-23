@@ -1,0 +1,199 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+                x:Class="PhantomOverlay.Views.Pages.SharePage">
+
+    <pages:PageBase.Styles>
+        <Style Selector="TextBlock.stat">
+            <Setter Property="FontFamily" Value="{DynamicResource Mono}"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="Foreground" Value="{DynamicResource Faint}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.note">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Border.row">
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="12,9"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="36,30,36,30">
+            <StackPanel Margin="0,0,0,20">
+                <TextBlock Text="Compartilhar tela" Classes="h1"/>
+                <TextBlock Text="Mostre a sua tela ou o jogo para quem tem o PhantomOverlay na mesma rede, sem servidor e com criptografia de ponta a ponta" Classes="sub"/>
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,14,*" Margin="0,0,0,14">
+                <!-- ===== Hospedar ===== -->
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Text="HOSPEDAR" Classes="label"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
+                            <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="#6B6B6B" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="StatusText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock x:Name="ErrorText" Foreground="#FF5A5A" TextWrapping="Wrap" Margin="20,6,0,0" IsVisible="False"/>
+
+                        <TextBlock Text="NOME DA SALA" Classes="label" Margin="0,16,0,6"/>
+                        <TextBox x:Name="TxtRoom" MaxLength="40" Width="320" HorizontalAlignment="Left"/>
+
+                        <TextBlock Text="O QUE MOSTRAR" Classes="label" Margin="0,16,0,6"/>
+                        <RadioButton x:Name="RbSrcScreen" GroupName="ShareSrc" IsChecked="True" IsCheckedChanged="Source_Changed">
+                            <TextBlock Text="Tela inteira"/>
+                        </RadioButton>
+                        <ComboBox x:Name="CmbMonitor" Classes="nopersist" Width="320" Margin="28,4,0,0" SelectionChanged="Monitor_Changed"/>
+                        <RadioButton x:Name="RbSrcWindow" GroupName="ShareSrc" Margin="0,10,0,0" IsCheckedChanged="Source_Changed">
+                            <TextBlock Text="Só a janela do jogo (ou de outro programa)"/>
+                        </RadioButton>
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="28,4,0,0">
+                            <ComboBox x:Name="CmbWindow" Classes="nopersist" Width="320" SelectionChanged="Window_Changed"/>
+                            <Button Classes="outline" Content="ATUALIZAR" Padding="14,7" Click="BtnRefreshWindows_Click"/>
+                        </StackPanel>
+                        <RadioButton x:Name="RbSrcTest" GroupName="ShareSrc" Margin="0,10,0,0" IsCheckedChanged="Source_Changed">
+                            <TextBlock Text="Imagem de teste (para conferir a conexão sem mostrar a tela)"/>
+                        </RadioButton>
+
+                        <TextBlock Text="QUALIDADE" Classes="label" Margin="0,16,0,8"/>
+                        <WrapPanel>
+                            <RadioButton x:Name="RbRes720" Classes="chip" GroupName="ShareRes" Content="720p" Margin="0,0,6,6" IsCheckedChanged="Quality_Changed"/>
+                            <RadioButton x:Name="RbRes1080" Classes="chip" GroupName="ShareRes" Content="1080p" Margin="0,0,6,6" IsChecked="True" IsCheckedChanged="Quality_Changed"/>
+                            <RadioButton x:Name="RbResSrc" Classes="chip" GroupName="ShareRes" Content="Original" Margin="0,0,18,6" IsCheckedChanged="Quality_Changed"/>
+                            <RadioButton x:Name="RbFps30" Classes="chip" GroupName="ShareFps" Content="30 FPS" Margin="0,0,6,6" IsCheckedChanged="Quality_Changed"/>
+                            <RadioButton x:Name="RbFps60" Classes="chip" GroupName="ShareFps" Content="60 FPS" Margin="0,0,6,6" IsChecked="True" IsCheckedChanged="Quality_Changed"/>
+                        </WrapPanel>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0" Width="320" HorizontalAlignment="Left">
+                            <TextBlock Text="TAXA DE BITS" Classes="label"/>
+                            <TextBlock Grid.Column="1" x:Name="BitrateText" FontFamily="{DynamicResource Mono}"/>
+                        </Grid>
+                        <Slider x:Name="SldBitrate" Minimum="2" Maximum="40" Value="12" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Width="320" HorizontalAlignment="Left" ValueChanged="Bitrate_Changed"/>
+                        <TextBlock Classes="hint" Text="Rede cabeada: 10 a 20 Mbit/s em 1080p60. Wi-Fi: 6 a 10."/>
+                        <TextBlock Text="CODIFICADOR" Classes="label" Margin="0,14,0,6"/>
+                        <ComboBox x:Name="CmbEncoder" Width="320" SelectionChanged="Encoder_Changed"/>
+
+                        <Button x:Name="BtnToggle" Classes="primary" Margin="0,18,0,0" Padding="22,11" Click="BtnToggle_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon x:Name="ToggleIcon" Kind="MonitorShare"/>
+                                <TextBlock x:Name="ToggleText" Text="ABRIR SALA"/>
+                            </StackPanel>
+                        </Button>
+
+                        <StackPanel x:Name="InvitePanel" Margin="0,18,0,0" IsVisible="False">
+                            <TextBlock Text="CONVITE" Classes="label"/>
+                            <TextBlock Classes="note" Margin="0,4,0,8" Text="Quem estiver na mesma rede vê a sala na lista e só precisa da chave. De fora da lista, use o código completo."/>
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                                <TextBlock Text="Chave" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <SelectableTextBlock x:Name="KeyText" Grid.Column="1" FontFamily="{DynamicResource Mono}" FontSize="20" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="1" Text="Código" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,6,12,0"/>
+                                <SelectableTextBlock x:Name="CodeText" Grid.Row="1" Grid.Column="1" FontFamily="{DynamicResource Mono}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+                                <Button Classes="outline" Padding="14,7" Click="BtnCopyCode_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <mi:MaterialIcon Kind="ContentCopy" Width="14" Height="14"/>
+                                        <TextBlock Text="COPIAR CÓDIGO"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="outline" Content="NOVA CHAVE" Padding="14,7" Click="BtnNewKey_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="OtherAddresses" Classes="hint" Margin="0,8,0,0" IsVisible="False"/>
+                            <TextBlock x:Name="FirewallText" Classes="hint" Margin="0,4,0,0" IsVisible="False"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== Ao vivo e espectadores ===== -->
+                <StackPanel Grid.Column="2" Spacing="14">
+                    <!-- ===== Assistir ===== -->
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="ASSISTIR" Classes="label"/>
+                            <TextBlock Text="SALAS NA REDE" Classes="label" Margin="0,12,0,0"/>
+                            <TextBlock x:Name="NoRooms" Classes="note" Margin="0,6,0,0" Text="Procurando salas na rede local..."/>
+                            <StackPanel x:Name="RoomList" Spacing="8" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="BrowseError" Foreground="#FFC24B" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="False"/>
+
+                            <TextBlock Text="CHAVE OU CÓDIGO DA SALA" Classes="label" Margin="0,16,0,6"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="TxtCode" Classes="nopersist" PlaceholderText="ABCD-EFGH-JKMN-PQRS"/>
+                                <Button Grid.Column="1" Classes="primary" Content="ENTRAR" Padding="18,8" Margin="8,0,0,0" Click="BtnJoinCode_Click"/>
+                            </Grid>
+                            <TextBlock Classes="hint" Margin="0,6,0,0" Text="Com a sala na lista acima, basta a chave. Fora da lista, cole o código completo (endereço:porta/chave)."/>
+                            <TextBlock x:Name="JoinError" Foreground="#FF5A5A" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="False"/>
+                            <TextBlock Text="SEU NOME" Classes="label" Margin="0,14,0,6"/>
+                            <TextBox x:Name="TxtName" MaxLength="40"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="AO VIVO" Classes="label"/>
+                            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" Margin="0,10,0,0">
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="VÍDEO" Classes="label"/>
+                                    <TextBlock x:Name="StatRes" Classes="stat" Text="—"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="0,0,0,12">
+                                    <TextBlock Text="FPS" Classes="label"/>
+                                    <TextBlock x:Name="StatFps" Classes="stat" Text="—"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="0,0,0,12">
+                                    <TextBlock Text="TAXA" Classes="label"/>
+                                    <TextBlock x:Name="StatKbps" Classes="stat" Text="—"/>
+                                    <TextBlock Classes="hint" Text="Mbit/s"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
+                                    <TextBlock Text="CODIFICADOR" Classes="label"/>
+                                    <TextBlock x:Name="StatEncoder" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Text="—"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="2">
+                                    <TextBlock Text="CODIFICAÇÃO" Classes="label"/>
+                                    <TextBlock x:Name="StatEncMs" Classes="stat" Text="—"/>
+                                    <TextBlock Classes="hint" Text="ms por quadro"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="EncoderNotes" Classes="hint" Margin="0,8,0,0" IsVisible="False"/>
+                            <TextBlock x:Name="CiscoNotice" Classes="hint" Margin="0,4,0,0" IsVisible="False" Text="OpenH264 Video Codec provided by Cisco Systems, Inc."/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="QUEM ESTÁ ASSISTINDO" Classes="label"/>
+                            <TextBlock x:Name="NoViewers" Classes="note" Margin="0,10,0,0" Text="Ninguém ainda."/>
+                            <StackPanel x:Name="ViewerList" Spacing="8" Margin="0,10,0,0"/>
+                            <TextBlock Classes="hint" Margin="0,10,0,0" Text="Expulsar fecha a conexão da pessoa e ela não consegue voltar enquanto a sala estiver aberta. Para trocar a chave de todo mundo, use NOVA CHAVE."/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== Como funciona ===== -->
+            <Border Classes="card">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="COMO FUNCIONA" Classes="label"/>
+                    <TextBlock TextWrapping="Wrap" Text="1. Quem hospeda escolhe o que mostrar e abre a sala. O app anuncia a sala na rede local e mostra a chave."/>
+                    <TextBlock TextWrapping="Wrap" Text="2. Quem assiste abre esta mesma tela, vê a sala na lista, digita a chave e clica em ENTRAR. O vídeo abre numa janela própria (F11 ou clique duplo: tela cheia)."/>
+                    <TextBlock TextWrapping="Wrap" Text="3. Só entra quem tem a chave. O vídeo vai direto de um PC para o outro (WebRTC, cifrado com DTLS-SRTP), comprimido em H.264 pela placa de vídeo quando ela oferece."/>
+                    <TextBlock Classes="hint" Margin="0,4,0,0" Text="Por enquanto, só na mesma rede (casa, LAN house). Convite pela internet vem na próxima versão."/>
+                    <TextBlock x:Name="LinuxNote" Classes="hint" IsVisible="False"
+                               Text="Linux: a captura usa o X11 (sessões Wayland só mostram as janelas do XWayland). Sem codificador na placa de vídeo, o app baixa uma vez o OpenH264 do site da Cisco (cerca de 0,6 MB)."/>
+                    <TextBlock x:Name="WindowsNote" Classes="hint" IsVisible="False"
+                               Text="Windows: na primeira vez, o app libera a si mesmo no firewall para redes privadas. Se a sua rede estiver como Pública, mude para Privada nas configurações de rede do Windows."/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</pages:PageBase>
