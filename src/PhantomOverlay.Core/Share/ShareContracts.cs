@@ -1,0 +1,126 @@
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+
+namespace PhantomOverlay.Share;
+
+// Compartilhar tela (issue #28, fase 1: LAN). Quem hospeda cria uma sala (ShareHost), quem assiste entra pelo próprio app
+// (ShareClient). Sem servidor: a sinalização é direta por TCP na rede local (ShareSignaling, cifrada com a chave da sala),
+// o vídeo vai por WebRTC (SIPSorcery: ICE + DTLS-SRTP), H.264 pela placa de vídeo (FFmpeg embutido) ou por software.
+// As fases seguintes trocam só a sinalização (Nostr, código manual: #29) e acrescentam repasse/TURN (#30) e áudio (#31).
+
+public enum ShareSourceKind { Screen, Window, TestPattern }
+
+/// <summary>O que compartilhar: um monitor (índice na lista do sistema), uma janela (XID/HWND) ou o padrão de teste.</summary>
+public sealed record ShareSource(ShareSourceKind Kind, int Monitor = 0, nint Window = 0, string Title = "");
+
+/// <summary>Qualidade escolhida por quem hospeda (vale para todos os espectadores).</summary>
+public sealed class ShareQuality
+{
+    /// <summary>Altura máxima do vídeo (720 ou 1080); 0 = a resolução da fonte (limitada a 1440).</summary>
+    public int MaxHeight { get; set; } = 1080;
+    public int Fps { get; set; } = 60;
+    /// <summary>Taxa de bits do vídeo em kbit/s.</summary>
+    public int BitrateKbps { get; set; } = 12000;
+    /// <summary>Codificador: "auto" ou um de H264Encoders (nvenc, vaapi, amf, mf, mf-sw, openh264).</summary>
+    public string Encoder { get; set; } = "auto";
+
+    public ShareQuality Clone() => (ShareQuality)MemberwiseClone();
+
+    /// <summary>Tamanho do vídeo para uma fonte WxH: cabe na altura máxima, mantém a proporção, lados pares.</summary>
+    public (int W, int H) OutputSize(int srcW, int srcH)
+    {
+        int maxH = MaxHeight <= 0 ? 1440 : MaxHeight;
+        double scale = Math.Min(1.0, (double)maxH / Math.Max(1, srcH));
+        // Largura também limitada (telas ultrawide): no máximo 16:9 da altura máxima * 1,34 (~21:9).
+        scale = Math.Min(scale, maxH * 16.0 / 9.0 * 1.34 / Math.Max(1, srcW));
+        int w = Math.Max(2, (int)Math.Round(srcW * scale) & ~1), h = Math.Max(2, (int)Math.Round(srcH * scale) & ~1);
+        return (w, h);
+    }
+}
+
+/// <summary>Sala anunciada na rede local (descoberta automática).</summary>
+public sealed record ShareRoomInfo(string RoomId, string Name, string HostName, string Address, int Port, DateTime SeenUtc)
+{
+    public string Endpoint => $"{Address}:{Port}";
+}
+
+/// <summary>Espectador visto por quem hospeda.</summary>
+public sealed record ShareViewerInfo(string Id, string Name, string Address, string State, DateTime JoinedUtc, double Kbps, double RttMs);
+
+/// <summary>Números de quem hospeda, atualizados a cada segundo.</summary>
+public sealed record ShareHostStats(int Width, int Height, double CaptureFps, double EncodeMs, double Kbps, string Encoder, bool Hardware, int Viewers);
+
+/// <summary>Números de quem assiste, atualizados a cada segundo.</summary>
+public sealed record ShareViewerStats(int Width, int Height, double Fps, double Kbps, double LatencyMs, double StampLatencyMs, double DecodeMs,
+    double RttMs, int Lost, string Decoder, long Frames, long Received = 0, bool WaitingKey = false);
+
+/// <summary>
+/// Chave da sala e código de convite. A chave tem 80 bits aleatórios, escrita em 16 letras/números (base32 sem I, L, O, U)
+/// em grupos de 4. O código junta endereço e chave: "192.168.0.15:47810/ABCD-EFGH-JKMN-PQRS". Nas próximas fases o mesmo
+/// código vai num link phantomoverlay://sala/... (#29).
+/// </summary>
+public static class ShareCode
+{
+    private const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+    public static string NewKey()
+    {
+        Span<byte> b = stackalloc byte[10];
+        RandomNumberGenerator.Fill(b);
+        var chars = new char[16];
+        // 80 bits = 16 grupos de 5 bits
+        int bit = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            int v = 0;
+            for (int k = 0; k < 5; k++, bit++) v = (v << 1) | ((b[bit / 8] >> (7 - bit % 8)) & 1);
+            chars[i] = Alphabet[v];
+        }
+        return Pretty(new string(chars));
+    }
+
+    /// <summary>Normaliza o que a pessoa digitou (minúsculas, espaços, O→0, I/L→1) e põe os hífens. null se inválida.</summary>
+    public static string? NormalizeKey(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var sb = new System.Text.StringBuilder();
+        foreach (char ch in text.ToUpperInvariant())
+        {
+            char c = ch switch { 'O' => '0', 'I' or 'L' => '1', 'U' => 'V', _ => ch };
+            if (Alphabet.Contains(c)) sb.Append(c);
+            else if (c is '-' or ' ' or '\t') continue;
+            else return null;
+        }
+        return sb.Length == 16 ? Pretty(sb.ToString()) : null;
+    }
+
+    private static string Pretty(string k16) => $"{k16[..4]}-{k16[4..8]}-{k16[8..12]}-{k16[12..]}";
+
+    /// <summary>Bytes da chave (para derivar as chaves da cifra). A forma com hífens é a canônica.</summary>
+    public static byte[] KeyBytes(string key) => System.Text.Encoding.ASCII.GetBytes(NormalizeKey(key) ?? throw new ArgumentException("chave inválida"));
+
+    public static string Format(string address, int port, string key) => $"{address}:{port}/{key}";
+
+    private static readonly Regex Endpoint = new(@"(?<host>\d{1,3}(?:\.\d{1,3}){3}|\[[0-9A-Fa-f:]+\]|[A-Za-z0-9][A-Za-z0-9.\-]*):(?<port>\d{2,5})", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Lê um código colado: "ip:porta/CHAVE", "phantomoverlay://sala/lan/ip:porta/CHAVE" ou só "ip:porta" e a chave
+    /// separada. Devolve false com o motivo (traduzido).
+    /// </summary>
+    public static bool TryParse(string? text, out string host, out int port, out string key, out string? error)
+    {
+        host = ""; port = 0; key = ""; error = null;
+        text = (text ?? "").Trim();
+        if (text.StartsWith("phantomoverlay://", StringComparison.OrdinalIgnoreCase))
+            text = text["phantomoverlay://".Length..].Replace("sala/lan/", "", StringComparison.OrdinalIgnoreCase);
+        var m = Endpoint.Match(text);
+        if (!m.Success) { error = L.T("O código precisa ter o endereço e a porta de quem hospeda (ex.: 192.168.0.15:47810)."); return false; }
+        host = m.Groups["host"].Value.Trim('[', ']');
+        if (!int.TryParse(m.Groups["port"].Value, out port) || port < 1 || port > 65535) { error = L.T("Porta inválida no código."); return false; }
+        string rest = (text[..m.Index] + " " + text[(m.Index + m.Length)..]).Replace('/', ' ').Trim();
+        var k = NormalizeKey(rest);
+        if (k == null) { error = L.T("A chave da sala (16 letras e números) está faltando ou incompleta."); return false; }
+        key = k;
+        return true;
+    }
+}

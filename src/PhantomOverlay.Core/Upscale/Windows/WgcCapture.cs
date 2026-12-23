@@ -23,7 +23,7 @@ internal sealed unsafe class WgcCapture : IDisposable
     private static readonly Guid IID_ID3D11Texture2D = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
 
     // Slots das vtables: IUnknown 0-2, IInspectable 3-5, métodos da interface a partir do 6.
-    private const int ItemInterop_CreateForWindow = 3;
+    private const int ItemInterop_CreateForWindow = 3, ItemInterop_CreateForMonitor = 4;
     private const int Item_get_Size = 7;
     private const int PoolStatics2_CreateFreeThreaded = 6;
     private const int Pool_Recreate = 6, Pool_TryGetNextFrame = 7, Pool_CreateCaptureSession = 10;
@@ -81,15 +81,19 @@ internal sealed unsafe class WgcCapture : IDisposable
         finally { Com.Release(ref statics); }
     }
 
-    public WgcCapture(ID3D11Device device, nint hwnd, bool captureCursor)
+    public WgcCapture(ID3D11Device device, nint hwnd, bool captureCursor) : this(device, hwnd, captureCursor, monitor: false) { }
+
+    /// <summary><paramref name="monitor"/> = <paramref name="handle"/> é um HMONITOR (tela inteira, usado pelo compartilhamento de tela).</summary>
+    public WgcCapture(ID3D11Device device, nint handle, bool captureCursor, bool monitor)
     {
+        nint hwnd = handle;
         try
         {
             using (var dxgi = device.QueryInterface<IDXGIDevice>())
                 Com.Check(Native.CreateDirect3D11DeviceFromDXGIDevice(dxgi.NativePointer, out _device), "CreateDirect3D11DeviceFromDXGIDevice");
 
             nint interop = Factory("Windows.Graphics.Capture.GraphicsCaptureItem", IID_IGraphicsCaptureItemInterop);
-            try { Com.Check(Com.CallPtrGuidOut(interop, ItemInterop_CreateForWindow, hwnd, IID_IGraphicsCaptureItem, out _item), "CreateForWindow"); }
+            try { Com.Check(Com.CallPtrGuidOut(interop, monitor ? ItemInterop_CreateForMonitor : ItemInterop_CreateForWindow, hwnd, IID_IGraphicsCaptureItem, out _item), monitor ? "CreateForMonitor" : "CreateForWindow"); }
             finally { Com.Release(ref interop); }
 
             Com.Check(Com.GetSize(_item, Item_get_Size, out _poolSize), "GraphicsCaptureItem.Size");
