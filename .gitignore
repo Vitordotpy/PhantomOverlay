@@ -19,3 +19,5 @@ artifacts/
 
 # Drivers seriais embutidos (MAKER): as DLLs fazem parte dos pacotes assinados
 !src/PhantomOverlay.Core/Drivers/**
+# FFmpeg do compartilhamento de tela (tools/build_ffmpeg.sh), vai no pacote
+!src/PhantomOverlay.Core/Share/Native/**
