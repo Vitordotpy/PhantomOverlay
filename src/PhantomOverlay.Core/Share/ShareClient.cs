@@ -14,7 +14,10 @@ namespace PhantomOverlay.Share;
 /// Quem assiste: conecta na sala (sinalização TCP cifrada com a chave), responde à oferta WebRTC, recebe o H.264 e
 /// decodifica numa thread própria, entregando cada quadro em BGRA para a janela. Mede FPS, taxa, perdas e o atraso
 /// (relógio do host estimado por ping no canal de dados; o carimbo de tempo do padrão de teste, se houver, dá o atraso
-/// exato no mesmo PC). Se um pacote se perde, descarta até o próximo quadro-chave e pede um ao host (sem imagem borrada).
+/// exato no mesmo PC).
+/// Perdas: um quadro com buraco (número de sequência RTP pulado, pedaço de NAL faltando) ou que o decodificador recusa
+/// não vai para a tela; tudo é descartado até o próximo quadro-chave, pedido ao host por RTCP PLI (no máximo um a cada
+/// 300 ms, repetido enquanto não chega). Enquanto isso a janela continua mostrando o último quadro bom.
 /// </summary>
 public sealed class ShareClient : IDisposable
 {
@@ -31,18 +34,43 @@ public sealed class ShareClient : IDisposable
     private string? _closeReason;
 
     // Estado da recepção
-    private volatile bool _needKey = true, _gap;
-    private int _lastSeq = -1;
+    private volatile bool _needKey = true;
     private long _keyAskedAt;
+    private readonly H264Depacketizer _depack = new();
+    private readonly List<H264Depacketizer.Frame> _assembled = new();
+    private readonly RtpNackBuffer _nack;
+    private readonly LossyRelay? _relay;
+    private uint _remoteSsrc;
+
+    // Recuperação de perdas (acumulado desde a conexão)
+    private long _keyRequests, _freezes, _recoveries;
+    private double _recoverySumMs, _recoveryMaxMs, _frozenMs;
+    private long _freezeStartUs; // 0 = sem congelamento em curso
+
+    /// <summary>
+    /// Só para testes: PHANTOM_SHARE_DROP=5 faz o vídeo passar por um repasse UDP local que perde 5% dos pacotes RTP antes
+    /// do SRTP (como uma rede ruim), para medir a recuperação sem precisar de uma rede ruim. PHANTOM_SHARE_NACK=0 desliga
+    /// o pedido de reenvio (para comparar só com o PLI).
+    /// </summary>
+    private static readonly double DropPercent =
+        double.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHARE_DROP"), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double d) ? Math.Clamp(d, 0, 100) : 0;
+
+    public ShareClient()
+    {
+        _nack = new RtpNackBuffer(Environment.GetEnvironmentVariable("PHANTOM_SHARE_NACK") != "0", () => _rttMs, Deliver, SendNack);
+        if (DropPercent > 0) _relay = new LossyRelay(DropPercent);
+    }
     private double _clockOffsetUs = double.NaN, _rttMs = double.NaN;
 
     // Medições (zeradas a cada segundo)
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private double _statAt;
-    private int _statFrames, _lost, _w, _h;
+    private int _statFrames, _w, _h;
     private long _statBytes, _frames, _received;
     private readonly object _statLock = new();
     private double _latSum, _stampSum, _decSum;
+    private int _statsLogTick;
     private int _latN, _stampN;
 
     public string RoomName { get; private set; } = "";
@@ -63,9 +91,8 @@ public sealed class ShareClient : IDisposable
     public static string ClientId { get; } = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
         Environment.MachineName + "|" + Environment.UserName + "|" + AppSettings.Folder)))[..16];
 
-    /// <summary>Conecta e espera o vídeo começar (até ~15 s). Lança exceção com mensagem traduzida.</summary>
     /// <summary>
-    /// Conecta fora da thread de quem chamou (em geral, a da interface): assim nenhum await do SIPSorcery ou daqui continua
+    /// Conecta e espera o vídeo começar (até ~20 s). Lança exceção com mensagem traduzida. Conecta fora da thread de quem chamou (em geral, a da interface): assim nenhum await do SIPSorcery ou daqui continua
     /// no contexto da interface, e a recepção dos pacotes nunca disputa a thread com o desenho da janela.
     /// </summary>
     public Task ConnectAsync(string host, int port, string key, string viewerName, CancellationToken ct = default) =>
@@ -74,6 +101,9 @@ public sealed class ShareClient : IDisposable
     private async Task ConnectCoreAsync(string host, int port, string key, string viewerName, CancellationToken ct)
     {
         Endpoint = $"{host}:{port}";
+        AppLog.Secret(key);
+        AppLog.Info("Share", $"Assistir: conectando em {AppLog.Ip(host)}:{port} como \"{viewerName}\"" +
+                             (_relay != null ? $" (teste: perdendo {DropPercent}% dos pacotes de vídeo)" : ""));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
         linked.CancelAfter(TimeSpan.FromSeconds(20));
         var token = linked.Token;
@@ -82,6 +112,7 @@ public sealed class ShareClient : IDisposable
         catch (Exception ex) when (ex is SocketException or OperationCanceledException)
         {
             tcp.Dispose();
+            AppLog.Warn("Share", $"Assistir: TCP para {AppLog.Ip(host)}:{port} falhou: {ex.Message}");
             throw new InvalidOperationException(L.F("Não foi possível conectar em {0}: a sala está aberta e na mesma rede?", Endpoint), ex);
         }
         _ch = new SignalingChannel(tcp);
@@ -101,17 +132,18 @@ public sealed class ShareClient : IDisposable
             if (welcome.Str("t") == "denied") throw Denied(welcome.Str("reason"));
             if (welcome.Str("t") != "welcome") throw new InvalidOperationException(L.T("Resposta inesperada da sala."));
             HostName = welcome.Str("host");
+            AppLog.Info("Share", $"Assistir: entrou na sala \"{RoomName}\" de {HostName}; negociando o vídeo (WebRTC)");
 
             var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var pc = ShareRtc.Create(sender: false);
             _pc = pc;
             pc.onicecandidate += c =>
             {
-                if (c != null) _ = SafeSend(ShareRtc.Candidate(c));
+                if (c != null && _relay == null) _ = SafeSend(ShareRtc.Candidate(c));
             };
             pc.onconnectionstatechange += s =>
             {
-                Trace.WriteLine($"Compartilhar tela (assistir): {s}");
+                AppLog.Info("Share", $"Assistir: WebRTC {s}");
                 if (s == RTCPeerConnectionState.connected) connected.TrySetResult();
                 else if (s is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected)
                 {
@@ -119,30 +151,21 @@ public sealed class ShareClient : IDisposable
                     Close(L.T("A conexão com a sala caiu."));
                 }
             };
+            pc.oniceconnectionstatechange += s => AppLog.Info("Share", $"Assistir: ICE {s}");
             pc.ondatachannel += dc =>
             {
                 _dc = dc;
                 dc.onmessage += (_, _, data) => OnControl(data);
-                dc.onopen += () => { SendControl(Json.Msg("key")); Ping(); };
-                if (dc.readyState == RTCDataChannelState.open) { SendControl(Json.Msg("key")); Ping(); }
+                dc.onopen += Ping;
+                if (dc.readyState == RTCDataChannelState.open) Ping();
             };
+            // A remontagem é nossa (H264Depacketizer), para saber quando um quadro chegou com buraco.
             pc.OnRtpPacketReceived += (_, media, pkt) =>
             {
-                if (media != SDPMediaTypesEnum.video) return;
-                int seq = pkt.Header.SequenceNumber;
-                if (_lastSeq >= 0)
-                {
-                    int expected = (_lastSeq + 1) & 0xFFFF;
-                    if (seq != expected)
-                    {
-                        int diff = (seq - expected) & 0xFFFF;
-                        if (diff < 0x8000) { _lost += diff; _gap = true; }
-                        else return; // atrasado/duplicado
-                    }
-                }
-                _lastSeq = seq;
+                if (media != SDPMediaTypesEnum.video || pkt.Header.PayloadType != ShareRtc.PayloadType) return;
+                _remoteSsrc = pkt.Header.SyncSource;
+                _nack.Push(pkt.Header.SequenceNumber, pkt.Header.Timestamp, pkt.Header.MarkerBit != 0, pkt.Payload);
             };
-            pc.OnVideoFrameReceived += (_, ts, frame, _) => OnFrame(frame, ts);
 
             _decoder = new Thread(DecodeMain) { IsBackground = true, Name = "Compartilhar tela (decodificação)" };
             _decoder.Start();
@@ -154,16 +177,19 @@ public sealed class ShareClient : IDisposable
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            AppLog.Warn("Share", "Assistir: a sala não respondeu em 20 s");
             Dispose();
             throw new InvalidOperationException(L.T("A sala não respondeu a tempo."));
         }
         catch (CryptographicException)
         {
+            AppLog.Warn("Share", "Assistir: chave errada");
             Dispose();
             throw new InvalidOperationException(L.T("Chave errada: confira o código com quem hospeda."));
         }
-        catch
+        catch (Exception ex)
         {
+            AppLog.Warn("Share", "Assistir: não conectou: " + ex.Message);
             Dispose();
             throw;
         }
@@ -190,13 +216,16 @@ public sealed class ShareClient : IDisposable
                 switch (m.Str("t"))
                 {
                     case "offer":
-                        var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.offer, sdp = m.Str("sdp") });
+                        string offer = m.Str("sdp");
+                        if (_relay != null) offer = _relay.Rewrite(offer);
+                        var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.offer, sdp = offer });
                         if (r != SetDescriptionResultEnum.OK) throw new InvalidDataException($"offer: {r}");
                         var answer = pc.createAnswer(null);
                         await pc.setLocalDescription(answer);
-                        await _ch.SendAsync(Json.Msg("answer", ("sdp", answer.sdp)), ct);
+                        await _ch.SendAsync(Json.Msg("answer", ("sdp", _relay != null ? LossyRelay.StripCandidates(answer.sdp) : answer.sdp)), ct);
                         break;
                     case "ice":
+                        if (_relay != null) m["candidate"] = _relay.Rewrite(m.Str("candidate"));
                         ShareRtc.AddCandidate(pc, m);
                         break;
                     case "bye":
@@ -268,15 +297,53 @@ public sealed class ShareClient : IDisposable
 
     // ---------------- Recepção e decodificação ----------------
 
-    private void OnFrame(byte[] frame, uint ts)
+    // Pacotes já em ordem (ou com o buraco dado como perdido), sob o lock do RtpNackBuffer.
+    private void Deliver(ushort seq, uint ts, bool marker, byte[] payload)
+    {
+        _assembled.Clear();
+        _depack.Push(seq, ts, marker, payload, _assembled);
+        foreach (var f in _assembled) OnFrame(f.Data, f.Timestamp, f.Complete);
+    }
+
+    /// <summary>NACK genérico (RFC 4585 6.2.1): um PID e a máscara dos 16 seguintes por grupo.</summary>
+    private void SendNack(IReadOnlyList<ushort> seqs)
+    {
+        var pc = _pc;
+        if (pc == null || _remoteSsrc == 0 || seqs.Count == 0) return;
+        try
+        {
+            var sorted = seqs.OrderBy(q => (q - seqs[0]) & 0xFFFF).ToList();
+            var fci = new List<(ushort Pid, ushort Blp)>();
+            foreach (var q in sorted)
+            {
+                if (fci.Count > 0 && ((q - fci[^1].Pid) & 0xFFFF) is int off and >= 1 and <= 16)
+                    fci[^1] = (fci[^1].Pid, (ushort)(fci[^1].Blp | (1 << (off - 1))));
+                else fci.Add((q, 0));
+            }
+            uint local = pc.VideoLocalTrack?.Ssrc ?? 0;
+            foreach (var (pid, blp) in fci)
+            {
+                // O construtor de NACK do SIPSorcery não serializa; monta o pacote e lê de volta.
+                byte[] raw = { 0x81, 205, 0, 3, (byte)(local >> 24), (byte)(local >> 16), (byte)(local >> 8), (byte)local,
+                    (byte)(_remoteSsrc >> 24), (byte)(_remoteSsrc >> 16), (byte)(_remoteSsrc >> 8), (byte)_remoteSsrc,
+                    (byte)(pid >> 8), (byte)pid, (byte)(blp >> 8), (byte)blp };
+                pc.SendRtcpFeedback(SDPMediaTypesEnum.video, new RTCPFeedback(raw));
+            }
+        }
+        catch (Exception ex) { AppLog.Warn("Share", "Assistir: envio de NACK falhou: " + ex.Message); }
+    }
+
+    private void OnFrame(byte[] frame, uint ts, bool complete)
     {
         if (_closed) return;
         _statBytes += frame.Length;
         _received++;
-        bool gap = _gap;
-        _gap = false;
+        if (!complete)
+        {
+            LostPicture();
+            return;
+        }
         bool key = ShareRtc.IsKeyFrame(frame);
-        if (gap && !key) _needKey = true;
         if (_needKey && !key)
         {
             AskKey();
@@ -287,9 +354,17 @@ public sealed class ShareClient : IDisposable
         if (!_queue.TryAdd((frame, ts, ShareCaptures.NowUs())))
         {
             while (_queue.TryTake(out _)) { }
-            _needKey = true;
-            AskKey();
+            LostPicture();
         }
+    }
+
+    /// <summary>A sequência de quadros quebrou: congela no último quadro bom e pede um quadro-chave.</summary>
+    private void LostPicture()
+    {
+        if (!_needKey && Interlocked.CompareExchange(ref _freezeStartUs, ShareCaptures.NowUs(), 0) == 0)
+            Interlocked.Increment(ref _freezes);
+        _needKey = true;
+        AskKey();
     }
 
     private void AskKey()
@@ -297,7 +372,16 @@ public sealed class ShareClient : IDisposable
         long now = Environment.TickCount64;
         if (now - _keyAskedAt < 300) return;
         _keyAskedAt = now;
-        SendControl(Json.Msg("key"));
+        var pc = _pc;
+        if (pc == null || _remoteSsrc == 0) return;
+        try
+        {
+            // PLI (RFC 4585): "perdi a imagem, manda um quadro-chave".
+            pc.SendRtcpFeedback(SDPMediaTypesEnum.video, new RTCPFeedback(pc.VideoLocalTrack?.Ssrc ?? 0, _remoteSsrc, PSFBFeedbackTypesEnum.PLI));
+            long n = Interlocked.Increment(ref _keyRequests);
+            if (n <= 3 || n % 20 == 0) AppLog.Info("Share", $"Assistir: imagem quebrada, pedindo quadro-chave (PLI nº {n}, {_depack.Lost} pacotes perdidos até agora)");
+        }
+        catch (Exception ex) { AppLog.Warn("Share", "Assistir: envio de PLI falhou: " + ex.Message); }
     }
 
     private unsafe void DecodeMain()
@@ -310,6 +394,7 @@ public sealed class ShareClient : IDisposable
             // de ponta a ponta). PHANTOM_SHARE_HWDEC=1 tenta a placa de vídeo (D3D11VA/NVDEC/DXVA2/VAAPI).
             dec = new H264Decoder(tryHardware: Environment.GetEnvironmentVariable("PHANTOM_SHARE_HWDEC") == "1");
             DecoderName = dec.HwName ?? L.T("software");
+            AppLog.Info("Share", $"Assistir: decodificador {dec.HwName ?? "software (FFmpeg)"}");
             Changed?.Invoke();
             foreach (var (data, ts, _) in _queue.GetConsumingEnumerable(_cts.Token))
             {
@@ -320,6 +405,12 @@ public sealed class ShareClient : IDisposable
                     _w = w; _h = h;
                     _statFrames++;
                     _frames++;
+                    long fz = Interlocked.Exchange(ref _freezeStartUs, 0);
+                    if (fz != 0)
+                    {
+                        double ms = (now - fz) / 1000.0;
+                        lock (_statLock) { _recoveries++; _recoverySumMs += ms; _recoveryMaxMs = Math.Max(_recoveryMaxMs, ms); _frozenMs += ms; }
+                    }
                     if (!double.IsNaN(_clockOffsetUs))
                     {
                         double hostNow = now + _clockOffsetUs;
@@ -333,21 +424,23 @@ public sealed class ShareClient : IDisposable
                     Frame?.Invoke(bgra, stride, w, h);
                 });
                 lock (_statLock) _decSum += _clock.Elapsed.TotalMilliseconds - t0;
-                if (!ok)
-                {
-                    _needKey = true;
-                    AskKey();
-                }
+                if (!ok) LostPicture();
                 lock (_statLock) Tick();
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Trace.WriteLine("Compartilhar tela (decodificação): " + ex);
+            AppLog.Error("Share", "Assistir: a decodificação parou", ex);
             Close(ex is InvalidOperationException ? ex.Message : L.F("A decodificação do vídeo falhou: {0}", ex.Message));
         }
         finally { dec?.Dispose(); }
+    }
+
+    private double OngoingFreezeMs()
+    {
+        long fz = Interlocked.Read(ref _freezeStartUs);
+        return fz == 0 ? 0 : (ShareCaptures.NowUs() - fz) / 1000.0;
     }
 
     private void Tick()
@@ -357,8 +450,19 @@ public sealed class ShareClient : IDisposable
         double secs = now - _statAt;
         Stats = new ShareViewerStats(_w, _h, _statFrames / secs, _statBytes * 8 / 1000.0 / secs,
             _latN > 0 ? _latSum / _latN : double.NaN, _stampN > 0 ? _stampSum / _stampN : double.NaN,
-            _statFrames > 0 ? _decSum / _statFrames : 0, _rttMs, _lost, DecoderName ?? "", _frames, _received, _needKey);
+            _statFrames > 0 ? _decSum / _statFrames : 0, _rttMs, (int)_depack.Lost, DecoderName ?? "", _frames, _received, _needKey,
+            Interlocked.Read(ref _keyRequests), Interlocked.Read(ref _freezes), _recoveries,
+            _recoveries > 0 ? _recoverySumMs / _recoveries : 0, _recoveryMaxMs, _frozenMs + OngoingFreezeMs(), _relay?.Dropped ?? 0,
+            _nack.NacksSent, _nack.Recovered, _nack.GivenUp);
         if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_DEBUG") == "1") Console.Error.WriteLine("share-client: " + Stats);
+        if (++_statsLogTick % 10 == 0)
+        {
+            var s = Stats;
+            AppLog.Info("Share", $"Recepção: {s.Width}x{s.Height} {s.Fps:F0} FPS, {s.Kbps / 1000:F1} Mbit/s, atraso {s.LatencyMs:F0} ms, " +
+                                 $"ida e volta {s.RttMs:F0} ms, decodificação {s.DecodeMs:F1} ms; perdidos {s.Lost} pacotes, " +
+                                 $"NACK {s.NacksSent} (recuperados {s.PacketsRecovered}), PLI {s.KeyRequests}, congelou {s.Freezes}x " +
+                                 $"(volta em {s.RecoveryAvgMs:F0} ms em média)");
+        }
         _statAt = now;
         _statFrames = 0; _statBytes = 0; _latSum = 0; _latN = 0; _stampSum = 0; _stampN = 0; _decSum = 0;
         Changed?.Invoke();
@@ -372,6 +476,8 @@ public sealed class ShareClient : IDisposable
         _closed = true;
         _closeReason = reason;
         Connected = false;
+        AppLog.Info("Share", $"Assistir: desconectado: {reason} (perdidos {_depack.Lost} pacotes, {Interlocked.Read(ref _keyRequests)} PLI, " +
+                             $"{_nack.Recovered} pacotes recuperados por NACK)");
         try { _cts.Cancel(); } catch { }
         try { _pc?.close(); } catch { }
         try { _ch?.Dispose(); } catch { }
@@ -390,6 +496,8 @@ public sealed class ShareClient : IDisposable
             try { _cts.Cancel(); } catch { }
             try { _pc?.close(); } catch { }
             try { _ch?.Dispose(); } catch { }
+            _nack.Dispose();
+            _relay?.Dispose();
         }
         _decoder?.Join(TimeSpan.FromSeconds(2));
         _cipher?.Dispose();

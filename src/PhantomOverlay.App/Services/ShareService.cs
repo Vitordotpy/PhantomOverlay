@@ -65,6 +65,7 @@ public static class ShareService
             ShareFirewall.Result.Failed => L.F("Não deu para liberar no firewall do Windows ({0}): se o Windows perguntar, permita em redes privadas.", detail ?? "?"),
             _ => null,
         };
+        if (FirewallNote != null) AppLog.Info("Share", "Firewall: " + FirewallNote);
     }
 
     // ---------------- Hospedar ----------------
@@ -77,6 +78,7 @@ public static class ShareService
         host.Changed += Raise;
         host.Failed += msg => Dispatcher.UIThread.Post(() =>
         {
+            AppLog.Error("Share", "A transmissão parou: " + msg);
             LastError = msg;
             StopHost();
             Hub.AddEvent("MonitorShare", L.T("Compartilhar tela"), msg);
@@ -172,7 +174,8 @@ public static class ShareService
         DevTimers(() => Host?.Stats is { } s ? JsonSerializer.Serialize<object>(new
         {
             t = DateTime.UtcNow.ToString("O"), s.Width, s.Height, s.CaptureFps, s.EncodeMs, s.Kbps, s.Encoder, s.Hardware, s.Viewers,
-            viewers = Host?.Viewers.Select(v => new { v.Name, v.Address, v.State, v.Kbps, v.RttMs }),
+            s.KeyFramesForced,
+            viewers = Host?.Viewers.Select(v => new { v.Name, v.Address, v.State, v.Kbps, v.RttMs, v.KeyRequests, v.KeyRequestsIgnored, v.NacksReceived, v.PacketsResent }),
             cpu = CpuPercent(),
         }, DevJson) : null);
         // PHANTOM_SHARE_HOST_SHOT=arquivo.png e PHANTOM_SHARE_HOST_SHOT_AT=s: salva a janela principal (na tela da sala).
@@ -211,7 +214,8 @@ public static class ShareService
         DevTimers(() => w.Client?.Stats is { } s ? JsonSerializer.Serialize<object>(new
         {
             t = DateTime.UtcNow.ToString("O"), s.Width, s.Height, s.Fps, s.Kbps, s.LatencyMs, s.StampLatencyMs, s.DecodeMs, s.RttMs, s.Lost,
-            s.Decoder, s.Frames, s.Received, s.WaitingKey, cpu = CpuPercent(), closed = w.Client?.CloseReason,
+            s.Decoder, s.Frames, s.Received, s.WaitingKey, s.KeyRequests, s.Freezes, s.Recoveries, s.RecoveryAvgMs, s.RecoveryMaxMs,
+            s.FrozenMs, s.Dropped, s.NacksSent, s.PacketsRecovered, s.PacketsGivenUp, cpu = CpuPercent(), closed = w.Client?.CloseReason,
         }, DevJson) : JsonSerializer.Serialize<object>(new { closed = w.Client?.CloseReason, status = w.StatusText }, DevJson));
     }
 

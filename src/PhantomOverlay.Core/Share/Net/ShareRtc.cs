@@ -6,9 +6,10 @@ namespace PhantomOverlay.Share.Net;
 
 /// <summary>
 /// WebRTC pelo SIPSorcery (C# puro): ICE para achar o caminho, DTLS-SRTP para cifrar o vídeo de ponta a ponta e um canal
-/// de dados "ctl" (SCTP sobre DTLS) para os recados (pedir quadro-chave, medir o relógio, expulsar). Na LAN só há
+/// de dados "ctl" (SCTP sobre DTLS) para os recados (medir o relógio, estatísticas, expulsar). Na LAN só há
 /// candidatos locais; a fase 2 acrescenta STUN e a fase 3, TURN, sem mudar o resto.
-/// Pacotes: o próprio SIPSorcery fatia o H.264 (FU-A, RFC 6184) e remonta do outro lado.
+/// Pacotes: o SIPSorcery fatia o H.264 (FU-A, RFC 6184) no envio e guarda os enviados para reenviar quando chega um NACK;
+/// quem assiste remonta com o H264Depacketizer e pede reenvio (NACK) ou quadro-chave (PLI) por RTCP.
 /// </summary>
 internal static class ShareRtc
 {

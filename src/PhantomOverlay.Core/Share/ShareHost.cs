@@ -38,6 +38,9 @@ public sealed class ShareHost : IDisposable
         public DateTime JoinedUtc = DateTime.UtcNow;
         public long BytesSent, BytesAtTick;
         public double Kbps, RttMs;
+        /// <summary>Pedidos de quadro-chave (RTCP PLI/FIR) atendidos e os ignorados pelo limite de 1 a cada 300 ms.</summary>
+        public long KeyRequests, KeyRequestsIgnored, LastKeyRequestMs = long.MinValue / 2;
+        public int SendErrors;
         public readonly CancellationTokenSource Cts = new();
     }
 
@@ -50,6 +53,11 @@ public sealed class ShareHost : IDisposable
     private ShareCipher? _cipher;
     private Thread? _sender;
     private volatile bool _stop, _forceKey;
+    private long _keyFramesForced;
+    private int _statsLogTick;
+    /// <summary>Intervalo mínimo entre quadros-chave pedidos por um espectador (e entre os forçados por pedidos).</summary>
+    private const int KeyRequestIntervalMs = 300;
+    private long _lastRequestedKeyMs = long.MinValue / 2;
     private volatile ShareSource? _pendingSource;
     private volatile ShareQuality? _pendingQuality;
     private ShareSource _source = new(ShareSourceKind.TestPattern);
@@ -79,6 +87,7 @@ public sealed class ShareHost : IDisposable
         _quality = quality.Clone();
         RoomName = roomName;
         Key = ShareCode.NormalizeKey(key) ?? ShareCode.NewKey();
+        AppLog.Secret(Key);
         _cipher = new ShareCipher(Key);
         _listener = null;
         SocketException? last = null;
@@ -95,7 +104,12 @@ public sealed class ShareHost : IDisposable
             catch (SocketException ex) { last = ex; }
         }
         if (_listener == null)
+        {
+            AppLog.Error("Share", $"Sala: nenhuma porta TCP livre de {port} a {port + 9}: {last?.SocketErrorCode} {last?.Message}");
             throw new InvalidOperationException(L.F("Não foi possível abrir a porta {0} para a sala: {1}", port, last?.Message ?? ""));
+        }
+        AppLog.Info("Share", $"Sala \"{roomName}\" aberta na porta TCP {Port}{(Port != port ? $" (a {port} estava ocupada)" : "")}; " +
+                             $"fonte {Describe(source)}, {quality.Describe()}; endereços {string.Join(", ", LanDiscovery.LocalAddresses().Select(AppLog.Ip))}");
         _cts = new CancellationTokenSource();
         _stop = false;
         Running = true;
@@ -124,7 +138,9 @@ public sealed class ShareHost : IDisposable
         {
             lock (_lock)
                 return _viewers.Select(v => new ShareViewerInfo(v.Id, v.Name, v.Address,
-                    v.Watching ? "watching" : "connecting", v.JoinedUtc, v.Kbps, v.RttMs)).ToList();
+                    v.Watching ? "watching" : "connecting", v.JoinedUtc, v.Kbps, v.RttMs, v.KeyRequests, v.KeyRequestsIgnored,
+                    v.Pc?.VideoStream?.RetransmissionMetrics?.NacksReceived ?? 0,
+                    v.Pc?.VideoStream?.RetransmissionMetrics?.PacketsRetransmitted ?? 0)).ToList();
         }
     }
 
@@ -168,8 +184,10 @@ public sealed class ShareHost : IDisposable
         Viewer? v = null;
         try
         {
+            AppLog.Info("Share", $"Conexão de {AppLog.Ip(ch.RemoteAddress)}");
             if (Blocked(ch.RemoteAddress))
             {
+                AppLog.Warn("Share", $"Recusado {AppLog.Ip(ch.RemoteAddress)}: bloqueado por 1 minuto (5 tentativas com a chave errada)");
                 await ch.SendAsync(Json.Msg("denied", ("reason", "blocked")), roomCt, plain: true);
                 return;
             }
@@ -184,11 +202,15 @@ public sealed class ShareHost : IDisposable
             catch (CryptographicException)
             {
                 CountFailure(ch.RemoteAddress);
-                Trace.WriteLine($"Compartilhar tela: chave errada de {ch.RemoteAddress}");
+                AppLog.Warn("Share", $"Chave errada de {AppLog.Ip(ch.RemoteAddress)}" + (Blocked(ch.RemoteAddress) ? "; endereço bloqueado por 1 minuto" : ""));
                 await ch.SendAsync(Json.Msg("denied", ("reason", "key")), roomCt, plain: true);
                 return;
             }
-            if (join == null || join.Str("t") != "join" || join.Str("nonce") != nonce) return;
+            if (join == null || join.Str("t") != "join" || join.Str("nonce") != nonce)
+            {
+                AppLog.Warn("Share", $"Entrada inválida de {AppLog.Ip(ch.RemoteAddress)} (mensagem fora do protocolo)");
+                return;
+            }
             string clientId = join.Str("id");
             string name = join.Str("name").Trim();
             if (name.Length == 0) name = ch.RemoteAddress;
@@ -207,18 +229,22 @@ public sealed class ShareHost : IDisposable
             {
                 bool banned;
                 lock (_lock) banned = _banned.Contains("id:" + clientId) || _banned.Contains("ip:" + ch.RemoteAddress);
+                AppLog.Warn("Share", banned ? $"Recusado \"{name}\" ({AppLog.Ip(ch.RemoteAddress)}): foi expulso desta sala"
+                                            : $"Recusado \"{name}\" ({AppLog.Ip(ch.RemoteAddress)}): sala cheia ({MaxViewers})");
                 await ch.SendAsync(Json.Msg("denied", ("reason", banned ? "kicked" : "full")), roomCt);
                 return;
             }
+            AppLog.Info("Share", $"Espectador \"{v.Name}\" ({AppLog.Ip(v.Address)}) entrou [{v.Id}]");
             Changed?.Invoke();
             await ch.SendAsync(Json.Msg("welcome", ("id", v.Id), ("room", RoomName), ("host", Environment.MachineName)), roomCt);
             await RunPeer(v, roomCt);
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or ObjectDisposedException or InvalidDataException)
         {
-            Trace.WriteLine($"Compartilhar tela: espectador {ch.RemoteAddress} saiu ({ex.GetType().Name}: {ex.Message})");
+            if (v != null || ex is not OperationCanceledException)
+                AppLog.Info("Share", $"{Who(v, ch.RemoteAddress)} desconectou ({ex.GetType().Name}: {ex.Message})");
         }
-        catch (Exception ex) { Trace.WriteLine($"Compartilhar tela: erro com {ch.RemoteAddress}: {ex}"); }
+        catch (Exception ex) { AppLog.Error("Share", $"Erro com {Who(v, ch.RemoteAddress)}", ex); }
         finally
         {
             if (v != null) Remove(v);
@@ -238,10 +264,23 @@ public sealed class ShareHost : IDisposable
         };
         pc.onconnectionstatechange += s =>
         {
-            Trace.WriteLine($"Compartilhar tela: {v.Name} {s}");
+            AppLog.Info("Share", $"WebRTC \"{v.Name}\": {s}");
             if (s == RTCPeerConnectionState.connected) { v.Watching = true; _forceKey = true; Changed?.Invoke(); }
             else if (s is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected)
                 v.Cts.Cancel();
+        };
+        pc.oniceconnectionstatechange += s => AppLog.Info("Share", $"ICE \"{v.Name}\": {s}");
+        // Recuperação de perdas: quem assiste pede um quadro-chave por RTCP (PLI, ou FIR de outros clientes).
+        pc.OnReceiveReport += (_, media, report) =>
+        {
+            if (media != SDPMediaTypesEnum.video || report?.FeedbackMessages == null) return;
+            foreach (var fb in report.FeedbackMessages)
+                if (fb?.Header.PacketType == RTCPReportTypesEnum.PSFB &&
+                    fb.Header.PayloadFeedbackMessageType is PSFBFeedbackTypesEnum.PLI or PSFBFeedbackTypesEnum.FIR)
+                {
+                    RequestKey(v);
+                    break;
+                }
         };
         var dc = await pc.createDataChannel("ctl");
         v.Dc = dc;
@@ -259,16 +298,30 @@ public sealed class ShareHost : IDisposable
             {
                 case "answer":
                     var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.answer, sdp = m.Str("sdp") });
-                    if (r != SetDescriptionResultEnum.OK) throw new InvalidDataException($"answer: {r}");
+                    if (r != SetDescriptionResultEnum.OK)
+                    {
+                        AppLog.Error("Share", $"Resposta WebRTC de \"{v.Name}\" recusada: {r}");
+                        throw new InvalidDataException($"answer: {r}");
+                    }
                     break;
                 case "ice":
                     ShareRtc.AddCandidate(pc, m);
                     break;
                 case "bye":
+                    AppLog.Info("Share", $"\"{v.Name}\" saiu da sala");
                     return;
             }
         }
     }
+
+    private static string Who(Viewer? v, string address) => v != null ? $"\"{v.Name}\" ({AppLog.Ip(address)})" : AppLog.Ip(address);
+
+    private static string Describe(ShareSource s) => s.Kind switch
+    {
+        ShareSourceKind.Window => "janela",
+        ShareSourceKind.Screen => $"monitor {s.Monitor + 1}",
+        _ => "padrão de teste",
+    };
 
     private void OnControl(Viewer v, byte[] data)
     {
@@ -278,7 +331,7 @@ public sealed class ShareHost : IDisposable
         switch (m.Str("t"))
         {
             case "key":
-                _forceKey = true;
+                RequestKey(v);
                 break;
             case "ping":
                 SendControl(v, Json.Msg("pong", ("c", m.Long("c")), ("h", ShareCaptures.NowUs())));
@@ -287,6 +340,28 @@ public sealed class ShareHost : IDisposable
                 v.RttMs = m["rtt"]?.GetValue<double>() ?? 0;
                 break;
         }
+    }
+
+    /// <summary>
+    /// Pedido de quadro-chave de um espectador: no máximo um a cada 300 ms por espectador. A codificação é uma só para
+    /// todos (uma por espectador custaria uma sessão de NVENC/CPU por pessoa), então o IDR chega a todos; pedidos de
+    /// vários espectadores dentro da mesma janela de 300 ms viram um IDR só.
+    /// </summary>
+    private void RequestKey(Viewer v)
+    {
+        long now = Environment.TickCount64;
+        lock (v)
+        {
+            if (now - v.LastKeyRequestMs < KeyRequestIntervalMs) { v.KeyRequestsIgnored++; return; }
+            v.LastKeyRequestMs = now;
+            v.KeyRequests++;
+            // Os primeiros de cada espectador, depois um a cada 20 (perda contínua daria uma linha a cada 300 ms).
+            if (v.KeyRequests <= 3 || v.KeyRequests % 20 == 0)
+                AppLog.Info("Share", $"\"{v.Name}\" pediu quadro-chave (PLI nº {v.KeyRequests}, {v.KeyRequestsIgnored} ignorados pelo limite de 300 ms)");
+        }
+        if (now - Interlocked.Read(ref _lastRequestedKeyMs) < KeyRequestIntervalMs) return;
+        Interlocked.Exchange(ref _lastRequestedKeyMs, now);
+        _forceKey = true;
     }
 
     private static void SendControl(Viewer v, JsonObject m)
@@ -325,6 +400,7 @@ public sealed class ShareHost : IDisposable
             if (!string.IsNullOrEmpty(v.ClientId)) _banned.Add("id:" + v.ClientId);
             _banned.Add("ip:" + v.Address);
         }
+        AppLog.Info("Share", $"Expulso \"{v.Name}\" ({AppLog.Ip(v.Address)}); não volta enquanto a sala existir");
         SendControl(v, Json.Msg("bye", ("reason", "kicked")));
         _ = Task.Run(async () =>
         {
@@ -400,12 +476,16 @@ public sealed class ShareHost : IDisposable
                         var fails = new List<string>();
                         enc = H264Encoders.Open(_quality.Encoder, w, h, fps, Math.Clamp(_quality.BitrateKbps, 500, 100_000), fails, allowDownload: true);
                         EncoderNotes = fails.Count > 0 ? string.Join("; ", fails) : null;
+                        AppLog.Info("Share", $"Codificador {enc.Id}{(enc.Hardware ? " (placa de vídeo)" : " (processador)")} para {w}x{h} a {fps} FPS, " +
+                                             $"{_quality.BitrateKbps} kbit/s; pedido: {_quality.Encoder}" +
+                                             (fails.Count > 0 ? $"; antes falharam: {EncoderNotes}" : ""));
                         (encW, encH) = (w, h);
                         _forceKey = true;
                         Changed?.Invoke();
                     }
                     bool key = _forceKey;
                     _forceKey = false;
+                    if (key) Interlocked.Increment(ref _keyFramesForced);
                     uint rtpTs = (uint)(frame.CaptureUnixUs * 9 / 100);
                     double t0 = clock.Elapsed.TotalMilliseconds;
                     enc.Encode(frame, key, (au, isKey) =>
@@ -420,7 +500,10 @@ public sealed class ShareHost : IDisposable
                                 v.Pc!.SendVideoAt(rtpTs, au);
                                 v.BytesSent += au.Length;
                             }
-                            catch (Exception ex) { Trace.WriteLine($"Compartilhar tela: envio para {v.Name}: {ex.Message}"); }
+                            catch (Exception ex)
+                            {
+                                if (Interlocked.Increment(ref v.SendErrors) <= 3) AppLog.Warn("Share", $"Envio para \"{v.Name}\" falhou: {ex.Message}");
+                            }
                         }
                     });
                     encodeSum += clock.Elapsed.TotalMilliseconds - t0;
@@ -434,11 +517,15 @@ public sealed class ShareHost : IDisposable
                 else if (wait > 0) SleepPrecise(wait, clock);
             }
         }
-        catch (ShareCaptureGone ex) { failure = ex.Message; }
+        catch (ShareCaptureGone ex)
+        {
+            failure = ex.Message;
+            AppLog.Warn("Share", "Captura terminou: " + ex.Message);
+        }
         catch (Exception ex)
         {
             failure = ex is InvalidOperationException ? ex.Message : L.F("A transmissão parou por um erro: {0}", ex.Message);
-            Trace.WriteLine("Compartilhar tela (envio): " + ex);
+            AppLog.Error("Share", "A transmissão parou (captura/codificação)", ex);
         }
         finally
         {
@@ -474,7 +561,16 @@ public sealed class ShareHost : IDisposable
             v.BytesAtTick = b;
         }
         Stats = new ShareHostStats(w, h, frames / secs, frames > 0 ? encodeSum / frames : 0, bytes * 8 / 1000.0 / secs,
-            enc?.Id ?? "", enc?.Hardware ?? false, vs.Count(v => v.Watching));
+            enc?.Id ?? "", enc?.Hardware ?? false, vs.Count(v => v.Watching), Interlocked.Read(ref _keyFramesForced));
+        if (Stats.Viewers > 0 && ++_statsLogTick % 10 == 0)
+        {
+            var s = Stats;
+            AppLog.Info("Share", $"Envio: {s.Width}x{s.Height} {s.CaptureFps:F0} FPS, {s.Kbps / 1000:F1} Mbit/s, codificação {s.EncodeMs:F1} ms ({s.Encoder}), " +
+                                 $"{s.KeyFramesForced} quadros-chave forçados");
+            foreach (var i in Viewers.Where(x => x.State == "watching"))
+                AppLog.Info("Share", $"  \"{i.Name}\": {i.Kbps / 1000:F1} Mbit/s, ida e volta {i.RttMs:F0} ms, PLI {i.KeyRequests} " +
+                                     $"(+{i.KeyRequestsIgnored} ignorados), NACK {i.NacksReceived}, pacotes reenviados {i.PacketsResent}");
+        }
         Changed?.Invoke();
     }
 
@@ -501,6 +597,7 @@ public sealed class ShareHost : IDisposable
         _cipher = null;
         Stats = null;
         lock (_lock) { _banned.Clear(); _failures.Clear(); }
+        AppLog.Info("Share", $"Sala \"{RoomName}\" encerrada ({Interlocked.Read(ref _keyFramesForced)} quadros-chave forçados)");
         Changed?.Invoke();
     }
 

@@ -166,6 +166,16 @@
                             </Grid>
                             <TextBlock x:Name="EncoderNotes" Classes="hint" Margin="0,8,0,0" IsVisible="False"/>
                             <TextBlock x:Name="CiscoNotice" Classes="hint" Margin="0,4,0,0" IsVisible="False" Text="OpenH264 Video Codec provided by Cisco Systems, Inc."/>
+                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,12,0,0">
+                                <Button Classes="outline" Padding="12,6" Click="BtnCopyLog_Click"
+                                        ToolTip.Tip="Copia o log do compartilhamento (sem a chave da sala) para mandar a quem está ajudando">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <mi:MaterialIcon Kind="ContentCopy" Width="14" Height="14"/>
+                                        <TextBlock Text="COPIAR LOG"/>
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock x:Name="CopyLogStatus" Classes="hint" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 

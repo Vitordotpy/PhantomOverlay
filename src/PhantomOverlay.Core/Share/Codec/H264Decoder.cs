@@ -50,7 +50,7 @@ internal sealed unsafe class H264Decoder : IDisposable
         if (r < 0 && _hwDevice != null)
         {
             // Sem a placa: volta para software.
-            Trace.WriteLine($"Compartilhar tela: decodificação {HwName} falhou ao abrir ({Ff.Err(r)}), usando software");
+            AppLog.Warn("Share", $"Decodificação {HwName} falhou ao abrir ({Ff.Err(r)}), usando software");
             fixed (void** p = &_ctx) Ff.avcodec_free_context(p);
             fixed (void** p = &_hwDevice) Ff.av_buffer_unref(p);
             HwName = null;
@@ -108,6 +108,8 @@ internal sealed unsafe class H264Decoder : IDisposable
             try
             {
                 void* f = _frame;
+                // Quadro remendado pelo decodificador (referência faltando): não vai para a tela.
+                if ((Ff.Get<int>(_frame, Ff.Fr.Flags) & Ff.FrameFlagCorrupt) != 0) { ok = false; continue; }
                 if (Ff.Get<int>(_frame, Ff.Fr.Format) == _hwPixFmt)
                 {
                     Ff.av_frame_unref(_swFrame);

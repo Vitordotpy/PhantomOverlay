@@ -13,6 +13,10 @@ internal static class Program
         bool devShot = args.Contains("--screenshot") || args.Contains("--share-host") || args.Contains("--share-join")
                        || args.Contains("--share-test-window");
         AppSettings.ReadOnly = devShot; // e não grava nas configurações reais
+        // Log: as instâncias de desenvolvimento só gravam arquivo com PHANTOM_LOG_DIR (não misturam no log de quem usa).
+        AppLog.Start(devInstance: devShot);
+        // Só as opções (--minimized...): um argumento solto pode ser um código de sala com a chave.
+        AppLog.Info("App", "Iniciando" + (args.Length > 0 ? " (" + string.Join(' ', args.Where(a => a.StartsWith("--", StringComparison.Ordinal))) + ")" : ""));
         if (!devShot && !SingleInstance.TryAcquire())
         {
             SingleInstance.SignalExisting();

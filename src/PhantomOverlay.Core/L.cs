@@ -53,7 +53,7 @@ public static class L
                     foreach (var (k, v) in part)
                         if (!string.IsNullOrEmpty(v)) _map[k] = v;
                 }
-                catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"Tradução {res}: {ex.Message}"); }
+                catch (Exception ex) { AppLog.Warn("App", $"Tradução {res}: {ex.Message}"); }
             }
         }
         var culture = Lang switch { "pt" => "pt-BR", "es" => "es-ES", _ => "en-US" };

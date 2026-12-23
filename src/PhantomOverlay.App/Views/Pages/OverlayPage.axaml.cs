@@ -424,7 +424,7 @@ public partial class OverlayPage : PageBase
                 : L.T("Pronto: feche e abra o jogo de novo. O FPS aparece no overlay alguns segundos depois de o jogo abrir."));
             if (err == null) Hub.AddEvent("Speedometer", L.T("FPS ativado"), L.F("{0} · {1}", g.Name, LauncherName(g.Launcher)));
         }
-        catch (Exception ex) { LfStatus.Text = L.F("Erro: {0}", ex.Message); }
+        catch (Exception ex) { LfStatus.Text = L.F("Erro: {0}", ex.Message); AppLog.Warn("Overlay", "Limitador de FPS", ex); }
         finally
         {
             _fpsBusy = false;
@@ -446,7 +446,7 @@ public partial class OverlayPage : PageBase
             string? err = await Task.Run(() => FpsSetup.Disable(FpsPaths, g));
             LfStatus.Text = err ?? L.T("MangoHud desligado neste jogo. O que foi instalado continua (serve para outros jogos).");
         }
-        catch (Exception ex) { LfStatus.Text = L.F("Erro: {0}", ex.Message); }
+        catch (Exception ex) { LfStatus.Text = L.F("Erro: {0}", ex.Message); AppLog.Warn("Overlay", "Limitador de FPS", ex); }
         finally
         {
             _fpsBusy = false;
@@ -632,7 +632,7 @@ public partial class OverlayPage : PageBase
         if (_saveTimer == null)
         {
             _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
-            _saveTimer.Tick += (_, _) => { _saveTimer!.Stop(); try { S.Save(); } catch { } };
+            _saveTimer.Tick += (_, _) => { _saveTimer!.Stop(); try { S.Save(); } catch (Exception ex) { AppLog.Warn("Overlay", "Salvar configurações", ex); } };
         }
         _saveTimer.Stop();
         _saveTimer.Start();

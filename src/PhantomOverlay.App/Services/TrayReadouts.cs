@@ -424,7 +424,7 @@ public static class TrayReadouts
                 changed = true;
             }
         }
-        catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Promover ícones: " + ex.Message); }
+        catch (Exception ex) { AppLog.Warn("App", "Promover ícones: " + ex.Message); }
 
         // Reapresenta os ícones para o Explorer reler a escolha na hora.
         if (changed)
