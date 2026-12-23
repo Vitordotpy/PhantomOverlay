@@ -35,6 +35,7 @@ public static class Nav
             new("Bottleneck", "Gargalo", MaterialIconKind.ScaleBalance),
             new("Overlay", "Overlay", MaterialIconKind.Layers),
             new("Upscale", "Upscaling", MaterialIconKind.ArrowExpandAll),
+            new("Soundpad", "Soundpad", MaterialIconKind.MusicBoxMultipleOutline),
         }),
         new("DESEMPENHO", new NavItem[]
         {

@@ -47,6 +47,9 @@ um botão **CORRIGIR** que instala com um clique. Se o Windows mostrar "O Window
   Posição livre em qualquer monitor, tamanho fixo ou pela resolução, fundo ajustável, coluna ou faixa horizontal, cores com limites
   de atenção e crítico (rótulos e valores, com código hex), distância da borda e escolha de quando aparece (sempre, fora da área de
   trabalho ou só com jogo aberto). **Perfis de overlay**: um para todos os jogos e um para cada jogo. Atalho **Ctrl+Shift+O**.
+- **Soundpad**: toca sons (MP3, WAV, OGG, M4A, FLAC, WMA) junto com a sua voz no Discord e no chat dos jogos, com uma tecla global e um
+  volume por som. No Windows precisa de um cabo de áudio virtual, instalado à parte (ex.: [VB-CABLE](https://vb-audio.com/Cable/)); no Linux
+  (PipeWire ou PulseAudio) o app cria o microfone virtual sozinho.
 
 **DESEMPENHO**
 - **PHANTOM BENCH**: render de CPU (estilo Cinebench), cena de jogo e ray tracing (DXR) na GPU, simulação de jogo, memória e disco.
@@ -126,6 +129,7 @@ nessa posição (com a janela 100% transparente) e salva também a imagem dele; 
 - FPS no Linux: [MangoHud](https://github.com/flightlessmango/MangoHud) (MIT), baixado do GitHub pelo botão ATIVAR FPS NESTE JOGO só quando falta no sistema (não vai dentro do app) — aviso em `THIRD-PARTY-NOTICES.txt` e junto da camada baixada.
 - Sensores: [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL 2.0) — mantenha o aviso de licença ao distribuir.
 - Interface: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT) e [Material.Icons.Avalonia](https://github.com/SKProCH/Material.Icons.Avalonia) (MIT).
+- Áudio do soundpad: [NAudio](https://github.com/naudio/NAudio), [NLayer](https://github.com/naudio/NLayer) e [NVorbis](https://github.com/NVorbis/NVorbis) (MIT).
 - Medição de FPS: [TraceEvent](https://github.com/microsoft/perfview) (MIT), da Microsoft, para ler eventos ETW.
 - Direct3D 11/12 e DXC: [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) (MIT).
 - Informações do sistema: WMI do Windows; no Linux, `/proc` e `/sys`.

@@ -1,3 +1,14 @@
+## Novidades da v0.29.0
+
+**Soundpad**
+- Nova tela em JOGOS: adicione sons (MP3, WAV, OGG, M4A, FLAC, WMA, até 10 minutos) e dê uma tecla global a cada um. O som
+  sai junto com a sua voz no microfone que você escolher no Discord ou no jogo.
+- Volume por som e volumes separados para a sua voz, para o que os outros ouvem e para o que você ouve no fone. Prévia só no fone,
+  um som por vez, tecla para parar todos.
+- **Windows:** precisa de um cabo de áudio virtual, instalado à parte, como o VB-CABLE; a tela mostra o passo a passo e acha o cabo sozinha.
+- **Linux (experimental):** o app cria o microfone virtual "PhantomOverlay-Mic" pelo PipeWire ou PulseAudio, sem driver.
+- A sua voz só passa pela memória do PC: não é gravada nem enviada.
+
 ## Novidades da v0.28.1
 
 **Escolha do disco**

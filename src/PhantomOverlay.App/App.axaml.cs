@@ -51,6 +51,7 @@ public partial class App : Application
                 Hub.Settings.TrayReadouts = tr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
             TrayReadouts.Start();
             UpdateService.Start();
+            SoundpadService.Start();
 
             if (!minimized) _main.Show();
             else if (AppSettings.ReadOnly && desktop.Args?.Contains("--screenshot") == true)
@@ -151,6 +152,7 @@ public partial class App : Application
         _shut = true;
         if (_tray != null) _tray.IsVisible = false;
         TrayReadouts.Stop();
+        SoundpadService.Shutdown();
         Hub.Stop();
     }
 

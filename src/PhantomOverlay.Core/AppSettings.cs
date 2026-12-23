@@ -162,6 +162,9 @@ public sealed class AppSettings
     /// <summary>Jogos (mesma chave) em que o upscaling liga sozinho quando o jogo está em primeiro plano.</summary>
     public List<string> UpscaleAutoStart { get; set; } = new();
 
+    /// <summary>Soundpad: sons, teclas, volumes e dispositivos.</summary>
+    public Soundpad.SoundpadSettings Soundpad { get; set; } = new();
+
     /// <summary>Perfil de upscaling que vale para o jogo (o dele ou o padrão).</summary>
     public UpscaleSettings UpscaleFor(string? gameKey)
         => gameKey != null && UpscaleByGame.TryGetValue(gameKey, out var s) ? s : UpscaleDefault;

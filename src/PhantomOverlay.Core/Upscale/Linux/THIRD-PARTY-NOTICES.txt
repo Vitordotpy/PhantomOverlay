@@ -62,7 +62,16 @@ THE SOFTWARE.
 Outros avisos
 =============
 
-3. MangoHud (FPS no Linux)
+3. NAudio, NLayer e NVorbis (áudio do soundpad)
+   Origem: naudio/NAudio 2.3.0, naudio/NLayer 1.16.0 e NVorbis/NVorbis 0.10.5, pacotes do NuGet sem modificação
+   Usado em: PhantomOverlay.Core/Soundpad. Os três usam a licença MIT, com o mesmo texto do item 4 abaixo e estes avisos:
+
+   NAudio   Copyright (c) Mark Heath
+   NLayer   Copyright (c) Mark Heath, Andrew Ward
+   NVorbis  Copyright (c) 2020 Andrew Ward
+
+
+4. MangoHud (FPS no Linux)
    Origem: flightlessmango/MangoHud, pacote oficial de release v0.8.1 (MangoHud-0.8.1.r0.gfea4292.tar.gz,
    SHA-256 47af9ad333de77452a68f57b1e540f95957a070648ebe2fcca313d320336924e)
    Usado em: MangoHudSetup.cs. NÃO vai dentro do app: quando falta MangoHud 0.7+ no sistema, o botão

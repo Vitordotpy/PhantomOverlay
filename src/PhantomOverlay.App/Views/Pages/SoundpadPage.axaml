@@ -1,0 +1,139 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+                x:Class="PhantomOverlay.Views.Pages.SoundpadPage">
+
+    <pages:PageBase.Styles>
+        <Style Selector="TextBlock.note">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.step">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,8,0,0"/>
+        </Style>
+    </pages:PageBase.Styles>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="36,30,36,30">
+            <StackPanel Margin="0,0,0,20">
+                <TextBlock Text="Soundpad" Classes="h1"/>
+                <TextBlock Text="Toque sons com uma tecla, junto com a sua voz, no Discord e no chat de voz dos jogos" Classes="sub"/>
+            </StackPanel>
+
+            <!-- ===== Falta o cabo virtual (Windows) ===== -->
+            <Border x:Name="SetupCard" Classes="card" Margin="0,0,0,14" IsVisible="False">
+                <StackPanel>
+                    <TextBlock Text="FALTA UM PASSO: O MICROFONE VIRTUAL" Classes="label"/>
+                    <TextBlock Classes="step" Text="O Windows só deixa um programa aparecer como microfone por meio de um cabo de áudio virtual, que é um driver à parte. O VB-CABLE é gratuito para uso pessoal (o autor aceita doações):"/>
+                    <TextBlock Classes="step" Text="1. Baixe o VB-CABLE no site do fabricante e extraia o .zip."/>
+                    <TextBlock Classes="step" Text="2. Abra o VBCABLE_Setup_x64.exe como administrador, clique em Install Driver e reinicie o PC."/>
+                    <TextBlock Classes="step" Text="3. Volte aqui: o cabo é encontrado sozinho."/>
+                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,16,0,0">
+                        <Button Classes="primary" Content="ABRIR O SITE DO VB-CABLE" Padding="22,11" Click="BtnCableSite_Click"/>
+                        <Button Classes="outline" Content="PROCURAR DE NOVO" Padding="22,11" Click="BtnRefresh_Click"/>
+                    </StackPanel>
+                    <TextBlock Classes="note" Margin="0,12,0,0" Text="Depois de instalar, o Windows pode trocar a sua saída de som padrão para o cabo. Se o PC ficar sem som, escolha o seu fone de novo no ícone de volume."/>
+                </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="*,14,*" Margin="0,0,0,14">
+                <!-- ===== Estado ===== -->
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Text="SOUNDPAD" Classes="label"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
+                            <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="#6B6B6B" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="StatusText" FontSize="15" FontWeight="SemiBold"/>
+                        </StackPanel>
+                        <TextBlock x:Name="ErrorText" Foreground="#FF5A5A" TextWrapping="Wrap" Margin="20,6,0,0" IsVisible="False"/>
+                        <Button x:Name="BtnToggle" Classes="primary" Margin="0,16,0,0" Padding="22,11" Click="BtnToggle_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <mi:MaterialIcon x:Name="ToggleIcon" Kind="Play"/>
+                                <TextBlock x:Name="ToggleText" Text="LIGAR"/>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel x:Name="UsePanel" Margin="0,16,0,0">
+                            <TextBlock Text="NO DISCORD OU NO JOGO, ESCOLHA ESTE MICROFONE" Classes="label" TextWrapping="Wrap"/>
+                            <SelectableTextBlock x:Name="CableMic" FontFamily="{DynamicResource Mono}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock Classes="note" Margin="0,8,0,0" Text="Com o soundpad desligado ou o PhantomOverlay fechado, esse microfone fica mudo."/>
+                            <TextBlock Classes="note" Margin="0,6,0,0" Text="No Discord, desligue a supressão de ruído (Krisp), o cancelamento de eco e o ganho automático: eles cortam os sons."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== Dispositivos ===== -->
+                <Border Grid.Column="2" Classes="card">
+                    <StackPanel>
+                        <TextBlock Text="SEU MICROFONE" Classes="label" Margin="0,0,0,6"/>
+                        <ComboBox x:Name="CmbMic" Classes="nopersist" HorizontalAlignment="Stretch" SelectionChanged="Device_Changed"/>
+                        <ProgressBar x:Name="MicMeter" Minimum="0" Maximum="1" Height="4" MinHeight="4" Margin="0,8,0,0"/>
+                        <StackPanel x:Name="CablePanel" Margin="0,16,0,0">
+                            <TextBlock Text="CABO VIRTUAL" Classes="label" Margin="0,0,0,6"/>
+                            <ComboBox x:Name="CmbCable" Classes="nopersist" HorizontalAlignment="Stretch" SelectionChanged="Device_Changed"/>
+                        </StackPanel>
+                        <TextBlock Text="OUVIR OS SONS EM" Classes="label" Margin="0,16,0,6"/>
+                        <ComboBox x:Name="CmbMonitor" Classes="nopersist" HorizontalAlignment="Stretch" SelectionChanged="Device_Changed"/>
+                        <TextBlock Classes="note" Margin="0,12,0,0" Text="O microfone só é usado com o soundpad ligado. A sua voz passa direto para o cabo: não é gravada nem enviada pelo PhantomOverlay."/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- ===== Volumes e opções ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel>
+                    <Grid ColumnDefinitions="*,24,*,24,*">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="MINHA VOZ" Classes="label"/>
+                                <TextBlock x:Name="MicVolText" Grid.Column="1" FontFamily="{DynamicResource Mono}"/>
+                            </Grid>
+                            <Slider x:Name="SldMic" Classes="nopersist" Minimum="0" Maximum="200" ValueChanged="Volume_Changed"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="SONS PARA OS OUTROS" Classes="label"/>
+                                <TextBlock x:Name="SoundVolText" Grid.Column="1" FontFamily="{DynamicResource Mono}"/>
+                            </Grid>
+                            <Slider x:Name="SldSound" Classes="nopersist" Minimum="0" Maximum="200" ValueChanged="Volume_Changed"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="SONS NO MEU FONE" Classes="label"/>
+                                <TextBlock x:Name="MonVolText" Grid.Column="1" FontFamily="{DynamicResource Mono}"/>
+                            </Grid>
+                            <Slider x:Name="SldMonitor" Classes="nopersist" Minimum="0" Maximum="200" ValueChanged="Volume_Changed"/>
+                        </StackPanel>
+                    </Grid>
+                    <WrapPanel Margin="0,10,0,0">
+                        <CheckBox x:Name="ChkOne" Classes="nopersist" Content="Um som por vez" Margin="0,0,28,0" IsCheckedChanged="Option_Changed"/>
+                        <CheckBox x:Name="ChkAgain" Classes="nopersist" Content="Apertar a tecla de novo para o som" IsCheckedChanged="Option_Changed"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Sons ===== -->
+            <Border Classes="card">
+                <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="SONS" Classes="label"/>
+                            <TextBlock x:Name="KeysHint" Classes="note" Margin="0,4,12,0" Text="As teclas valem em qualquer programa com o soundpad ligado e, enquanto isso, não chegam aos outros programas."/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <ContentControl x:Name="StopKeyHost" VerticalAlignment="Center"/>
+                            <Button x:Name="BtnStopAll" Classes="outline" Content="PARAR TODOS" Padding="16,9" Click="BtnStopAll_Click"/>
+                            <Button x:Name="BtnAdd" Classes="primary" Content="ADICIONAR SONS" Padding="16,9" Click="BtnAdd_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="ProblemText" Foreground="#FFC24B" TextWrapping="Wrap" Margin="0,12,0,0" IsVisible="False"/>
+                    <TextBlock x:Name="EmptyText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,18,0,6"
+                               Text="Nenhum som ainda. Clique em ADICIONAR SONS e escolha arquivos MP3, WAV, OGG, M4A, FLAC ou WMA de até 10 minutos."/>
+                    <StackPanel x:Name="SoundList" Margin="0,12,0,0" Spacing="8"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</pages:PageBase>

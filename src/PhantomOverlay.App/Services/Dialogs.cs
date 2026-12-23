@@ -137,6 +137,20 @@ public static class Dialogs
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
+    /// <summary>Escolher vários arquivos para abrir. Vazio se cancelado.</summary>
+    public static async Task<List<string>> OpenFiles(string title, params (string Name, string[] Patterns)[] filters)
+    {
+        var sp = Hub.MainWindow?.StorageProvider;
+        if (sp == null) return new();
+        var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = true,
+            FileTypeFilter = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
+        });
+        return files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+    }
+
     /// <summary>Escolher onde salvar.</summary>
     public static async Task<string?> SaveFile(string title, string suggestedName, params (string Name, string[] Patterns)[] filters)
     {

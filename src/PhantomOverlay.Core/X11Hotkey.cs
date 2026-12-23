@@ -158,6 +158,9 @@ public sealed class X11Hotkey : IDisposable
     /// <summary>Solta a tecla e fecha a conexão (na própria thread do atalho, em até ~0,3 s).</summary>
     public void Dispose() => _stop = true;
 
+    /// <summary>Espera a tecla ser solta de verdade (para poder registrá-la de novo em seguida).</summary>
+    public void WaitClosed() => _thread?.Join(1000);
+
     private const int KeyPress = 2, KeyRelease = 3;
     private const byte GrabModeAsync = 1;
     private const short POLLIN = 1;

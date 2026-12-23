@@ -102,7 +102,7 @@ public abstract class PageBase : UserControl
 
     // Várias mudanças seguidas (arrastar slider, digitar) viram uma gravação só.
     private static DispatcherTimer? _saveTimer;
-    private static void SaveSoon()
+    protected static void SaveSoon()
     {
         if (_saveTimer == null)
         {
