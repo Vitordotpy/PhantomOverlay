@@ -64,6 +64,22 @@
     </ItemGroup>
   </Target>
 
+  <!-- Compartilhar tela: FFmpeg enxuto (LGPL, ligado dinamicamente; tools/build_ffmpeg.sh) da plataforma alvo, na pasta
+       do app, com os avisos de licença. Sem RuntimeIdentifier (dotnet build), vai o do sistema em que se compila. -->
+  <PropertyGroup>
+    <_PhantomShareRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_PhantomShareRid>
+    <_PhantomShareRid Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</_PhantomShareRid>
+    <_PhantomShareRid Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</_PhantomShareRid>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\PhantomOverlay.Core\Share\Native\$(_PhantomShareRid)\*" Link="%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\PhantomOverlay.Core\Share\Native\THIRD-PARTY-NOTICES-SHARE.txt" Link="THIRD-PARTY-NOTICES-SHARE.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\PhantomOverlay.Core\Share\Native\FFMPEG-LGPL-2.1.txt" Link="FFMPEG-LGPL-2.1.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Avisos de licença dos filtros de upscaling (FSR 1 da AMD e NIS da NVIDIA, MIT) vão junto do app. -->
   <ItemGroup>
     <None Include="..\PhantomOverlay.Core\Upscale\Linux\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt"

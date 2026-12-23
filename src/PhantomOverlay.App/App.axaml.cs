@@ -66,7 +66,9 @@ public partial class App : Application
             }
 
             SingleInstance.ShowRequested += () => Dispatcher.UIThread.Post(ShowMain);
-            SingleInstance.StartListening();
+            // Instâncias de desenvolvimento (capturas, testes do compartilhamento) não escutam: no Linux o canal é um
+            // arquivo de socket em /tmp e tomaria o lugar do da instância instalada que estiver aberta.
+            if (!AppSettings.ReadOnly) SingleInstance.StartListening();
 
             desktop.ShutdownRequested += (_, _) => Shutdown();
 
@@ -74,6 +76,7 @@ public partial class App : Application
             int si = Array.IndexOf(desktop.Args ?? Array.Empty<string>(), "--screenshot");
             if (si >= 0 && desktop.Args!.Length > si + 1)
                 _ = DevScreenshot(desktop.Args[si + 1], desktop.Args.Length > si + 2 ? desktop.Args[si + 2] : null);
+            DevShare(desktop.Args ?? Array.Empty<string>());
         }
         base.OnFrameworkInitializationCompleted();
     }
@@ -145,12 +148,31 @@ public partial class App : Application
         (Current as App)?.Exit();
     }
 
+    /// <summary>
+    /// Testes do compartilhamento de tela: --share-host (abre a sala ao iniciar), --share-join código (abre a janela de
+    /// quem assiste) e --share-test-window (janela com animação e carimbo de tempo, para medir o atraso com captura de
+    /// verdade). Detalhes em ShareService.DevHost/DevJoin.
+    /// </summary>
+    private static void DevShare(string[] args)
+    {
+        if (args.Contains("--share-test-window")) new Views.ShareTestWindow().Show();
+        if (args.Contains("--share-host"))
+            DispatcherTimer.RunOnce(ShareService.DevHost, TimeSpan.FromSeconds(1.5));
+        int ji = Array.IndexOf(args, "--share-join");
+        if (ji >= 0 && args.Length > ji + 1)
+        {
+            string code = args[ji + 1];
+            DispatcherTimer.RunOnce(() => ShareService.DevJoin(code), TimeSpan.FromSeconds(1.5));
+        }
+    }
+
     private bool _shut;
     private void Shutdown()
     {
         if (_shut) return;
         _shut = true;
         if (_tray != null) _tray.IsVisible = false;
+        try { ShareService.Shutdown(); } catch { }
         TrayReadouts.Stop();
         SoundpadService.Shutdown();
         Hub.Stop();
