@@ -238,7 +238,7 @@ internal sealed class TaskbarBand : IDisposable
     /// <summary>Registro de diagnóstico (só quando PHANTOM_BAND_LOG aponta para um arquivo).</summary>
     internal static void Log(string s)
     {
-        System.Diagnostics.Trace.WriteLine("Faixa da barra: " + s);
+        AppLog.Info("App", "Faixa da barra: " + s);
         if (Environment.GetEnvironmentVariable("PHANTOM_BAND_LOG") is { Length: > 0 } f)
             try { File.AppendAllText(f, $"{DateTime.Now:HH:mm:ss.fff} {s}{Environment.NewLine}"); } catch { }
     }

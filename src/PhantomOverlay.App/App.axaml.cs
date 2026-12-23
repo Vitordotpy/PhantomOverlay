@@ -31,6 +31,7 @@ public partial class App : Application
             L.Init(dev && Environment.GetEnvironmentVariable("PHANTOM_SHOT_LANG") is { Length: > 0 } lang ? lang : Hub.Settings.Language);
             Units.Fahrenheit = dev && Environment.GetEnvironmentVariable("PHANTOM_SHOT_FAHRENHEIT") == "1" || Hub.Settings.Fahrenheit;
             UiTranslator.Install(); // traduz também itens de listas e o que aparece depois
+            Dispatcher.UIThread.UnhandledException += (_, e) => AppLog.Error("App", "Exceção não tratada na interface", e.Exception);
             ThemeService.Apply(Hub.Settings.LightTheme);
             Resources["Mono"] = new Avalonia.Media.FontFamily(OperatingSystem.IsWindows() ? "Consolas" : "DejaVu Sans Mono");
             Hub.Start();
@@ -173,6 +174,11 @@ public partial class App : Application
         _shut = true;
         if (_tray != null) _tray.IsVisible = false;
         try { ShareService.Shutdown(); } catch { }
+        // Testes: PHANTOM_LOG_EXPORT=arquivo grava o mesmo texto do "Copiar log" do Compartilhar tela ao sair.
+        if (AppSettings.ReadOnly && Environment.GetEnvironmentVariable("PHANTOM_LOG_EXPORT") is { Length: > 0 } export)
+            try { File.WriteAllText(export, AppLog.Export(e => e.Area == "Share" || e.Level == LogLevel.Error)); } catch { }
+        AppLog.Info("App", "Fechando");
+        AppLog.Flush();
         TrayReadouts.Stop();
         SoundpadService.Shutdown();
         Hub.Stop();

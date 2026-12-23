@@ -130,7 +130,7 @@ public sealed class WindowsUpscaleEngine : IUpscaleEngine
             catch (Exception ex)
             {
                 setStartError(ex is UpscaleFailure ? ex.Message : L.F("O motor de upscaling parou por um erro: {0}", ex.Message));
-                Trace.WriteLine("Upscaling (início): " + ex);
+                AppLog.Error("Upscale", "Falha ao iniciar", ex);
                 return;
             }
             _running = true;
@@ -147,12 +147,12 @@ public sealed class WindowsUpscaleEngine : IUpscaleEngine
         }
         catch (Exception ex)
         {
-            Trace.WriteLine("Upscaling: " + ex);
+            AppLog.Error("Upscale", "O motor parou", ex);
             failure = L.F("O motor de upscaling parou por um erro: {0}", ex.Message);
         }
         finally
         {
-            try { session?.Dispose(); } catch (Exception ex) { Trace.WriteLine("Upscaling (fim): " + ex); }
+            try { session?.Dispose(); } catch (Exception ex) { AppLog.Warn("Upscale", "Erro ao encerrar", ex); }
             _running = false;
             _stats = null;
             if (ro >= 0) { try { Native.RoUninitialize(); } catch { } }
@@ -161,7 +161,7 @@ public sealed class WindowsUpscaleEngine : IUpscaleEngine
         }
         if (failure != null && !_stop)
         {
-            try { Failed?.Invoke(failure); } catch (Exception ex) { Trace.WriteLine("Upscaling (Failed): " + ex); }
+            try { Failed?.Invoke(failure); } catch (Exception ex) { AppLog.Warn("Upscale", "Erro ao avisar a falha", ex); }
         }
     }
 
@@ -182,7 +182,7 @@ public sealed class WindowsUpscaleEngine : IUpscaleEngine
             _stop = true;
         }
         if (t == null || t == Thread.CurrentThread) return; // Stop dentro do Failed: a thread já está saindo
-        if (!t.Join(5000)) Trace.WriteLine("Upscaling: a thread do motor não terminou em 5 s.");
+        if (!t.Join(5000)) AppLog.Warn("Upscale", "A thread do motor não terminou em 5 s.");
         lock (_gate) { if (_thread == t) _thread = null; }
     }
 

@@ -24,7 +24,7 @@ internal static unsafe class Ff
     public const int HwCuda = 2, HwVaapi = 3, HwDxva2 = 4, HwD3d11va = 7;
     public const int CodecIdH264 = 27;
     public const int PictI = 1;
-    public const int FrameFlagKey = 2, PktFlagKey = 1;
+    public const int FrameFlagCorrupt = 1, FrameFlagKey = 2, PktFlagKey = 1;
     public const int CodecFlagLowDelay = 1 << 19, CodecFlag2Fast = 1;
     public const int OptSearchChildren = 1;
     public const int SwsFastBilinear = 1, SwsBilinear = 2, SwsPoint = 16;

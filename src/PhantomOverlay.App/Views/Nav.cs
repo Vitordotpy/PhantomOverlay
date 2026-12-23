@@ -60,6 +60,7 @@ public static class Nav
         new(null, new NavItem[]
         {
             new("Settings", "Configurações", MaterialIconKind.CogOutline),
+            new("Logs", "Logs", MaterialIconKind.TextBoxSearchOutline),
         }),
     };
 

@@ -252,7 +252,7 @@ public static class MangoHudSetup
             return null;
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { return L.F("A instalação da extensão do MangoHud falhou: {0}", ex.Message); }
+        catch (Exception ex) { var msg = L.F("A instalação da extensão do MangoHud falhou: {0}", ex.Message); AppLog.Warn("MangoHud", msg, ex); return msg; }
     }
 
     /// <summary>
@@ -300,7 +300,7 @@ public static class MangoHudSetup
             return c2 == 0 ? null : L.F("Não consegui dar acesso ao MangoHud no Flatpak: {0}", LinuxCmd.LastLine(e2));
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { return L.F("Não consegui dar acesso ao MangoHud no Flatpak: {0}", ex.Message); }
+        catch (Exception ex) { var msg = L.F("Não consegui dar acesso ao MangoHud no Flatpak: {0}", ex.Message); AppLog.Warn("MangoHud", msg, ex); return msg; }
     }
 
     // ---------------- Camada própria (pacote oficial do MangoHud) ----------------
@@ -340,7 +340,7 @@ public static class MangoHudSetup
             return InstallLayerFromArchive(tmp, LayerSha256, p);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { return L.F("Não consegui baixar o MangoHud: {0}", ex.Message); }
+        catch (Exception ex) { var msg = L.F("Não consegui baixar o MangoHud: {0}", ex.Message); AppLog.Warn("MangoHud", msg, ex); return msg; }
         finally { try { File.Delete(tmp); } catch { } }
     }
 
@@ -368,7 +368,7 @@ public static class MangoHudSetup
     {
         string actual;
         try { actual = Sha256Of(archive); }
-        catch (Exception ex) { return L.F("Não consegui ler o pacote do MangoHud: {0}", ex.Message); }
+        catch (Exception ex) { var msg = L.F("Não consegui ler o pacote do MangoHud: {0}", ex.Message); AppLog.Warn("MangoHud", msg, ex); return msg; }
         if (!actual.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
             return L.F("O pacote do MangoHud baixado não confere (SHA-256 {0}). Nada foi instalado.", actual);
 
@@ -426,6 +426,7 @@ public static class MangoHudSetup
         catch (Exception ex)
         {
             try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch { }
+            AppLog.Warn("MangoHud", "Instalação da camada falhou", ex);
             return L.F("Não consegui instalar a camada do MangoHud: {0}", ex.Message);
         }
     }
@@ -595,7 +596,7 @@ public static class MangoHudSetup
             WriteAtomic(file, next);
             return null;
         }
-        catch (Exception ex) { return L.F("Não consegui gravar a configuração do MangoHud: {0}", ex.Message); }
+        catch (Exception ex) { var msg = L.F("Não consegui gravar a configuração do MangoHud: {0}", ex.Message); AppLog.Warn("MangoHud", msg, ex); return msg; }
     }
 
     // ---------------- Comum ----------------

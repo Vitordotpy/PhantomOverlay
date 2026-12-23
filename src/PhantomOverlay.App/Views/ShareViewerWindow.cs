@@ -212,6 +212,9 @@ public sealed class ShareViewerWindow : Window
         if (!double.IsNaN(s.StampLatencyMs)) lines.Add(L.F("Atraso medido pelo carimbo: {0}", Ms(s.StampLatencyMs)));
         lines.Add(L.F("Decodificação: {0} ({1} ms por quadro)", s.Decoder, s.DecodeMs.ToString("F1", inv)));
         lines.Add(L.F("Pacotes perdidos: {0}", s.Lost));
+        if (s.KeyRequests > 0)
+            lines.Add(L.F("Quadros-chave pedidos: {0} (imagem de volta em {1} ms, em média)", s.KeyRequests, s.RecoveryAvgMs.ToString("F0", inv)));
+        if (s.WaitingKey && s.Frames > 0) lines.Add(L.T("Recuperando a imagem..."));
         _stats.Text = string.Join("\n", lines);
     }
 

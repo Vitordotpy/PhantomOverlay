@@ -62,7 +62,7 @@ public abstract class PageBase : UserControl
             if (state.TryGetValue(key, out var saved))
             {
                 try { Apply(c, saved); }
-                catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"Estado {key}: {ex.Message}"); }
+                catch (Exception ex) { AppLog.Warn("App", $"Estado {key}: {ex.Message}"); }
             }
             Track(c, key);
         }

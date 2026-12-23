@@ -268,13 +268,13 @@ internal static class H264Encoders
                     new Span<byte>(p, stride * height).Clear();
                     enc.Encode(new BgraFrame(p, stride, width, height, 0), true, (_, _) => got = true);
                 }
-                Trace.WriteLine($"Compartilhar tela: codificador {id} ok ({width}x{height}, saída no 1º quadro: {got})");
+                AppLog.Info("Share", $"Codificador {id} abriu ({width}x{height}, saída no 1º quadro: {got})");
                 return enc;
             }
             catch (Exception ex)
             {
                 failures.Add($"{id}: {ex.Message}");
-                Trace.WriteLine($"Compartilhar tela: codificador {id} falhou: {ex.Message}");
+                AppLog.Warn("Share", $"Codificador {id} falhou, tentando o próximo: {ex.Message}");
                 enc?.Dispose();
             }
         }

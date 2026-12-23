@@ -1,0 +1,63 @@
+<pages:PageBase xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+                x:Class="PhantomOverlay.Views.Pages.LogsPage">
+
+    <Grid RowDefinitions="Auto,Auto,*" Margin="36,30,36,30">
+        <StackPanel Margin="0,0,0,20">
+            <TextBlock Text="Logs" Classes="h1"/>
+            <TextBlock Text="O que o app registrou: erros, avisos e as conexões do compartilhamento de tela. Para pedir ajuda, copie e mande para quem pediu (a chave da sala nunca entra no log)." Classes="sub" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Classes="card" Margin="0,0,0,14">
+            <StackPanel Spacing="12">
+                <WrapPanel>
+                    <StackPanel Margin="0,0,28,8">
+                        <TextBlock Text="NÍVEL" Classes="label" Margin="0,0,0,6"/>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="RbAll" Classes="chip nopersist" GroupName="LogLevel" Content="Tudo" IsChecked="True" Margin="0,0,6,0" IsCheckedChanged="Filter_Changed"/>
+                            <RadioButton x:Name="RbWarn" Classes="chip nopersist" GroupName="LogLevel" Content="Avisos e erros" Margin="0,0,6,0" IsCheckedChanged="Filter_Changed"/>
+                            <RadioButton x:Name="RbError" Classes="chip nopersist" GroupName="LogLevel" Content="Só erros" IsCheckedChanged="Filter_Changed"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,28,8">
+                        <TextBlock Text="ÁREA" Classes="label" Margin="0,0,0,6"/>
+                        <ComboBox x:Name="CmbArea" Classes="nopersist" Width="200" SelectionChanged="Area_Changed"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,0,8" VerticalAlignment="Bottom">
+                        <CheckBox x:Name="ChkFollow" Classes="nopersist" Content="Acompanhar as linhas novas" IsChecked="True"/>
+                    </StackPanel>
+                </WrapPanel>
+                <WrapPanel>
+                    <Button Classes="primary" Padding="16,9" Margin="0,0,8,6" Click="BtnCopy_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <mi:MaterialIcon Kind="ContentCopy" Width="16" Height="16"/>
+                            <TextBlock Text="COPIAR TUDO"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="outline" Content="SALVAR ARQUIVO..." Padding="16,9" Margin="0,0,8,6" Click="BtnSave_Click"/>
+                    <Button x:Name="BtnFolder" Classes="outline" Content="ABRIR PASTA" Padding="16,9" Margin="0,0,8,6" Click="BtnFolder_Click"/>
+                    <Button Classes="outline" Content="LIMPAR" Padding="16,9" Margin="0,0,16,6" Click="BtnClear_Click"/>
+                    <TextBlock x:Name="StatusText" Classes="muted" FontSize="12" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                </WrapPanel>
+                <TextBlock x:Name="FolderText" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Classes="card" Padding="0">
+            <Grid RowDefinitions="Auto,*">
+                <TextBlock x:Name="CountText" Classes="muted" FontSize="11" Margin="14,10,14,6"/>
+                <ListBox x:Name="LstLog" Grid.Row="1" Background="Transparent" Margin="6,0,6,6"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem">
+                            <Setter Property="Padding" Value="8,1"/>
+                            <Setter Property="MinHeight" Value="0"/>
+                        </Style>
+                    </ListBox.Styles>
+                </ListBox>
+            </Grid>
+        </Border>
+    </Grid>
+</pages:PageBase>

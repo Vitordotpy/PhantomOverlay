@@ -192,6 +192,13 @@ public partial class SharePage : PageBase
         Refresh();
     }
 
+    private async void BtnCopyLog_Click(object? sender, RoutedEventArgs e)
+    {
+        // O mesmo filtro de PHANTOM_LOG_EXPORT (App.Shutdown), usado nos testes.
+        bool ok = await LogsPage.CopyLog(this, x => x.Area == "Share" || x.Level == LogLevel.Error);
+        CopyLogStatus.Text = ok ? L.T("Log copiado: cole na conversa com quem está ajudando.") : L.T("Não foi possível copiar.");
+    }
+
     private async void BtnCopyCode_Click(object? sender, RoutedEventArgs e)
     {
         if (ShareService.Host is not { Running: true } h) return;

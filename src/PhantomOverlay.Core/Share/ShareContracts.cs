@@ -26,6 +26,9 @@ public sealed class ShareQuality
 
     public ShareQuality Clone() => (ShareQuality)MemberwiseClone();
 
+    /// <summary>Para o log.</summary>
+    public string Describe() => $"até {(MaxHeight <= 0 ? "a fonte" : MaxHeight + "p")}, {Fps} FPS, {BitrateKbps} kbit/s, codificador {Encoder}";
+
     /// <summary>Tamanho do vídeo para uma fonte WxH: cabe na altura máxima, mantém a proporção, lados pares.</summary>
     public (int W, int H) OutputSize(int srcW, int srcH)
     {
@@ -45,14 +48,21 @@ public sealed record ShareRoomInfo(string RoomId, string Name, string HostName, 
 }
 
 /// <summary>Espectador visto por quem hospeda.</summary>
-public sealed record ShareViewerInfo(string Id, string Name, string Address, string State, DateTime JoinedUtc, double Kbps, double RttMs);
+public sealed record ShareViewerInfo(string Id, string Name, string Address, string State, DateTime JoinedUtc, double Kbps, double RttMs,
+    long KeyRequests = 0, long KeyRequestsIgnored = 0, long NacksReceived = 0, long PacketsResent = 0);
 
 /// <summary>Números de quem hospeda, atualizados a cada segundo.</summary>
-public sealed record ShareHostStats(int Width, int Height, double CaptureFps, double EncodeMs, double Kbps, string Encoder, bool Hardware, int Viewers);
+public sealed record ShareHostStats(int Width, int Height, double CaptureFps, double EncodeMs, double Kbps, string Encoder, bool Hardware, int Viewers,
+    long KeyFramesForced = 0);
 
 /// <summary>Números de quem assiste, atualizados a cada segundo.</summary>
 public sealed record ShareViewerStats(int Width, int Height, double Fps, double Kbps, double LatencyMs, double StampLatencyMs, double DecodeMs,
-    double RttMs, int Lost, string Decoder, long Frames, long Received = 0, bool WaitingKey = false);
+    double RttMs, int Lost, string Decoder, long Frames, long Received = 0, bool WaitingKey = false,
+    // Recuperação de perdas, acumulado desde a conexão: pedidos de quadro-chave (PLI), congelamentos, recuperações (tempo
+    // médio e máximo da perda até o próximo quadro bom na tela), tempo total congelado e pacotes descartados de propósito
+    // (PHANTOM_SHARE_DROP, só em teste); NACKs enviados, pacotes que voltaram pelo reenvio e os dados como perdidos.
+    long KeyRequests = 0, long Freezes = 0, long Recoveries = 0, double RecoveryAvgMs = 0, double RecoveryMaxMs = 0,
+    double FrozenMs = 0, long Dropped = 0, long NacksSent = 0, long PacketsRecovered = 0, long PacketsGivenUp = 0);
 
 /// <summary>
 /// Chave da sala e código de convite. A chave tem 80 bits aleatórios, escrita em 16 letras/números (base32 sem I, L, O, U)
@@ -94,7 +104,14 @@ public static class ShareCode
         return sb.Length == 16 ? Pretty(sb.ToString()) : null;
     }
 
-    private static string Pretty(string k16) => $"{k16[..4]}-{k16[4..8]}-{k16[8..12]}-{k16[12..]}";
+    // Toda chave que passa por aqui (nova, digitada ou lida de um código) fica proibida no log, com e sem hífens.
+    private static string Pretty(string k16)
+    {
+        string k = $"{k16[..4]}-{k16[4..8]}-{k16[8..12]}-{k16[12..]}";
+        AppLog.Secret(k);
+        AppLog.Secret(k16);
+        return k;
+    }
 
     /// <summary>Bytes da chave (para derivar as chaves da cifra). A forma com hífens é a canônica.</summary>
     public static byte[] KeyBytes(string key) => System.Text.Encoding.ASCII.GetBytes(NormalizeKey(key) ?? throw new ArgumentException("chave inválida"));

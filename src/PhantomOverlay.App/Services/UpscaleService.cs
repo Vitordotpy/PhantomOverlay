@@ -47,7 +47,8 @@ public static class UpscaleService
     {
         if (_init) return;
         _init = true;
-        try { Engine = UpscaleEngines.Create(); } catch { Engine = null; }
+        try { Engine = UpscaleEngines.Create(); }
+        catch (Exception ex) { Engine = null; AppLog.Warn("Upscale", "Motor indisponível", ex); }
         if (Engine != null) Engine.Failed += msg => Dispatcher.UIThread.Post(() => OnFailed(msg));
         Hub.Tick += OnTick;
         if (OperatingSystem.IsWindows())
@@ -85,6 +86,7 @@ public static class UpscaleService
         catch (Exception ex)
         {
             error = LastError = ex.Message;
+            AppLog.Warn("Upscale", "Não iniciou", ex);
             Current = null;
             StateChanged?.Invoke();
             return false;

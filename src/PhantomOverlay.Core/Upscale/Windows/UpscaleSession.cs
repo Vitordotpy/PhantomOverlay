@@ -100,7 +100,7 @@ internal sealed class UpscaleSession : IDisposable
             _vsync = !_renderer.Tearing;
             // Sem vsync o laço dorme 1 ms entre as voltas; sem isto o Sleep(1) do Windows pode virar 15 ms.
             _timerPeriod = Native.timeBeginPeriod(1) == 0;
-            Trace.WriteLine($"Upscaling: GPU {_renderer.AdapterName}, saída {outRect.Width}x{outRect.Height}, " +
+            AppLog.Info("Upscale", $"GPU {_renderer.AdapterName}, saída {outRect.Width}x{outRect.Height}, " +
                             $"borda {(_capture.BorderDisabled ? "desligada" : "do Windows")}, tearing {_renderer.Tearing}, " +
                             $"fora da captura {_window.ExcludedFromCapture}");
         }

@@ -118,7 +118,7 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 page = new PlaceholderPage(L.T(item.Label));
-                System.Diagnostics.Trace.WriteLine($"Falha ao criar a tela {item.Page}: {ex}");
+                AppLog.Error("App", $"Falha ao criar a tela {item.Page}", ex);
             }
             page.IsVisible = false;
             _pages[item.Page] = page;
@@ -146,7 +146,7 @@ public partial class MainWindow : Window
         TitlePage.Text = title;
 
         try { page.OnShown(); }
-        catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"Erro ao abrir {name}: {ex}"); }
+        catch (Exception ex) { AppLog.Error("App", $"Erro ao abrir {name}", ex); }
     }
 
     // ---------------- Rodapé do menu ----------------

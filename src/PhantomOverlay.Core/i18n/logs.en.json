@@ -1,0 +1,23 @@
+{
+  "Acompanhar as linhas novas": "Follow new lines",
+  "Arquivos: {0} (até 3 de 2 MB)": "Files: {0} (up to 3 of 2 MB)",
+  "Avisos e erros": "Warnings and errors",
+  "COPIAR TUDO": "COPY ALL",
+  "Copiado: cole na conversa com quem pediu.": "Copied: paste it in the chat with whoever asked.",
+  "Esta instância não grava arquivo de log.": "This instance does not write a log file.",
+  "LIMPAR": "CLEAR",
+  "Lista limpa (os arquivos continuam na pasta).": "List cleared (the files stay in the folder).",
+  "Logs": "Logs",
+  "NÍVEL": "LEVEL",
+  "Não foi possível copiar.": "Could not copy.",
+  "O que o app registrou: erros, avisos e as conexões do compartilhamento de tela. Para pedir ajuda, copie e mande para quem pediu (a chave da sala nunca entra no log).": "What the app recorded: errors, warnings and screen sharing connections. To get help, copy it and send it to whoever asked (the room key never goes into the log).",
+  "SALVAR ARQUIVO...": "SAVE FILE...",
+  "Salvar o log": "Save the log",
+  "Salvo em {0}": "Saved to {0}",
+  "Só erros": "Errors only",
+  "Texto": "Text",
+  "Todas": "All",
+  "Tudo": "All",
+  "{0} linhas mostradas": "{0} lines shown",
+  "ÁREA": "AREA"
+}

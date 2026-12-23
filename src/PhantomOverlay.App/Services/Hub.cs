@@ -78,12 +78,18 @@ public static class Hub
         _timer.Tick += (_, _) =>
         {
             if (PauseSensors) return;
-            if (SensorsReady) { try { Monitor.Refresh(); } catch { } }
+            if (SensorsReady)
+            {
+                try { Monitor.Refresh(); }
+                catch (Exception ex) { if (++_refreshErrors <= 3) AppLog.Warn("Sensores", "Leitura falhou", ex); }
+            }
             Tick?.Invoke();
         };
         _timer.Start();
         _ = LoadAsync();
     }
+
+    private static int _refreshErrors;
 
     /// <summary>Coletas lentas da abertura, em paralelo e fora da thread da janela.</summary>
     private static async Task LoadAsync()
@@ -91,7 +97,7 @@ public static class Hub
         async Task LoadSensors()
         {
             try { await Monitor.OpenAsync(); Monitor.Refresh(); SensorsReady = true; }
-            catch (Exception ex) { SensorsReady = false; SensorsError = ex.Message; }
+            catch (Exception ex) { SensorsReady = false; SensorsError = ex.Message; AppLog.Error("Sensores", "Não abriram", ex); }
             SensorsLoaded?.Invoke();
         }
 
@@ -103,7 +109,7 @@ public static class Hub
                      : OperatingSystem.IsLinux() ? await Task.Run(GpuInfoCollector.CollectLinux)
                      : new();
             }
-            catch { Gpus = new(); }
+            catch (Exception ex) { Gpus = new(); AppLog.Warn("Sensores", "Coleta das placas de vídeo falhou", ex); }
             CpuName = await Task.Run(ReadCpuName);
             GpusReady = true;
             if (OperatingSystem.IsWindows()) Frames.Start(); // FPS via ETW (Gargalo, Overlay, bandeja)
@@ -113,7 +119,7 @@ public static class Hub
         async Task LoadInfo()
         {
             try { SystemInfo = await Task.Run(SystemInfoCollector.Collect); }
-            catch (Exception ex) { SystemInfoError = ex.Message; }
+            catch (Exception ex) { SystemInfoError = ex.Message; AppLog.Warn("App", "Coleta das informações do sistema falhou", ex); }
             SystemInfoLoaded?.Invoke();
         }
 

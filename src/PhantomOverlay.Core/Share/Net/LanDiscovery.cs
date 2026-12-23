@@ -48,13 +48,21 @@ public sealed class LanDiscovery : IDisposable
     {
         lock (_lock)
         {
+            if (announce != null && _announce == null && _udp != null) AppLog.Info("Share", "Descoberta: anunciando a sala");
             if (announce != null) _announce = announce;
             if (_udp != null) return;
             var udp = new UdpClient(AddressFamily.InterNetwork);
             udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
             udp.EnableBroadcast = true;
-            udp.Client.Bind(new IPEndPoint(IPAddress.Any, Port));
+            try { udp.Client.Bind(new IPEndPoint(IPAddress.Any, Port)); }
+            catch (SocketException ex)
+            {
+                udp.Dispose();
+                AppLog.Error("Share", $"Descoberta: não abriu a porta UDP {Port}: {ex.SocketErrorCode} {ex.Message}");
+                throw;
+            }
             _udp = udp;
+            AppLog.Info("Share", $"Descoberta: escutando na porta UDP {Port}" + (announce != null ? ", anunciando a sala" : ""));
             _cts = new CancellationTokenSource();
             var ct = _cts.Token;
             _ = Task.Run(() => ReceiveLoop(udp, ct));
@@ -66,7 +74,25 @@ public sealed class LanDiscovery : IDisposable
     /// <summary>Para de anunciar (continua escutando).</summary>
     public void StopAnnouncing()
     {
-        lock (_lock) _announce = null;
+        lock (_lock)
+        {
+            if (_announce != null) AppLog.Info("Share", $"Descoberta: parou de anunciar ({_sent} anúncios enviados)");
+            _announce = null;
+        }
+    }
+
+    // Contadores para o log (um resumo por minuto, não uma linha por pacote).
+    private long _sent, _received, _queries, _sendErrors;
+    private DateTime _summaryAt = DateTime.UtcNow;
+
+    private void Summary()
+    {
+        if (DateTime.UtcNow - _summaryAt < TimeSpan.FromMinutes(1)) return;
+        _summaryAt = DateTime.UtcNow;
+        int rooms;
+        lock (_lock) rooms = _rooms.Count;
+        AppLog.Info("Share", $"Descoberta: {Interlocked.Read(ref _sent)} anúncios enviados, {Interlocked.Read(ref _received)} recebidos, " +
+                             $"{Interlocked.Read(ref _queries)} buscas de outros, {rooms} salas vistas, {Interlocked.Read(ref _sendErrors)} erros de envio");
     }
 
     private async Task AnnounceLoop(UdpClient udp, CancellationToken ct)
@@ -75,7 +101,8 @@ public sealed class LanDiscovery : IDisposable
         {
             Func<JsonObject>? a;
             lock (_lock) a = _announce;
-            if (a != null) SendTo(Broadcasts(), Wrap(a()));
+            if (a != null) { SendTo(Broadcasts(), Wrap(a())); Interlocked.Increment(ref _sent); }
+            Summary();
             try { await Task.Delay(1000, ct); } catch { break; }
         }
     }
@@ -95,7 +122,12 @@ public sealed class LanDiscovery : IDisposable
             try { r = await udp.ReceiveAsync(ct); }
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
-            catch (SocketException) { continue; }
+            catch (SocketException ex)
+            {
+                AppLog.Warn("Share", $"Descoberta: erro ao receber: {ex.SocketErrorCode} {ex.Message}");
+                try { await Task.Delay(200, ct); } catch { break; }
+                continue;
+            }
             if (r.Buffer.Length > 2048) continue;
             JsonObject? o;
             try { o = JsonNode.Parse(r.Buffer) as JsonObject; } catch { continue; }
@@ -103,6 +135,7 @@ public sealed class LanDiscovery : IDisposable
             string t = o.Str("t");
             if (t == "query")
             {
+                Interlocked.Increment(ref _queries);
                 Func<JsonObject>? a;
                 lock (_lock) a = _announce;
                 if (a != null) SendTo(new[] { r.RemoteEndPoint }, Wrap(a()));
@@ -121,7 +154,12 @@ public sealed class LanDiscovery : IDisposable
                     isNew = !_rooms.TryGetValue(id, out var old) || old.Name != info.Name || old.Address != info.Address;
                     _rooms[id] = info;
                 }
-                if (isNew) Changed?.Invoke();
+                Interlocked.Increment(ref _received);
+                if (isNew)
+                {
+                    if (id != OwnRoomId) AppLog.Info("Share", $"Descoberta: sala \"{info.Name}\" de {info.HostName} em {AppLog.Ip(info.Address)}:{port}");
+                    Changed?.Invoke();
+                }
             }
         }
     }
@@ -134,7 +172,12 @@ public sealed class LanDiscovery : IDisposable
         byte[] data = Encoding.UTF8.GetBytes(msg.ToJsonString());
         foreach (var ep in targets)
         {
-            try { udp.Send(data, data.Length, ep); } catch { }
+            try { udp.Send(data, data.Length, ep); }
+            catch (Exception ex)
+            {
+                // Uma linha por erro novo seria uma por segundo: só o primeiro de cada destino entra no log.
+                if (Interlocked.Increment(ref _sendErrors) <= 5) AppLog.Warn("Share", $"Descoberta: envio para {AppLog.Ip(ep)} falhou: {ex.Message}");
+            }
         }
     }
 
