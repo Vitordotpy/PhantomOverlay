@@ -1,3 +1,18 @@
+## Novidades da v0.30.0
+
+**Compartilhar tela (rede local)**
+- Nova página Ferramentas > Compartilhar tela: mostre a tela inteira ou só a janela do jogo para quem tem o PhantomOverlay
+  na mesma rede, sem servidor e com criptografia de ponta a ponta.
+- Quem hospeda escolhe a qualidade (720p/1080p/original, 30/60 FPS, taxa), vê quem está assistindo e pode expulsar.
+- Quem assiste vê as salas da rede sozinhas e entra com a chave; janela com tela cheia (F11) e estatísticas (S).
+- Vídeo H.264 pela placa de vídeo (NVIDIA NVENC; VAAPI no Linux; AMF e Media Foundation no Windows) ou OpenH264.
+- Pacotes perdidos são reenviados e a imagem se recupera sozinha, sem ficar travada.
+- Por enquanto só na mesma rede (ou rede virtual). Convite pela internet vem na próxima fase.
+
+**Logs**
+- Nova tela Logs: o que o app registrou (erros, avisos e conexões do compartilhamento), com COPIAR TUDO, SALVAR e ABRIR
+  PASTA. No Compartilhar tela, o botão COPIAR LOG. A chave da sala nunca entra no log.
+
 ## Novidades da v0.29.0
 
 **Soundpad**
