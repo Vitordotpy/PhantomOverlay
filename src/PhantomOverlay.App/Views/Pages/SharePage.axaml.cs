@@ -430,7 +430,7 @@ public partial class SharePage : PageBase
     {
         var list = ShareService.Host?.Viewers ?? new();
         var inv = CultureInfo.CurrentCulture;
-        string sig = string.Join("|", list.Select(v => $"{v.Id}:{v.State}:{(int)(v.Kbps / 100)}:{v.Route}"));
+        string sig = string.Join("|", list.Select(v => $"{v.Id}:{v.State}:{(int)(v.Kbps / 100)}:{v.Route}:{v.RelayedBy}"));
         if (sig == _viewersSig) return;
         _viewersSig = sig;
         NoViewers.IsVisible = list.Count == 0;
@@ -441,7 +441,8 @@ public partial class SharePage : PageBase
             var kick = new Button { Classes = { "outline" }, Content = L.T("EXPULSAR"), Padding = new Thickness(10, 5), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Tag = v.Id };
             kick.Click += (_, _) => ShareService.Host?.Kick(v.Id);
             string detail = v.State == "watching"
-                ? $"{(v.Kbps / 1000).ToString("F1", inv)} Mbit/s" + (v.Route != ShareRoute.Unknown ? " · " + ShareRoutes.Text(v.Route) : "")
+                ? (v.RelayedBy.Length > 0 ? L.F("repassado por {0}", v.RelayedBy)
+                   : $"{(v.Kbps / 1000).ToString("F1", inv)} Mbit/s" + (v.Route != ShareRoute.Unknown ? " · " + ShareRoutes.Text(v.Route) : ""))
                   + (v.Via == "nostr" ? " · " + L.T("entrou pelo link") : v.Via == "manual" ? " · " + L.T("entrou pela troca manual") : "")
                 : ShareHost.Describe(v.State);
             var info = new StackPanel
@@ -519,6 +520,7 @@ public partial class SharePage : PageBase
         var parts = new List<string>();
         if (!string.IsNullOrEmpty(c.HostName)) parts.Add(L.F("de {0}", c.HostName));
         if (live && c.RouteKind != ShareRoute.Unknown) parts.Add(c.Route);
+        if (live && c.RelayingTo is { Count: > 0 } to) parts.Add(L.F("repassando para {0}", string.Join(", ", to)));
         WatchSub.Text = parts.Count > 0 ? string.Join(" · ", parts) : w.Target;
         LeaveText.Text = w.Ended ? L.T("VOLTAR") : L.T("SAIR DA SALA");
         BtnRetry.IsVisible = w.Ended && w.Retry != null;

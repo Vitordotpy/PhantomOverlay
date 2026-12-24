@@ -26,7 +26,7 @@ internal static class ShareRtc
         var cfg = new RTCConfiguration
         {
             X_UseRtpFeedbackProfile = true,
-            iceServers = internet ? ShareStun.Urls.Select(u => new RTCIceServer { urls = u }).ToList() : new List<RTCIceServer>(),
+            iceServers = internet ? ShareStun.Urls.Select(u => new RTCIceServer { urls = u }).Concat(ShareTurn.Servers()).ToList() : new List<RTCIceServer>(),
             X_GatherTimeoutMs = 4000,
         };
         var pc = new RTCPeerConnection(cfg, bindPort);

@@ -87,6 +87,27 @@
                 </StackPanel>
             </Border>
 
+            <!-- ===== Compartilhar tela (avançado) ===== -->
+            <Border Classes="card" Margin="0,0,0,14">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="COMPARTILHAR TELA (AVANÇADO)" Classes="label" Margin="0"/>
+                    <CheckBox x:Name="ChkShareRelay" Classes="nopersist" Content="Quando eu hospedar, deixar um espectador repassar o vídeo para quem não conseguir conectar direto"/>
+                    <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                               Text="Quem repassa manda adiante o mesmo vídeo que já assiste, numa conexão cifrada própria; gasta o upload dessa pessoa, não o seu."/>
+                    <Grid ColumnDefinitions="200,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10" Margin="0,6,0,0">
+                        <TextBlock Text="TURN de reserva" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="CmbTurn" Grid.Column="1" Classes="nopersist" MaxWidth="420" HorizontalAlignment="Left" MinWidth="320"/>
+                        <TextBlock Grid.Row="1" Text="Servidor TURN" VerticalAlignment="Center" x:Name="LblTurnUrl"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtTurnUrl" Classes="nopersist" MaxWidth="420" HorizontalAlignment="Stretch" PlaceholderText="turn:turn.exemplo.com:3478"/>
+                        <TextBlock Grid.Row="2" Text="Usuário" VerticalAlignment="Center" x:Name="LblTurnUser"/>
+                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtTurnUser" Classes="nopersist" MaxWidth="420" HorizontalAlignment="Stretch"/>
+                        <TextBlock Grid.Row="3" Text="Senha" VerticalAlignment="Center" x:Name="LblTurnPass"/>
+                        <TextBox Grid.Row="3" Grid.Column="1" x:Name="TxtTurnPass" Classes="nopersist" MaxWidth="420" HorizontalAlignment="Stretch" PasswordChar="•"/>
+                    </Grid>
+                    <TextBlock x:Name="TurnNote" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
             <!-- ===== Dados ===== -->
             <Border Classes="card">
                 <StackPanel Spacing="10">
