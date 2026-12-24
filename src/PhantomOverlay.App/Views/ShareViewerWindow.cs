@@ -11,7 +11,8 @@ namespace PhantomOverlay.Views;
 
 /// <summary>
 /// A transmissão destacada numa janela própria (botão JANELA na vista "Assistindo"): o mesmo vídeo, que sai da página
-/// enquanto esta janela existir. Tela cheia com F11 ou clique duplo (Esc sai), estatísticas com S. Fechar a janela devolve
+/// enquanto esta janela existir. Tela cheia com F11 ou clique duplo (Esc sai), estatísticas com S, sensores com O e mudo
+/// com M. Fechar a janela devolve
 /// o vídeo para a página; não sai da sala.
 /// </summary>
 public sealed class ShareViewerWindow : Window
@@ -48,6 +49,8 @@ public sealed class ShareViewerWindow : Window
         if (e.Key == Key.F11 || (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Alt))) ToggleFullScreen();
         else if (e.Key == Key.Escape && WindowState == WindowState.FullScreen) WindowState = WindowState.Normal;
         else if (e.Key == Key.S) Video.StatsVisible = !Video.StatsVisible;
+        else if (e.Key == Key.O) ShareService.SetSensors(!ShareService.SensorsOn);
+        else if (e.Key == Key.M) ShareService.SetAudio(!ShareService.AudioMuted, ShareService.AudioVolume);
     }
 
     private void ToggleFullScreen() =>

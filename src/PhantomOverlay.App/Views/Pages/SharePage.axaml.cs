@@ -61,11 +61,26 @@ public partial class SharePage : PageBase
         _loading = false;
     }
 
+    private bool _audioSynced;
+
     public override void OnShown()
     {
         FillMonitors();
         RefreshWindows();
         if (!ShareService.StartBrowsing(out var err)) { BrowseError.Text = err; BrowseError.IsVisible = true; }
+        if (!_audioSynced)
+        {
+            _audioSynced = true;
+            // Som e sensores de quem assiste: o que ficou salvo nesta página vale para a sala (teste: PHANTOM_SHARE_SENSORS=1).
+            bool was = _loading;
+            _loading = true;
+            if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_SENSORS") == "1") BtnSensors.IsChecked = true;
+            if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_MUTE") == "1") BtnMute.IsChecked = true;
+            if (int.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHARE_VOLUME"), out int vol)) SldVolume.Value = Math.Clamp(vol, 0, 100);
+            _loading = was;
+            ShareService.SetSensors(BtnSensors.IsChecked == true);
+            ShareService.SetAudio(BtnMute.IsChecked == true, SldVolume.Value / 100);
+        }
         Refresh();
         RefreshRooms();
     }
@@ -185,7 +200,31 @@ public partial class SharePage : PageBase
         Fps = RbFps30.IsChecked == true ? 30 : 60,
         BitrateKbps = (int)Math.Round(SldBitrate.Value) * 1000,
         Encoder = (CmbEncoder.SelectedItem as ComboBoxItem)?.Tag as string ?? H264Encoders.Auto,
+        Auto = ChkShareAuto.IsChecked == true,
+        Audio = ChkShareAudio.IsChecked == true,
     };
+
+    private void QualityCheck_Changed(object? sender, RoutedEventArgs e) => ApplyQuality();
+
+    // ---------------- Som e sensores de quem assiste (#31) ----------------
+
+    private void Sensors_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        ShareService.SetSensors(BtnSensors.IsChecked == true);
+    }
+
+    private void Mute_Changed(object? sender, RoutedEventArgs e)
+    {
+        bool muted = BtnMute.IsChecked == true;
+        MuteIcon.Kind = muted ? Material.Icons.MaterialIconKind.VolumeOff : Material.Icons.MaterialIconKind.VolumeHigh;
+        if (!_loading) ShareService.SetAudio(muted, SldVolume.Value / 100);
+    }
+
+    private void Volume_Changed(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (!_loading && SldVolume != null) ShareService.SetAudio(BtnMute.IsChecked == true, SldVolume.Value / 100);
+    }
 
     private void Quality_Changed(object? sender, RoutedEventArgs e)
     {
@@ -419,6 +458,16 @@ public partial class SharePage : PageBase
         StatEncoder.Text = live && s!.Encoder.Length > 0
             ? H264Encoders.Display(s.Encoder) + (s.Hardware ? "" : " · " + L.T("software"))
             : h?.Running == true ? L.T("parado até alguém entrar") : "—";
+        AutoNote.IsVisible = live && s!.AutoKbps > 0 && s.AutoKind != null;
+        if (AutoNote.IsVisible)
+            AutoNote.Text = L.F("Qualidade automática: {0} Mbit/s agora ({1}).", (s!.AutoKbps / 1000.0).ToString("F1", inv), s.AutoKind switch
+            {
+                "loss" => L.F("{0} perdeu {1}% dos pacotes", s.AutoViewer ?? "", s.AutoValue.ToString("0.#", inv)),
+                "latency" => L.F("o vídeo de {0} atrasou {1} ms a mais", s.AutoViewer ?? "", s.AutoValue.ToString("0", inv)),
+                _ => L.T("a rede melhorou"),
+            });
+        AudioNote.IsVisible = live && s!.Audio != null;
+        if (AudioNote.IsVisible) AudioNote.Text = L.F("Som: {0}, Opus a 128 kbit/s.", s!.Audio!);
         EncoderNotes.Text = h?.EncoderNotes is { } n ? L.F("Não funcionaram: {0}", n) : "";
         EncoderNotes.IsVisible = h?.EncoderNotes != null;
         CiscoNotice.IsVisible = s?.Encoder == H264Encoders.OpenH264;
@@ -506,6 +555,17 @@ public partial class SharePage : PageBase
             return;
         }
         var c = w.Client;
+        // Volume só quando a sala manda som (salas sem som ou de versões antigas não mandam).
+        AudioBox.IsVisible = c.AudioActive;
+        if (BtnSensors.IsChecked != ShareService.SensorsOn || BtnMute.IsChecked != ShareService.AudioMuted)
+        {
+            // A janela destacada muda pelo teclado (O, M): a página acompanha.
+            bool was = _loading;
+            _loading = true;
+            BtnSensors.IsChecked = ShareService.SensorsOn;
+            BtnMute.IsChecked = ShareService.AudioMuted;
+            _loading = was;
+        }
         bool detached = ShareService.Detached != null;
         Video.Attach(detached ? null : c);
         Video.IsVisible = !detached;
@@ -565,6 +625,7 @@ public partial class SharePage : PageBase
         // Teste: PHANTOM_SHARE_SHOT=arquivo.png salva a janela principal PHANTOM_SHARE_SHOT_AT segundos depois do 1º quadro.
         if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_SHOT") is { Length: > 0 } path)
         {
+            if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_SHOT_STATS") == "1") Video.StatsVisible = true;
             double at = double.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHARE_SHOT_AT"), NumberStyles.Float, CultureInfo.InvariantCulture, out double a) ? a : 4;
             DispatcherTimer.RunOnce(() => ShareService.DevShotMainWindow(path), TimeSpan.FromSeconds(at));
         }
@@ -592,6 +653,8 @@ public partial class SharePage : PageBase
         if (e.Key == Key.F11 || (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Alt))) { ToggleFullScreen(); e.Handled = true; }
         else if (e.Key == Key.Escape && TopLevel.GetTopLevel(this) is MainWindow { Immersive: true } mw) { mw.SetImmersive(false); e.Handled = true; }
         else if (e.Key == Key.S && e.KeyModifiers == KeyModifiers.None) { Video.StatsVisible = !Video.StatsVisible; e.Handled = true; }
+        else if (e.Key == Key.O && e.KeyModifiers == KeyModifiers.None) { BtnSensors.IsChecked = BtnSensors.IsChecked != true; e.Handled = true; }
+        else if (e.Key == Key.M && e.KeyModifiers == KeyModifiers.None) { BtnMute.IsChecked = BtnMute.IsChecked != true; e.Handled = true; }
     }
 
     private void Video_DoubleTapped(object? sender, TappedEventArgs e) => ToggleFullScreen();

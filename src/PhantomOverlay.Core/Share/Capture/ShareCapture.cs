@@ -74,6 +74,8 @@ internal sealed unsafe class TestPatternCapture : IShareCapture
     }
 
     private uint[]? _bars;
+    private static readonly bool Noise = Environment.GetEnvironmentVariable("PHANTOM_SHARE_NOISE") == "1";
+    private ulong _rng = 0x9E3779B97F4A7C15;
 
     /// <summary>Barras coloridas andando (3/4 de cima), gradiente cinza embaixo e um quadrado branco quicando.</summary>
     private void Draw(byte* p, int stride, int w, int h, double t)
@@ -95,6 +97,18 @@ internal sealed unsafe class TestPatternCapture : IShareCapture
                 {
                     uint g = (uint)(y * 255 / h);
                     new Span<uint>(row, w).Fill(0xFF000000 | (g << 16) | (g << 8) | g);
+                }
+            }
+        // Teste da qualidade automática: PHANTOM_SHARE_NOISE=1 troca o gradiente por ruído (difícil de comprimir, enche a
+        // taxa que o codificador tiver; sem ele o padrão usa menos de 1 Mbit/s e a taxa alvo não aparece no medido).
+        if (Noise)
+            for (int y = split; y < h; y++)
+            {
+                uint* row = (uint*)(p + (long)y * stride);
+                for (int x = 0; x < w; x++)
+                {
+                    _rng ^= _rng << 13; _rng ^= _rng >> 7; _rng ^= _rng << 17;
+                    row[x] = 0xFF000000 | (uint)(_rng & 0xFFFFFF);
                 }
             }
         int bx = (int)(Math.Abs((t * 0.37 % 2) - 1) * (w - 200)), by = (int)(Math.Abs((t * 0.53 % 2) - 1) * (h - 200));

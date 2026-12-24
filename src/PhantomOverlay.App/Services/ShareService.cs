@@ -55,6 +55,58 @@ public static class ShareService
                 TurnPassword = E("PHANTOM_SHARE_TURN_PASS") ?? s.TurnPassword, AllowRelay = E("PHANTOM_SHARE_NO_RELAY") == null && s.AllowRelay,
             };
         };
+        // Overlay de sensores (#31): a sala lê a última leitura feita aqui na thread da interface (os sensores do app
+        // andam nela, uma vez por segundo); a thread do vídeo só pega a lista pronta.
+        ShareConfig.Sensors = () => _sensorSnapshot;
+        Hub.Tick += () => { if (Hosting) _sensorSnapshot = ReadSensors(); };
+    }
+
+    private static IReadOnlyList<KeyValuePair<string, string>> _sensorSnapshot = Array.Empty<KeyValuePair<string, string>>();
+
+    private static IReadOnlyList<KeyValuePair<string, string>> ReadSensors()
+    {
+        var list = new List<KeyValuePair<string, string>>();
+        var inv = System.Globalization.CultureInfo.CurrentCulture;
+        void Add(string k, string v) => list.Add(new(k, v));
+        string Pair(float? temp, float? load) => string.Join(" · ", new[]
+        {
+            temp is float t ? Units.FormatTemp(t) : null,
+            load is float l ? l.ToString("0", inv) + " %" : null,
+        }.Where(x => x != null));
+        try
+        {
+            if (Hub.Frames.Running && Hub.Frames.GetForegroundStats() is { HasFps: true } f)
+                Add("FPS", f.Fps.ToString("0", inv) + (f.Low1Fps > 0 ? " · 1% " + f.Low1Fps.ToString("0", inv) : ""));
+        }
+        catch { }
+        try
+        {
+            if (Pair(Hub.Monitor.CpuTemperature, Hub.Monitor.CpuLoad) is { Length: > 0 } cpu) Add("CPU", cpu);
+            if (Pair(Hub.MainGpuTemp(), Hub.MainGpuLoad()) is { Length: > 0 } gpu) Add("GPU", gpu);
+            var ram = Hub.Monitor.Rows.FirstOrDefault(r => r.HardwareType == LibreHardwareMonitor.Hardware.HardwareType.Memory &&
+                                                          r.Type == LibreHardwareMonitor.Hardware.SensorType.Load && r.Name == "Memory")?.RawValue;
+            if (ram is float rv) Add("RAM", rv.ToString("0", inv) + " %");
+        }
+        catch { }
+        return list;
+    }
+
+    /// <summary>Quem assiste: overlay de sensores ligado (vale para esta sala e as próximas).</summary>
+    public static bool SensorsOn { get; private set; }
+    public static bool AudioMuted { get; private set; }
+    public static double AudioVolume { get; private set; } = 1;
+
+    public static void SetSensors(bool on)
+    {
+        SensorsOn = on;
+        if (Watch?.Client is { } c) c.SensorsOn = on;
+    }
+
+    public static void SetAudio(bool muted, double volume)
+    {
+        AudioMuted = muted;
+        AudioVolume = volume;
+        if (Watch?.Client is { } c) { c.Muted = muted; c.Volume = volume; }
     }
 
     public static ShareHost? Host { get; private set; }
@@ -320,6 +372,9 @@ public static class ShareService
     private static void Hook(ShareWatch w)
     {
         var c = w.Client;
+        c.SensorsOn = SensorsOn;
+        c.Muted = AudioMuted;
+        c.Volume = AudioVolume;
         c.Closed += reason => Dispatcher.UIThread.Post(() =>
         {
             if (Watch != w || w.Client != c) return;
@@ -423,6 +478,8 @@ public static class ShareService
             Fps = int.Parse(E("PHANTOM_SHARE_FPS", "60")),
             BitrateKbps = int.Parse(E("PHANTOM_SHARE_KBPS", "12000")),
             Encoder = E("PHANTOM_SHARE_ENCODER", "auto"),
+            Audio = E("PHANTOM_SHARE_AUDIO", "1") == "1",
+            Auto = E("PHANTOM_SHARE_AUTO", "1") == "1",
         };
         Hub.Navigate?.Invoke("Share");
         if (!StartHost(source, q, E("PHANTOM_SHARE_ROOM", "Sala de teste"), out var err, int.Parse(E("PHANTOM_SHARE_PORT", ShareHost.DefaultPort.ToString())),
@@ -450,7 +507,7 @@ public static class ShareService
         DevTimers(() => Host?.Stats is { } s ? JsonSerializer.Serialize<object>(new
         {
             t = DateTime.UtcNow.ToString("O"), s.Width, s.Height, s.CaptureFps, s.EncodeMs, s.Kbps, s.Encoder, s.Hardware, s.Viewers,
-            s.KeyFramesForced,
+            s.KeyFramesForced, s.AutoKbps, s.AutoReason, audio = s.Audio,
             viewers = Host?.Viewers.Select(v => new { v.Name, v.Address, v.State, v.Kbps, v.RttMs, v.KeyRequests, v.KeyRequestsIgnored, v.NacksReceived, v.PacketsResent, route = ShareRoutes.Id(v.Route), v.Via, v.RelayedBy }),
             relays = Host?.Relays.Listening, nat = Host?.Nat?.Kind,
             cpu = CpuPercent(),
@@ -495,6 +552,10 @@ public static class ShareService
             return;
         }
         string name = Environment.GetEnvironmentVariable("PHANTOM_SHARE_NAME") ?? DefaultViewerName();
+        // PHANTOM_SHARE_SENSORS=1 liga o overlay de sensores; PHANTOM_SHARE_VOLUME=0..100 e PHANTOM_SHARE_MUTE=1, o som.
+        if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_SENSORS") == "1") SensorsOn = true;
+        if (int.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHARE_VOLUME"), out int vol)) AudioVolume = Math.Clamp(vol, 0, 100) / 100.0;
+        if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_MUTE") == "1") AudioMuted = true;
         ShareWatch w;
         if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_MANUAL_DIR") is { Length: > 0 } dir)
         {
@@ -522,6 +583,8 @@ public static class ShareService
             s.Decoder, s.Frames, s.Received, s.WaitingKey, s.KeyRequests, s.Freezes, s.Recoveries, s.RecoveryAvgMs, s.RecoveryMaxMs,
             s.FrozenMs, s.Dropped, s.NacksSent, s.PacketsRecovered, s.PacketsGivenUp, cpu = CpuPercent(), closed = w.Client?.CloseReason,
             route = w.Client?.Route, via = w.Client?.Via, roster = w.Client?.Roster, relayedBy = w.Client?.RelayedBy, relayingTo = w.Client?.RelayingTo,
+            audioPackets = w.Client?.AudioPackets, audioLatencyMs = w.Client?.AudioLatencyMs, avSyncMs = w.Client?.AvSyncMs, toneOnsetMs = w.Client?.ToneOnsetMs,
+            sensors = w.Client?.Sensors?.Select(x => x.Key + "=" + x.Value),
         }, DevJson) : JsonSerializer.Serialize<object>(new { closed = w.Client?.CloseReason, status = w.Status, failure = w.Failure?.ToString(), via = w.Client?.Via }, DevJson));
     }
 

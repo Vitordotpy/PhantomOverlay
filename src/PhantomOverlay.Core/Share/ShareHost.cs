@@ -50,12 +50,21 @@ public sealed class ShareHost : IDisposable
         public long KeyRequests, KeyRequestsIgnored, LastKeyRequestMs = long.MinValue / 2;
         public int SendErrors;
         public ShareRoute Route;
+        /// <summary>Pediu as leituras de sensores (overlay), para si ou para quem ele repassa.</summary>
+        public volatile bool WantsSensors;
         /// <summary>Por onde a sinalização chegou (para a tela e o log): "lan", "nostr", "manual".</summary>
         public string Via = "lan";
         public readonly CancellationTokenSource Cts = new();
     }
 
     private readonly object _lock = new();
+    // Qualidade automática e som (#31).
+    private readonly object _autoLock = new();
+    private ShareAutoQuality? _auto;
+    private readonly Stopwatch _autoClock = Stopwatch.StartNew();
+    private Audio.IShareAudioSource? _audioSrc;
+    private Audio.ShareOpusEncoder? _opus;
+    private long _audioPackets;
     private readonly List<Viewer> _viewers = new();
     private readonly HashSet<string> _banned = new();
     private readonly Dictionary<string, (int Count, DateTime Since)> _failures = new();
@@ -767,9 +776,21 @@ public sealed class ShareHost : IDisposable
             case "relay-down":
                 OnRelayControl(v, m);
                 break;
+            case "sensors":
+                bool want = m["on"]?.GetValue<int>() == 1;
+                if (want != v.WantsSensors) AppLog.Info("Share", $"\"{v.Name}\" {(want ? "ligou" : "desligou")} o overlay de sensores");
+                v.WantsSensors = want;
+                if (want) SendSensors();
+                break;
             case "stats":
                 v.RttMs = m["rtt"]?.GetValue<double>() ?? 0;
                 v.CanRelay = m["relay"]?.GetValue<int>() == 1;
+                // Perda na chegada e atraso (versões novas): a qualidade automática olha o pior espectador direto.
+                if (v.RelayedBy == null && m["loss"] is { } lossN)
+                {
+                    double loss = lossN.GetValue<double>(), lat = m["lat"]?.GetValue<double>() ?? double.NaN;
+                    lock (_autoLock) _auto?.Report(v.Id, v.Name, loss, lat < 0 ? double.NaN : lat, _autoClock.Elapsed.TotalSeconds);
+                }
                 // Quem assiste sabe melhor por onde chegou (ex.: pela porta que este PC abriu no roteador).
                 if (ShareRoutes.Parse(m.Str("route")) is var r and not ShareRoute.Unknown && r != v.Route)
                 {
@@ -823,6 +844,7 @@ public sealed class ShareHost : IDisposable
         lock (_lock) removed = _viewers.Remove(v);
         if (v.MappedPort != 0 && _mapper is { } mp) { int port = v.MappedPort; v.MappedPort = 0; _ = mp.UnmapAsync(port); }
         EndRelays(v);
+        lock (_autoLock) _auto?.Forget(v.Id);
         v.Watching = false;
         try { v.Cts.Cancel(); } catch { }
         try { v.Pc?.close(); } catch { }
@@ -885,7 +907,7 @@ public sealed class ShareHost : IDisposable
         }
         IShareCapture? cap = null;
         IH264Encoder? enc = null;
-        int encW = 0, encH = 0;
+        int encW = 0, encH = 0, encFps = 0, srcW = 0, srcH = 0;
         string? failure = null;
         var clock = Stopwatch.StartNew();
         double next = 0;
@@ -909,14 +931,39 @@ public sealed class ShareHost : IDisposable
                 {
                     _pendingQuality = null;
                     _quality = nq;
+                    lock (_autoLock) _auto = null;
                     enc?.Dispose();
                     enc = null;
+                }
+                ShareQuality eq;
+                lock (_autoLock)
+                {
+                    if (_quality.Auto) { _auto ??= new ShareAutoQuality(_quality); eq = _auto.Apply(_quality); }
+                    else { _auto = null; eq = _quality; }
                 }
                 bool anyone;
                 lock (_lock) anyone = _viewers.Any(v => v.Watching);
                 double now = clock.Elapsed.TotalSeconds;
                 if (now - statAt >= 1)
                 {
+                    bool changed = false;
+                    string? why = null;
+                    lock (_autoLock)
+                        if (_auto != null && anyone && _auto.Evaluate(_autoClock.Elapsed.TotalSeconds)) { changed = true; why = _auto.Reason; eq = _auto.Apply(_quality); }
+                    if (changed)
+                    {
+                        // Só a taxa mudou: o NVENC troca sem reabrir (sem buraco no vídeo); o resto reabre o codificador.
+                        bool live = enc != null && eq.Fps == encFps && srcW > 0 && eq.OutputSize(srcW, srcH) == (encW, encH) && enc.TrySetBitrate(eq.BitrateKbps);
+                        AppLog.Info("Share", $"Qualidade automática: {eq.BitrateKbps} kbit/s, até {(eq.MaxHeight <= 0 ? "a fonte" : eq.MaxHeight + "p")}, {eq.Fps} FPS ({why})" +
+                                             (live ? ", sem reabrir o codificador" : ""));
+                        if (!live)
+                        {
+                            enc?.Dispose();
+                            enc = null;
+                        }
+                    }
+                    UpdateAudio(anyone);
+                    SendSensors();
                     PublishStats(now - statAt, statFrames, statBytes, encodeSum, enc, encW, encH);
                     statAt = now; statFrames = 0; statBytes = 0; encodeSum = 0;
                 }
@@ -934,22 +981,23 @@ public sealed class ShareHost : IDisposable
                 }
 
                 cap ??= ShareCaptures.Open(_source);
-                int fps = Math.Clamp(_quality.Fps, 1, 120);
+                int fps = Math.Clamp(eq.Fps, 1, 120);
                 if (cap.Grab(out var frame))
                 {
                     UpdatePreview(frame, now);
-                    var (w, h) = _quality.OutputSize(frame.Width, frame.Height);
-                    if (enc == null || w != encW || h != encH)
+                    (srcW, srcH) = (frame.Width, frame.Height);
+                    var (w, h) = eq.OutputSize(frame.Width, frame.Height);
+                    if (enc == null || w != encW || h != encH || fps != encFps)
                     {
                         enc?.Dispose();
                         enc = null;
                         var fails = new List<string>();
-                        enc = H264Encoders.Open(_quality.Encoder, w, h, fps, Math.Clamp(_quality.BitrateKbps, 500, 100_000), fails, allowDownload: true);
+                        enc = H264Encoders.Open(_quality.Encoder, w, h, fps, Math.Clamp(eq.BitrateKbps, ShareAutoQuality.MinKbps, 100_000), fails, allowDownload: true);
                         EncoderNotes = fails.Count > 0 ? string.Join("; ", fails) : null;
                         AppLog.Info("Share", $"Codificador {enc.Id}{(enc.Hardware ? " (placa de vídeo)" : " (processador)")} para {w}x{h} a {fps} FPS, " +
-                                             $"{_quality.BitrateKbps} kbit/s; pedido: {_quality.Encoder}" +
+                                             $"{eq.BitrateKbps} kbit/s; pedido: {_quality.Encoder}" +
                                              (fails.Count > 0 ? $"; antes falharam: {EncoderNotes}" : ""));
-                        (encW, encH) = (w, h);
+                        (encW, encH, encFps) = (w, h, fps);
                         _forceKey = true;
                         Changed?.Invoke();
                     }
@@ -999,6 +1047,7 @@ public sealed class ShareHost : IDisposable
         }
         finally
         {
+            UpdateAudio(false);
             try { enc?.Dispose(); } catch { }
             try { cap?.Dispose(); } catch { }
             if (OperatingSystem.IsWindows())
@@ -1020,6 +1069,72 @@ public sealed class ShareHost : IDisposable
         while (clock.Elapsed.TotalSeconds < until) Thread.SpinWait(200);
     }
 
+    // ---------------- Som e sensores (#31) ----------------
+
+    /// <summary>Liga a captura do som quando alguém assiste (e a opção está ligada); desliga quando ninguém assiste.</summary>
+    private void UpdateAudio(bool anyone)
+    {
+        bool want = anyone && _quality.Audio && !_stop;
+        if (want && _audioSrc == null)
+        {
+            try
+            {
+                var src = Audio.ShareAudioSources.Open();
+                _opus = new Audio.ShareOpusEncoder();
+                src.Frame += OnAudioFrame;
+                src.Start();
+                _audioSrc = src;
+                AppLog.Info("Share", "Som: capturando " + src.Describe() + ", Opus 48 kHz estéreo a 128 kbit/s");
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Share", "Som: a captura não abriu, a sala segue só com vídeo: " + ex.Message);
+                _quality.Audio = false; // não tenta de novo a cada segundo
+            }
+        }
+        else if (!want && _audioSrc is { } old)
+        {
+            _audioSrc = null;
+            old.Frame -= OnAudioFrame;
+            old.Dispose();
+            AppLog.Info("Share", $"Som: captura parada ({Interlocked.Read(ref _audioPackets)} pacotes enviados)");
+        }
+    }
+
+    private void OnAudioFrame(short[] pcm, long captureUs)
+    {
+        var opus = _opus;
+        if (opus == null) return;
+        byte[] pkt;
+        try { pkt = opus.Encode(pcm); } catch (Exception ex) { AppLog.Warn("Share", "Som: Opus falhou: " + ex.Message); return; }
+        uint ts = Audio.ShareAudioFormat.RtpTs(captureUs);
+        List<Viewer> targets;
+        lock (_lock) targets = _viewers.Where(x => x.Watching && x.RelayedBy == null).ToList();
+        foreach (var v in targets)
+        {
+            try { v.Pc!.SendAudioAt(ts, Audio.ShareAudioFormat.FrameSamples, pkt); } catch { }
+        }
+        Interlocked.Increment(ref _audioPackets);
+    }
+
+    /// <summary>Leituras do PC para quem ligou o overlay de sensores (uma vez por segundo).</summary>
+    private void SendSensors()
+    {
+        if (ShareConfig.Sensors is not { } read) return;
+        List<Viewer> targets;
+        lock (_lock) targets = _viewers.Where(x => x.Watching && x.WantsSensors && x.Dc != null).ToList();
+        if (targets.Count == 0) return;
+        JsonObject m;
+        try
+        {
+            var arr = new JsonArray();
+            foreach (var (k, val) in read()) arr.Add(new JsonArray(k, val));
+            m = Json.Msg("sensors", ("v", arr), ("at", ShareCaptures.NowUs()));
+        }
+        catch (Exception ex) { AppLog.Warn("Share", "Sensores: leitura falhou: " + ex.Message); return; }
+        foreach (var v in targets) SendControl(v, m);
+    }
+
     private void PublishStats(double secs, int frames, long bytes, double encodeSum, IH264Encoder? enc, int w, int h)
     {
         List<Viewer> vs;
@@ -1030,8 +1145,13 @@ public sealed class ShareHost : IDisposable
             v.Kbps = (b - v.BytesAtTick) * 8 / 1000.0 / secs;
             v.BytesAtTick = b;
         }
+        int autoKbps;
+        string? autoWhy, autoKind, autoWho;
+        double autoVal;
+        lock (_autoLock) { autoKbps = _auto?.TargetKbps ?? 0; autoWhy = _auto?.Reason; autoKind = _auto?.ReasonKind; autoWho = _auto?.ReasonViewer; autoVal = _auto?.ReasonValue ?? 0; }
         Stats = new ShareHostStats(w, h, frames / secs, frames > 0 ? encodeSum / frames : 0, bytes * 8 / 1000.0 / secs,
-            enc?.Id ?? "", enc?.Hardware ?? false, vs.Count(v => v.Watching), Interlocked.Read(ref _keyFramesForced));
+            enc?.Id ?? "", enc?.Hardware ?? false, vs.Count(v => v.Watching), Interlocked.Read(ref _keyFramesForced),
+            autoKbps, autoWhy, _audioSrc?.Describe(), autoKind, autoWho, autoVal);
         if (Stats.Viewers > 0 && ++_statsLogTick % 10 == 0)
         {
             var s = Stats;

@@ -16,6 +16,8 @@ internal static class ShareRtc
     public const int PayloadType = 96;
 
     public static VideoFormat H264 => new(VideoCodecsEnum.H264, PayloadType, 90000, "packetization-mode=1");
+    /// <summary>Som do sistema (#31): Opus 48 kHz estéreo, com correção de perda dentro do próprio Opus.</summary>
+    public static AudioFormat Opus => new(AudioCodecsEnum.OPUS, Audio.ShareAudioFormat.PayloadType, 48000, 2, "minptime=10;useinbandfec=1;stereo=1");
 
     /// <summary>
     /// Conexão WebRTC. <paramref name="internet"/> liga o STUN público (candidatos srflx, o endereço visto de fora);
@@ -32,6 +34,10 @@ internal static class ShareRtc
         var pc = new RTCPeerConnection(cfg, bindPort);
         var track = new MediaStreamTrack(H264, sender ? MediaStreamStatusEnum.SendOnly : MediaStreamStatusEnum.RecvOnly);
         pc.addTrack(track);
+        // Faixa de som sempre negociada (a sala pode estar sem som; aí só não chega pacote). Versões antigas não têm a
+        // faixa: o SDP delas fica só com vídeo e a de som é recusada. PHANTOM_SHARE_NO_AUDIO_TRACK=1 imita isso em teste.
+        if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_NO_AUDIO_TRACK") != "1")
+            pc.addTrack(new MediaStreamTrack(Opus, sender ? MediaStreamStatusEnum.SendOnly : MediaStreamStatusEnum.RecvOnly));
         // Quadro-chave 1080p a 20+ Mbit/s passa de 1 MB com folga de sobra.
         try { pc.MaxReconstructedVideoFrameSize = 8 << 20; } catch { }
         return pc;

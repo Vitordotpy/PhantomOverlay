@@ -24,11 +24,16 @@ public sealed class ShareQuality
     public int BitrateKbps { get; set; } = 12000;
     /// <summary>Codificador: "auto" ou um de H264Encoders (nvenc, vaapi, amf, mf, mf-sw, openh264).</summary>
     public string Encoder { get; set; } = "auto";
+    /// <summary>Manda o som do PC junto (#31).</summary>
+    public bool Audio { get; set; } = true;
+    /// <summary>Baixa a taxa (e a resolução e o FPS, se precisar) quando quem assiste perde pacotes ou atrasa (#31).</summary>
+    public bool Auto { get; set; } = true;
 
     public ShareQuality Clone() => (ShareQuality)MemberwiseClone();
 
     /// <summary>Para o log.</summary>
-    public string Describe() => $"até {(MaxHeight <= 0 ? "a fonte" : MaxHeight + "p")}, {Fps} FPS, {BitrateKbps} kbit/s, codificador {Encoder}";
+    public string Describe() => $"até {(MaxHeight <= 0 ? "a fonte" : MaxHeight + "p")}, {Fps} FPS, {BitrateKbps} kbit/s, codificador {Encoder}" +
+                                $", som {(Audio ? "sim" : "não")}, automática {(Auto ? "sim" : "não")}";
 
     /// <summary>Tamanho do vídeo para uma fonte WxH: cabe na altura máxima, mantém a proporção, lados pares.</summary>
     public (int W, int H) OutputSize(int srcW, int srcH)
@@ -78,7 +83,11 @@ public sealed record ShareViewerInfo(string Id, string Name, string Address, str
 
 /// <summary>Números de quem hospeda, atualizados a cada segundo.</summary>
 public sealed record ShareHostStats(int Width, int Height, double CaptureFps, double EncodeMs, double Kbps, string Encoder, bool Hardware, int Viewers,
-    long KeyFramesForced = 0);
+    long KeyFramesForced = 0,
+    // Qualidade automática (#31): taxa alvo agora (0 = desligada) e por que mudou; som saindo (descrição da captura).
+    int AutoKbps = 0, string? AutoReason = null, string? Audio = null,
+    // Motivo para a tela: "loss", "latency" ou "clean", de quem e o número (perda em % ou atraso a mais em ms).
+    string? AutoKind = null, string? AutoViewer = null, double AutoValue = 0);
 
 /// <summary>Números de quem assiste, atualizados a cada segundo.</summary>
 public sealed record ShareViewerStats(int Width, int Height, double Fps, double Kbps, double LatencyMs, double StampLatencyMs, double DecodeMs,
@@ -284,4 +293,9 @@ public sealed class ShareSettings
 public static class ShareConfig
 {
     public static Func<ShareSettings> Current { get; set; } = () => new ShareSettings();
+    /// <summary>
+    /// Leituras do PC de quem hospeda para o overlay de quem assiste (#31): rótulo → texto já formatado (ex.: "CPU" →
+    /// "62 °C · 35 %"). O app liga isto aos sensores dele; null = sem sensores.
+    /// </summary>
+    public static Func<IReadOnlyList<KeyValuePair<string, string>>>? Sensors { get; set; }
 }

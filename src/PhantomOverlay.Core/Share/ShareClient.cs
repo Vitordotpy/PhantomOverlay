@@ -59,8 +59,29 @@ public sealed class ShareClient : IDisposable
     public ShareClient()
     {
         _nack = new RtpNackBuffer(Environment.GetEnvironmentVariable("PHANTOM_SHARE_NACK") != "0", () => _rttMs, Deliver, SendNack);
-        if (DropPercent > 0) _relay = new LossyRelay(DropPercent);
+        if (DropPercent > 0 || DropPlan.Count > 0) _relay = new LossyRelay(DropPercent);
+        if (DropPlan.Count > 0 && _relay is { } lr)
+            _ = Task.Run(async () =>
+            {
+                // PHANTOM_SHARE_DROP_PLAN="10:8,35:0": a partir do segundo 10, perde 8%; a partir do 35, nada (teste da
+                // qualidade automática: ela tem de cair e depois voltar).
+                var sw = Stopwatch.StartNew();
+                foreach (var (at, pct) in DropPlan)
+                {
+                    var wait = TimeSpan.FromSeconds(at) - sw.Elapsed;
+                    if (wait > TimeSpan.Zero) await Task.Delay(wait);
+                    if (_closed) return;
+                    lr.DropPercent = pct;
+                    AppLog.Info("Share", $"Teste: a rede de mentira agora perde {pct}% dos pacotes de vídeo");
+                }
+            });
     }
+
+    private static readonly List<(double At, double Pct)> DropPlan =
+        (Environment.GetEnvironmentVariable("PHANTOM_SHARE_DROP_PLAN") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+        .Select(x => x.Split(':')).Where(x => x.Length == 2)
+        .Select(x => (double.Parse(x[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(x[1], System.Globalization.CultureInfo.InvariantCulture)))
+        .OrderBy(x => x.Item1).ToList();
     private double _clockOffsetUs = double.NaN, _rttMs = double.NaN;
 
     // Medições (zeradas a cada segundo)
@@ -198,8 +219,14 @@ public sealed class ShareClient : IDisposable
         // A remontagem é nossa (H264Depacketizer), para saber quando um quadro chegou com buraco.
         pc.OnRtpPacketReceived += (_, media, pkt) =>
         {
+            if (media == SDPMediaTypesEnum.audio && pkt.Header.PayloadType == Audio.ShareAudioFormat.PayloadType)
+            {
+                OnAudioPacket(pkt.Header.SequenceNumber, pkt.Header.Timestamp, pkt.Payload);
+                return;
+            }
             if (media != SDPMediaTypesEnum.video || pkt.Header.PayloadType != ShareRtc.PayloadType) return;
             _remoteSsrc = pkt.Header.SyncSource;
+            CountArrival(pkt.Header.SequenceNumber);
             _nack.Push(pkt.Header.SequenceNumber, pkt.Header.Timestamp, pkt.Header.MarkerBit != 0, pkt.Payload);
         };
     }
@@ -208,8 +235,134 @@ public sealed class ShareClient : IDisposable
     {
         _dc = dc;
         dc.onmessage += (_, _, data) => OnControl(data);
-        dc.onopen += Ping;
-        if (dc.readyState == RTCDataChannelState.open) Ping();
+        dc.onopen += () => { Ping(); UpdateSensorsWant(); };
+        if (dc.readyState == RTCDataChannelState.open) { Ping(); UpdateSensorsWant(); }
+    }
+
+    // ---------------- Som, sensores e perda na chegada (#31) ----------------
+
+    private Audio.ShareAudioPlayer? _player;
+    private readonly object _audioLock = new();
+    private double _audLatSum;
+    private int _audLatN;
+    private long _audioPackets, _lastAudioUs;
+    private long _toneQuietUntilUs;
+    private bool _audioOn = true, _muted;
+    private double _volume = 1;
+
+    /// <summary>Tocar o som da sala (desligado: nem decodifica).</summary>
+    public bool AudioOn
+    {
+        get => _audioOn;
+        set
+        {
+            _audioOn = value;
+            if (!value) lock (_audioLock) { _player?.Dispose(); _player = null; }
+        }
+    }
+    public bool Muted { get => _muted; set { _muted = value; if (_player is { } p) p.Muted = value; } }
+    /// <summary>0 a 1.</summary>
+    public double Volume { get => _volume; set { _volume = Math.Clamp(value, 0, 1); if (_player is { } p) p.Volume = _volume; } }
+    /// <summary>A sala está mandando som (pacote nos últimos 2 s).</summary>
+    public bool AudioActive => _lastAudioUs != 0 && ShareCaptures.NowUs() - _lastAudioUs < 2_000_000;
+    public long AudioPackets => Interlocked.Read(ref _audioPackets);
+    /// <summary>Atraso do som (da captura na sala até sair na caixa daqui, estimado) e o desvio para o vídeo (som − vídeo; positivo = som atrasado).</summary>
+    public double AudioLatencyMs { get; private set; } = double.NaN;
+    public double AvSyncMs { get; private set; } = double.NaN;
+    /// <summary>Teste (PHANTOM_SHARE_TONE=1 nos dois lados): quanto depois do segundo cheio da sala o bip começou a tocar aqui.</summary>
+    public double ToneOnsetMs { get; private set; } = double.NaN;
+    private static readonly bool ToneCheck = Environment.GetEnvironmentVariable("PHANTOM_SHARE_TONE") == "1";
+
+    private void OnAudioPacket(ushort seq, uint ts, byte[] payload)
+    {
+        Interlocked.Increment(ref _audioPackets);
+        _lastAudioUs = ShareCaptures.NowUs();
+        // Repasse: o som vai junto, igual.
+        List<RelayOut> outs;
+        lock (_outs) outs = _outs.Count == 0 ? new() : _outs.Where(x => x.Live && !x.WaitKey).ToList();
+        foreach (var o in outs)
+            try { o.Pc.SendAudioAt(ts, Audio.ShareAudioFormat.FrameSamples, payload); } catch { }
+        if (!_audioOn || _closed) return;
+        lock (_audioLock)
+        {
+            if (_player == null)
+            {
+                _player = new Audio.ShareAudioPlayer { Volume = _volume, Muted = _muted };
+                _player.Played += OnAudioPlayed;
+                AppLog.Info("Share", "Assistir: som chegando, tocando por " + _player.Describe());
+            }
+            _player.Push(seq, ts, payload);
+        }
+    }
+
+    private void OnAudioPlayed(long playAtUs, uint ts, short[] pcm, int count)
+    {
+        if (double.IsNaN(_clockOffsetUs)) return;
+        double hostPlay = playAtUs + _clockOffsetUs;
+        int diff = unchecked((int)(Audio.ShareAudioFormat.RtpTs((long)hostPlay) - ts));
+        double lat = diff / 48.0;
+        if (lat > -50 && lat < 10_000) lock (_statLock) { _audLatSum += lat; _audLatN++; }
+        if (!ToneCheck) return;
+        // Início do bip: primeira amostra forte depois de pelo menos 300 ms de silêncio.
+        for (int i = 0; i < count; i += 2)
+        {
+            long us = (long)hostPlay + i / 2 * 1_000_000L / Audio.ShareAudioFormat.Rate;
+            if (Math.Abs((int)pcm[i]) < 2000) continue;
+            if (us >= _toneQuietUntilUs)
+            {
+                double ms = (us % 1_000_000) / 1000.0;
+                if (ms > 500) ms -= 1000;
+                ToneOnsetMs = double.IsNaN(ToneOnsetMs) ? ms : ToneOnsetMs * 0.8 + ms * 0.2;
+            }
+            _toneQuietUntilUs = us + 300_000;
+            break;
+        }
+    }
+
+    // Perda na chegada: pacotes de vídeo que faltaram na sequência (antes de qualquer reenvio), zerada a cada relatório.
+    private int _hiSeq = -1;
+    private long _arrived, _gaps;
+
+    private void CountArrival(ushort seq)
+    {
+        lock (_statLock)
+        {
+            if (_hiSeq < 0) { _hiSeq = seq; _arrived++; return; }
+            int d = (seq - _hiSeq) & 0xFFFF;
+            if (d == 0 || d >= 0x8000) return; // repetido, fora de ordem ou reenviado
+            if (d > 1 && d < 1000) _gaps += d - 1;
+            _hiSeq = seq;
+            _arrived++;
+        }
+    }
+
+    private double TakeLossPct()
+    {
+        lock (_statLock)
+        {
+            long total = _arrived + _gaps;
+            double pct = total > 0 ? _gaps * 100.0 / total : 0;
+            _arrived = 0; _gaps = 0;
+            return pct;
+        }
+    }
+
+    private bool _sensorsOn;
+    private bool _sensorsSent;
+    /// <summary>Overlay de sensores do PC da sala: ligar pede as leituras (uma vez por segundo) pelo canal de dados.</summary>
+    public bool SensorsOn { get => _sensorsOn; set { _sensorsOn = value; if (!value) Sensors = null; UpdateSensorsWant(); SensorsChanged?.Invoke(); } }
+    public IReadOnlyList<KeyValuePair<string, string>>? Sensors { get; private set; }
+    public event Action? SensorsChanged;
+
+    /// <summary>Pede (ou para) as leituras: se este PC quer, ou se alguém que recebe o repasse daqui quer.</summary>
+    private void UpdateSensorsWant()
+    {
+        bool want = _sensorsOn;
+        lock (_outs) want |= _outs.Any(o => o.Live && o.WantsSensors);
+        if (_dc?.readyState != RTCDataChannelState.open) return;
+        if (want == _sensorsSent && !want) return;
+        _sensorsSent = want;
+        SendControl(Json.Msg("sensors", ("on", want ? 1 : 0)));
     }
 
     private readonly List<JsonObject> _gathered = new();
@@ -383,6 +536,7 @@ public sealed class ShareClient : IDisposable
         public volatile bool Live;
         public volatile bool WaitKey = true;
         public long Frames, Bytes;
+        public volatile bool WantsSensors;
     }
 
     private readonly List<RelayOut> _outs = new();
@@ -503,6 +657,10 @@ public sealed class ShareClient : IDisposable
             case "key":
                 o.WaitKey = true;
                 AskKey();
+                break;
+            case "sensors":
+                o.WantsSensors = m["on"]?.GetValue<int>() == 1;
+                UpdateSensorsWant();
                 break;
         }
     }
@@ -780,7 +938,9 @@ public sealed class ShareClient : IDisposable
         {
             Ping();
             SendControl(Json.Msg("stats", ("rtt", double.IsNaN(_rttMs) ? 0 : Math.Round(_rttMs, 2)), ("route", ShareRoutes.Id(RouteKind)),
-                                 ("relay", RouteKind != ShareRoute.Relayed && !NoRelayOut ? 1 : 0)));
+                                 ("relay", RouteKind != ShareRoute.Relayed && !NoRelayOut ? 1 : 0),
+                                 ("loss", Math.Round(TakeLossPct(), 2)),
+                                 ("lat", Stats is { LatencyMs: var lt } && double.IsFinite(lt) ? Math.Round(lt, 1) : -1)));
             // As estatísticas também andam sem quadro decodificado (ex.: esperando quadro-chave com perdas na rede).
             lock (_statLock) Tick();
             try { await Task.Delay(1000, _cts.Token); } catch { break; }
@@ -819,6 +979,15 @@ public sealed class ShareClient : IDisposable
             case "relay-ice":
             case "relay-close":
                 OnRelayOutControl(m);
+                break;
+            case "sensors":
+                if (m["v"] is JsonArray sv)
+                {
+                    Sensors = sv.OfType<JsonArray>().Where(x => x.Count == 2)
+                        .Select(x => new KeyValuePair<string, string>(x[0]?.ToString() ?? "", x[1]?.ToString() ?? "")).Take(16).ToList();
+                    SensorsChanged?.Invoke();
+                }
+                ForwardDown(m);
                 break;
             case "viewers":
                 _lastRoster = m;
@@ -992,6 +1161,13 @@ public sealed class ShareClient : IDisposable
             Interlocked.Read(ref _keyRequests), Interlocked.Read(ref _freezes), _recoveries,
             _recoveries > 0 ? _recoverySumMs / _recoveries : 0, _recoveryMaxMs, _frozenMs + OngoingFreezeMs(), _relay?.Dropped ?? 0,
             _nack.NacksSent, _nack.Recovered, _nack.GivenUp);
+        if (_audLatN > 0)
+        {
+            AudioLatencyMs = _audLatSum / _audLatN;
+            AvSyncMs = double.IsFinite(Stats.LatencyMs) ? AudioLatencyMs - Stats.LatencyMs : double.NaN;
+        }
+        else if (!AudioActive) { AudioLatencyMs = double.NaN; AvSyncMs = double.NaN; }
+        _audLatSum = 0; _audLatN = 0;
         if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_DEBUG") == "1") Console.Error.WriteLine("share-client: " + Stats);
         if (++_statsLogTick % 10 == 0)
         {
@@ -1000,6 +1176,9 @@ public sealed class ShareClient : IDisposable
                                  $"ida e volta {s.RttMs:F0} ms, decodificação {s.DecodeMs:F1} ms; perdidos {s.Lost} pacotes, " +
                                  $"NACK {s.NacksSent} (recuperados {s.PacketsRecovered}), PLI {s.KeyRequests}, congelou {s.Freezes}x " +
                                  $"(volta em {s.RecoveryAvgMs:F0} ms em média)");
+            if (AudioActive)
+                AppLog.Info("Share", $"Recepção do som: {AudioPackets} pacotes, atraso {AudioLatencyMs:F0} ms, desvio para o vídeo {AvSyncMs:+0;-0;0} ms" +
+                                     (double.IsFinite(ToneOnsetMs) ? $", bip começou {ToneOnsetMs:F0} ms depois do segundo cheio da sala" : ""));
         }
         _statAt = now;
         _statFrames = 0; _statBytes = 0; _latSum = 0; _latN = 0; _stampSum = 0; _stampN = 0; _decSum = 0;
@@ -1017,6 +1196,7 @@ public sealed class ShareClient : IDisposable
         AppLog.Info("Share", $"Assistir: desconectado: {reason} (perdidos {_depack.Lost} pacotes, {Interlocked.Read(ref _keyRequests)} PLI, " +
                              $"{_nack.Recovered} pacotes recuperados por NACK)");
         try { _cts.Cancel(); } catch { }
+        lock (_audioLock) { try { _player?.Dispose(); } catch { } _player = null; }
         try { _pc?.close(); } catch { }
         try { _ch?.Dispose(); } catch { }
         try { Closed?.Invoke(reason); } catch { }

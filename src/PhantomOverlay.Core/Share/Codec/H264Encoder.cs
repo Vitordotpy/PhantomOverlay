@@ -24,6 +24,11 @@ internal interface IH264Encoder : IDisposable
     /// <summary>Codifica um quadro (escala para Width x Height se precisar). <paramref name="output"/> recebe cada quadro
     /// codificado e se ele é chave (IDR). Pode não sair nada (o codificador às vezes segura um quadro).</summary>
     unsafe void Encode(in BgraFrame frame, bool forceKey, H264Output output);
+    /// <summary>
+    /// Muda a taxa sem reabrir (qualidade automática). false = este codificador não sabe; quem chama reabre (custa uns
+    /// 0,5 s sem quadros e um quadro-chave).
+    /// </summary>
+    bool TrySetBitrate(int kbps) => false;
 }
 
 internal delegate void H264Output(ReadOnlySpan<byte> annexB, bool key);
@@ -39,6 +44,7 @@ internal sealed unsafe class FfH264Encoder : IH264Encoder
     private void* _ctx, _frame, _hwFrame, _pkt, _hwDevice, _hwFrames;
     private readonly Scaler _scaler = new();
     private readonly bool _vaapi;
+    private readonly int _fps;
     private long _pts;
 
     public string Id { get; }
@@ -52,6 +58,7 @@ internal sealed unsafe class FfH264Encoder : IH264Encoder
         Width = width;
         Height = height;
         _vaapi = id == H264Encoders.Vaapi;
+        _fps = fps;
         string codecName = id switch
         {
             H264Encoders.Nvenc => "h264_nvenc",
@@ -151,6 +158,20 @@ internal sealed unsafe class FfH264Encoder : IH264Encoder
         r = Ff.av_hwframe_ctx_init(_hwFrames);
         if (r < 0) throw new InvalidOperationException($"VAAPI (superfícies): {Ff.Err(r)}");
         Ff.Set(_ctx, Ff.Cc.HwFramesCtx, (nint)Ff.av_buffer_ref(_hwFrames));
+    }
+
+    /// <summary>
+    /// NVENC: o FFmpeg reconfigura a taxa no quadro seguinte quando ela muda no contexto (precisa da placa aceitar mudança
+    /// de taxa sem recomeçar, o que as NVIDIA desde a Kepler aceitam). Os outros reabrem.
+    /// </summary>
+    public bool TrySetBitrate(int kbps)
+    {
+        if (Id != H264Encoders.Nvenc || _ctx == null) return false;
+        long bps = kbps * 1000L;
+        Ff.Set(_ctx, Ff.Cc.BitRate, bps);
+        Ff.Set(_ctx, Ff.Cc.RcMaxRate, bps);
+        Ff.Set(_ctx, Ff.Cc.RcBufferSize, (int)Math.Min(int.MaxValue, bps * 2 / _fps));
+        return true;
     }
 
     public void Encode(in BgraFrame f, bool forceKey, H264Output output)

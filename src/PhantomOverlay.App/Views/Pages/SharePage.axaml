@@ -134,6 +134,8 @@
                                 <TextBlock x:Name="StatEncoder" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Text="—"/>
                             </StackPanel>
                         </Grid>
+                        <TextBlock x:Name="AutoNote" Classes="note" Margin="0,10,0,0" TextWrapping="Wrap" IsVisible="False"/>
+                        <TextBlock x:Name="AudioNote" Classes="note" Margin="0,4,0,0" TextWrapping="Wrap" IsVisible="False"/>
                         <TextBlock x:Name="EncoderNotes" Classes="hint" Margin="0,8,0,0" IsVisible="False"/>
                         <TextBlock x:Name="CiscoNotice" Classes="hint" Margin="0,4,0,0" IsVisible="False" Text="OpenH264 Video Codec provided by Cisco Systems, Inc."/>
                     </StackPanel>
@@ -244,6 +246,10 @@
                                     ValueChanged="Bitrate_Changed"/>
                         </Grid>
                         <TextBlock Classes="hint" Text="Rede cabeada: 10 a 20 Mbit/s em 1080p60. Wi-Fi: 6 a 10."/>
+                        <CheckBox x:Name="ChkShareAuto" IsChecked="True" Margin="0,10,0,0" IsCheckedChanged="QualityCheck_Changed"
+                                  Content="Qualidade automática: baixa a taxa (e a resolução, se precisar) quando a rede de quem assiste não aguenta"/>
+                        <CheckBox x:Name="ChkShareAudio" IsChecked="True" Margin="0,4,0,0" IsCheckedChanged="QualityCheck_Changed"
+                                  Content="Mandar o som do PC junto (o que estiver tocando)"/>
                         <TextBlock Text="CODIFICADOR" Classes="label" Margin="0,14,0,6"/>
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="360"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
                             <ComboBox x:Name="CmbEncoder" HorizontalAlignment="Stretch" SelectionChanged="Encoder_Changed"/>
@@ -320,6 +326,20 @@
                     </StackPanel>
                 </ToggleButton>
                 <Button Classes="outline" Content="ESTATÍSTICAS (S)" Padding="12,7" Margin="0,0,8,6" Click="BtnStats_Click"/>
+                <ToggleButton x:Name="BtnSensors" Classes="chip" Margin="0,0,8,6" Padding="12,7" IsCheckedChanged="Sensors_Changed"
+                              ToolTip.Tip="Mostra por cima do vídeo as leituras do PC de quem hospeda (FPS, temperaturas, uso)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <mi:MaterialIcon Kind="Thermometer" Width="14" Height="14"/>
+                        <TextBlock Text="SENSORES (O)"/>
+                    </StackPanel>
+                </ToggleButton>
+                <StackPanel x:Name="AudioBox" Orientation="Horizontal" Spacing="6" Margin="0,0,10,6" VerticalAlignment="Center">
+                    <ToggleButton x:Name="BtnMute" Classes="chip nopersist" Padding="10,7" IsCheckedChanged="Mute_Changed" ToolTip.Tip="Som da sala: ligar ou mudo (M)">
+                        <mi:MaterialIcon x:Name="MuteIcon" Kind="VolumeHigh" Width="14" Height="14"/>
+                    </ToggleButton>
+                    <Slider x:Name="SldVolume" Width="90" Height="32" Margin="0,-6" Minimum="0" Maximum="100" Value="100" VerticalAlignment="Center"
+                            ValueChanged="Volume_Changed" ToolTip.Tip="Volume do som da sala (só neste PC)"/>
+                </StackPanel>
                 <Button x:Name="BtnDetach" Classes="outline" Padding="12,7" Margin="0,0,8,6" Click="BtnDetach_Click" ToolTip.Tip="Destaca o vídeo numa janela própria">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <mi:MaterialIcon Kind="OpenInNew" Width="14" Height="14"/>

@@ -22,6 +22,9 @@ public sealed class ShareVideoView : Grid
     private readonly Image _image = new() { Stretch = Stretch.Uniform };
     private readonly TextBlock _stats = new() { Foreground = Brushes.White, FontSize = 12, FontFamily = new FontFamily("monospace") };
     private readonly Border _statsBox;
+    // Overlay de sensores do PC da sala (#31): desenhado aqui, em texto, por cima do vídeo (nítido em qualquer tamanho).
+    private readonly Grid _sensorGrid = new() { ColumnDefinitions = new ColumnDefinitions("Auto,Auto") };
+    private readonly Border _sensorBox;
     private readonly TextBlock _status = new()
     {
         Foreground = new SolidColorBrush(Color.Parse("#D0D0D0")), FontSize = 15, TextWrapping = TextWrapping.Wrap,
@@ -50,9 +53,19 @@ public sealed class ShareVideoView : Grid
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12),
             Child = _stats, IsHitTestVisible = false, IsVisible = false,
         };
+        _sensorBox = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#A0000000")), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6),
+            Child = _sensorGrid, IsHitTestVisible = false, IsVisible = false,
+        };
+        _statsBox.Margin = new Thickness(0);
         Children.Add(_image);
         Children.Add(_status);
-        Children.Add(_statsBox);
+        Children.Add(new StackPanel
+        {
+            Spacing = 8, Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false, Children = { _sensorBox, _statsBox },
+        });
     }
 
     public bool StatsVisible
@@ -76,12 +89,13 @@ public sealed class ShareVideoView : Grid
     public void Attach(ShareClient? client)
     {
         if (ReferenceEquals(_client, client)) return;
-        if (_client != null) { _client.Frame -= OnFrame; _client.Changed -= OnChanged; }
+        if (_client != null) { _client.Frame -= OnFrame; _client.Changed -= OnChanged; _client.SensorsChanged -= OnSensors; }
         _client = client;
         HasFrame = false;
-        if (client != null) { client.Frame += OnFrame; client.Changed += OnChanged; }
+        if (client != null) { client.Frame += OnFrame; client.Changed += OnChanged; client.SensorsChanged += OnSensors; }
         else _image.Source = null;
         UpdateStats();
+        UpdateSensors();
     }
 
     public void Clear()
@@ -91,6 +105,37 @@ public sealed class ShareVideoView : Grid
     }
 
     private void OnChanged() => Dispatcher.UIThread.Post(UpdateStats);
+    private void OnSensors() => Dispatcher.UIThread.Post(UpdateSensors);
+
+    private static readonly IBrush SensorLabel = new SolidColorBrush(Color.Parse("#9AA0A6"));
+
+    private void UpdateSensors()
+    {
+        var c = _client;
+        bool on = c?.SensorsOn == true;
+        var list = c?.Sensors;
+        _sensorBox.IsVisible = on;
+        if (!on) return;
+        _sensorGrid.Children.Clear();
+        _sensorGrid.RowDefinitions.Clear();
+        if (list == null || list.Count == 0)
+        {
+            _sensorGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var wait = new TextBlock { Text = L.T("Esperando as leituras da sala..."), Foreground = SensorLabel, FontSize = 12 };
+            Grid.SetColumnSpan(wait, 2);
+            _sensorGrid.Children.Add(wait);
+            return;
+        }
+        for (int i = 0; i < list.Count; i++)
+        {
+            _sensorGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var k = new TextBlock { Text = list[i].Key, Foreground = SensorLabel, FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 1, 12, 1) };
+            var v = new TextBlock { Text = list[i].Value, Foreground = Brushes.White, FontSize = 13, FontWeight = FontWeight.SemiBold, FontFamily = new FontFamily("monospace"), Margin = new Thickness(0, 1) };
+            Grid.SetRow(k, i); Grid.SetRow(v, i); Grid.SetColumn(v, 1);
+            _sensorGrid.Children.Add(k);
+            _sensorGrid.Children.Add(v);
+        }
+    }
 
     private unsafe void OnFrame(nint bgra, int stride, int w, int h)
     {
@@ -191,6 +236,12 @@ public sealed class ShareVideoView : Grid
         if (s.KeyRequests > 0)
             lines.Add(L.F("Quadros-chave pedidos: {0} (imagem de volta em {1} ms, em média)", s.KeyRequests, s.RecoveryAvgMs.ToString("F0", inv)));
         if (!string.IsNullOrEmpty(c!.Route)) lines.Add(L.F("Caminho: {0}", c.Route));
+        if (c.AudioActive)
+            lines.Add(c.AudioOn
+                ? L.F("Som: atraso {0}, desvio para o vídeo {1}", Ms(c.AudioLatencyMs),
+                      double.IsNaN(c.AvSyncMs) ? "—" : c.AvSyncMs.ToString("+0;-0;0", inv) + " ms")
+                : L.T("Som: desligado neste PC"));
+        else lines.Add(L.T("Som: a sala não está mandando"));
         if (s.WaitingKey && s.Frames > 0) lines.Add(L.T("Recuperando a imagem..."));
         _stats.Text = string.Join("\n", lines);
     }
