@@ -32,6 +32,8 @@
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.8" />
     <PackageReference Include="NAudio.Wasapi" Version="2.3.0" />
+    <!-- Opus em C# puro (BSD), para o som do Compartilhar tela: sem biblioteca nativa nos dois sistemas. -->
+    <PackageReference Include="Concentus" Version="2.2.3" />
     <PackageReference Include="NLayer" Version="1.16.0" />
     <PackageReference Include="NVorbis" Version="0.10.5" />
     <PackageReference Include="SharpZipLib" Version="1.4.2" />

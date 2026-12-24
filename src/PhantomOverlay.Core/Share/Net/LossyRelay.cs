@@ -14,7 +14,9 @@ namespace PhantomOverlay.Share.Net;
 /// </summary>
 internal sealed partial class LossyRelay : IDisposable
 {
-    private readonly double _dropPercent;
+    private volatile float _dropPercent;
+    /// <summary>Porcentagem perdida agora (muda durante o teste com PHANTOM_SHARE_DROP_PLAN).</summary>
+    public double DropPercent { get => _dropPercent; set => _dropPercent = (float)value; }
     private readonly List<Pair> _pairs = new();
     private readonly CancellationTokenSource _cts = new();
     private long _dropped, _passed;
@@ -22,7 +24,7 @@ internal sealed partial class LossyRelay : IDisposable
     public long Dropped => Interlocked.Read(ref _dropped);
     public long Passed => Interlocked.Read(ref _passed);
 
-    public LossyRelay(double dropPercent) => _dropPercent = dropPercent;
+    public LossyRelay(double dropPercent) => _dropPercent = (float)dropPercent;
 
     private sealed class Pair
     {

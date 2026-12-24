@@ -130,6 +130,7 @@ nessa posição (com a janela 100% transparente) e salva também a imagem dele; 
 - Sensores: [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL 2.0) — mantenha o aviso de licença ao distribuir.
 - Interface: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT) e [Material.Icons.Avalonia](https://github.com/SKProCH/Material.Icons.Avalonia) (MIT).
 - Áudio do soundpad: [NAudio](https://github.com/naudio/NAudio), [NLayer](https://github.com/naudio/NLayer) e [NVorbis](https://github.com/NVorbis/NVorbis) (MIT).
+- Som do Compartilhar tela: [Concentus](https://github.com/lostromb/concentus) (Opus em C#, BSD de 3 cláusulas) — aviso em `THIRD-PARTY-NOTICES-SHARE.txt`.
 - Medição de FPS: [TraceEvent](https://github.com/microsoft/perfview) (MIT), da Microsoft, para ler eventos ETW.
 - Direct3D 11/12 e DXC: [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) (MIT).
 - Informações do sistema: WMI do Windows; no Linux, `/proc` e `/sys`.
