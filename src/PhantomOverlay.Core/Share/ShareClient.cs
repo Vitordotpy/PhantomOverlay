@@ -79,7 +79,8 @@ public sealed class ShareClient : IDisposable
     public ShareViewerStats? Stats { get; private set; }
     /// <summary>Por onde o vídeo chega (depois de conectar).</summary>
     public ShareRoute RouteKind { get; private set; }
-    public string Route => ShareRoutes.Text(RouteKind);
+    public string Route => RouteKind == ShareRoute.Relayed && RelayedBy.Length > 0
+        ? L.F("repassado por {0}", RelayedBy) : ShareRoutes.Text(RouteKind);
 
     /// <summary>Quem está assistindo a sala (nomes), segundo o host; vazio com hosts antigos.</summary>
     public IReadOnlyList<string> Roster { get; private set; } = Array.Empty<string>();
@@ -279,7 +280,14 @@ public sealed class ShareClient : IDisposable
         lock (_gathered) cands = new JsonArray(_gathered.Select(x => (JsonNode)x.DeepClone()).ToArray());
         AppLog.Info("Share", $"Assistir: oferta pronta com {cands.Count} candidato(s): " +
                              string.Join(", ", cands.Select(c => ShareNet.CandidateType(c?["candidate"]?.GetValue<string>() ?? ""))));
-        return Json.Msg("join", ("name", viewerName), ("id", ClientId), ("sdp", ShareNet.FilterSdp(pc.localDescription.sdp.ToString())), ("cands", cands));
+        string sdp = ShareNet.FilterSdp(pc.localDescription.sdp.ToString());
+        if (NoDirect)
+        {
+            // Teste: a sala não fica sabendo de nenhum endereço deste PC (nem este dos dela), então o direto não fecha.
+            cands = new JsonArray();
+            sdp = string.Join('\n', sdp.Split('\n').Where(l => !l.StartsWith("a=candidate:", StringComparison.Ordinal)));
+        }
+        return Json.Msg("join", ("name", viewerName), ("id", ClientId), ("sdp", sdp), ("cands", cands));
     }
     private TaskCompletionSource? _connected;
 
@@ -317,23 +325,29 @@ public sealed class ShareClient : IDisposable
         if (welcome.Str("room") is { Length: > 0 } room) RoomName = room;
         _hostNat = welcome.Str("nat") is { Length: > 0 } nat ? nat : "unknown";
         AppLog.Info("Share", $"Assistir: a sala \"{RoomName}\" de {HostName} respondeu ({Via}; rede de lá: {_hostNat}); negociando o vídeo");
-        var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.answer, sdp = ShareNet.FilterSdp(welcome.Str("sdp")) });
+        string answerSdp = ShareNet.FilterSdp(welcome.Str("sdp"));
+        if (NoDirect) answerSdp = string.Join('\n', answerSdp.Split('\n').Where(l => !l.StartsWith("a=candidate:", StringComparison.Ordinal)));
+        var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.answer, sdp = answerSdp });
         if (r != SetDescriptionResultEnum.OK) throw new InvalidDataException($"answer: {r}");
-        if (welcome["cands"] is JsonArray cands)
+        if (welcome["cands"] is JsonArray cands && !NoDirect)
             foreach (var c in cands.OfType<JsonObject>()) ShareRtc.AddCandidate(pc, c);
-        _sendCandidates = true;
+        _sendCandidates = !NoDirect;
         // Candidatos que chegaram depois do pedido (raro: o pedido espera juntar todos).
         _decoder = new Thread(DecodeMain) { IsBackground = true, Name = "Compartilhar tela (decodificação)" };
         _decoder.Start();
         _ = Task.Run(() => SignalingLoop(pc, _connected!));
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
-        wait.CancelAfter(TimeSpan.FromSeconds(25));
+        wait.CancelAfter(TimeSpan.FromSeconds(NoDirect ? 6 : 25));
         try { await _connected!.Task.WaitAsync(wait.Token); }
         catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException && !token.IsCancellationRequested)
         {
             AppLog.Warn("Share", $"Assistir: o vídeo não achou caminho (ICE; rede de quem hospeda: {_hostNat}; candidatos deste PC: " +
-                                 $"{string.Join(", ", _gathered.Select(c => ShareNet.CandidateType(c.Str("candidate"))))})");
-            throw new ShareJoinException(ShareJoinFailure.DirectFailed, DirectFailedMessage());
+                                 $"{string.Join(", ", _gathered.Select(c => ShareNet.CandidateType(c.Str("candidate"))))})" +
+                                 (NoDirect ? " [teste: PHANTOM_SHARE_NO_DIRECT]" : ""));
+            bool relayed = Via == "nostr" && welcome["relay"]?.GetValue<bool>() == true && _ch is { } sig && await TryRelayInAsync(sig, token);
+            if (!relayed)
+                throw new ShareJoinException(ShareJoinFailure.DirectFailed, DirectFailedMessage() +
+                    (Via == "nostr" && welcome["relay"]?.GetValue<bool>() == true ? " " + L.T("Nenhum outro espectador conseguiu repassar o vídeo.") : ""));
         }
         Connected = true;
         _ = Task.Run(PingLoop);
@@ -346,6 +360,276 @@ public sealed class ShareClient : IDisposable
         "symmetric" => L.T("A sala respondeu, mas não houve caminho direto: o roteador de quem hospeda muda a porta para cada destino (NAT simétrico). Tente com o outro PC hospedando, ou ligue o UPnP no roteador de lá."),
         _ => L.T("A sala respondeu, mas não houve caminho direto entre os dois PCs (firewall ou NAT dos dois lados). Tente com o outro PC hospedando, ou ligue o UPnP no roteador."),
     };
+
+    // ---------------- Repasse (#30) ----------------
+    //
+    // Quem não conectou direto com a sala pede um repasse; a sala escolhe um espectador que assiste direto e passa a
+    // negociação entre os dois pela sinalização que já existe (canal de dados de quem repassa, relays do Nostr de quem
+    // recebe). Quem repassa manda os mesmos quadros H.264 que já recebe para assistir (sem decodificar de novo nem
+    // recodificar), numa conexão WebRTC própria com quem recebe: a criptografia DTLS-SRTP é a dessa conexão, e quem
+    // repassa não vê nada além do vídeo que ele mesmo assiste. Pedidos de quadro-chave de quem recebe sobem para a sala.
+
+    /// <summary>Teste: PHANTOM_SHARE_NO_DIRECT=1 faz a conexão direta com a sala falhar (não troca candidatos com ela).</summary>
+    private static readonly bool NoDirect = Environment.GetEnvironmentVariable("PHANTOM_SHARE_NO_DIRECT") == "1";
+    /// <summary>Teste: PHANTOM_SHARE_NO_RELAY_OUT=1 faz este espectador não se oferecer para repassar.</summary>
+    private static readonly bool NoRelayOut = Environment.GetEnvironmentVariable("PHANTOM_SHARE_NO_RELAY_OUT") == "1";
+
+    private sealed class RelayOut
+    {
+        public required string Rid;
+        public required string Name;
+        public required RTCPeerConnection Pc;
+        public RTCDataChannel? Dc;
+        public volatile bool Live;
+        public volatile bool WaitKey = true;
+        public long Frames, Bytes;
+    }
+
+    private readonly List<RelayOut> _outs = new();
+    private JsonObject? _lastRoster;
+    /// <summary>Quem repassa o vídeo para este PC (vazio = direto da sala).</summary>
+    public string RelayedBy { get; private set; } = "";
+    /// <summary>Para quem este PC está repassando agora.</summary>
+    public IReadOnlyList<string> RelayingTo { get { lock (_outs) return _outs.Where(o => o.Live).Select(o => o.Name).ToList(); } }
+
+    private async Task OpenRelayOut(string rid, string name)
+    {
+        if (NoRelayOut || _closed || rid.Length == 0) return;
+        RelayOut? o = null;
+        try
+        {
+            var pc = ShareRtc.Create(sender: true, internet: true);
+            o = new RelayOut { Rid = rid, Name = name.Length > 40 ? name[..40] : name, Pc = pc };
+            var gathered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var cands = new List<JsonObject>();
+            bool sentOffer = false;
+            pc.onicegatheringstatechange += st => { if (st == RTCIceGatheringState.complete) gathered.TrySetResult(); };
+            pc.onicecandidate += c =>
+            {
+                if (c == null || !ShareNet.CandidateAllowed(c.candidate)) return;
+                var msg = ShareRtc.Candidate(c);
+                lock (cands)
+                {
+                    if (!sentOffer) { cands.Add(msg); return; }
+                }
+                msg["t"] = "relay-ice"; msg["rid"] = rid;
+                SendControl(msg);
+            };
+            var self = o;
+            pc.onconnectionstatechange += st =>
+            {
+                AppLog.Info("Share", $"Repasse para \"{self.Name}\": WebRTC {st}");
+                if (st == RTCPeerConnectionState.connected)
+                {
+                    self.Live = true;
+                    self.WaitKey = true;
+                    string pair = ShareRtc.SelectedPair(pc) is { } p ? ShareRtc.Describe(p.Local, p.Remote) : "";
+                    AppLog.Info("Share", $"Assistir: repassando o vídeo para \"{self.Name}\" ({pair})");
+                    SendControl(Json.Msg("relay-up", ("rid", rid), ("pair", pair)));
+                    _keyAskedAt = 0;
+                    AskKey();
+                    Changed?.Invoke();
+                }
+                else if (st is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected)
+                    CloseRelayOut(self, st.ToString());
+            };
+            pc.OnReceiveReport += (_, media, report) =>
+            {
+                if (media != SDPMediaTypesEnum.video || report?.FeedbackMessages == null) return;
+                foreach (var fb in report.FeedbackMessages)
+                    if (fb?.Header.PacketType == RTCPReportTypesEnum.PSFB &&
+                        fb.Header.PayloadFeedbackMessageType is PSFBFeedbackTypesEnum.PLI or PSFBFeedbackTypesEnum.FIR)
+                    {
+                        self.WaitKey = true;
+                        AskKey();
+                        break;
+                    }
+            };
+            var dc = await pc.createDataChannel("ctl");
+            o.Dc = dc;
+            dc.onmessage += (_, _, data) => OnRelayDownControl(self, data);
+            // Quem recebe ainda não tem a lista de quem assiste (ela chegou antes de o canal abrir).
+            dc.onopen += () => { if (_lastRoster is { } lr) SendDown(self, lr); };
+            lock (_outs) _outs.Add(o);
+            var offer = pc.createOffer(null);
+            await pc.setLocalDescription(offer);
+            await Task.WhenAny(gathered.Task, Task.Delay(4000));
+            JsonArray arr;
+            lock (cands) { sentOffer = true; arr = new JsonArray(cands.Select(x => (JsonNode)x).ToArray()); }
+            AppLog.Info("Share", $"Assistir: a sala pediu para repassar o vídeo para \"{o.Name}\" (repasse {rid}); oferta com {arr.Count} candidato(s)");
+            SendControl(Json.Msg("relay-offer", ("rid", rid), ("sdp", ShareNet.FilterSdp(pc.localDescription.sdp.ToString())), ("cands", arr)));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Share", $"Assistir: repasse {rid} falhou: {ex.Message}");
+            if (o != null) CloseRelayOut(o, ex.Message);
+        }
+    }
+
+    private void OnRelayOutControl(JsonObject m)
+    {
+        RelayOut? o;
+        lock (_outs) o = _outs.FirstOrDefault(x => x.Rid == m.Str("rid"));
+        if (o == null) return;
+        switch (m.Str("t"))
+        {
+            case "relay-answer":
+                var r = o.Pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.answer, sdp = ShareNet.FilterSdp(m.Str("sdp")) });
+                if (r != SetDescriptionResultEnum.OK) { CloseRelayOut(o, "answer " + r); return; }
+                if (m["cands"] is JsonArray cands)
+                    foreach (var c in cands.OfType<JsonObject>()) ShareRtc.AddCandidate(o.Pc, c);
+                break;
+            case "relay-ice":
+                ShareRtc.AddCandidate(o.Pc, m);
+                break;
+            case "relay-close":
+                CloseRelayOut(o, "a sala fechou o repasse");
+                break;
+        }
+    }
+
+    /// <summary>Canal de dados de quem recebe o repasse: relógio (com a hora da sala estimada) e pedidos de quadro-chave.</summary>
+    private void OnRelayDownControl(RelayOut o, byte[] data)
+    {
+        JsonObject? m;
+        try { m = JsonNode.Parse(data) as JsonObject; } catch { return; }
+        if (m == null) return;
+        switch (m.Str("t"))
+        {
+            case "ping":
+                long hostNow = ShareCaptures.NowUs() + (long)(double.IsNaN(_clockOffsetUs) ? 0 : _clockOffsetUs);
+                SendDown(o, Json.Msg("pong", ("c", m.Long("c")), ("h", hostNow)));
+                break;
+            case "key":
+                o.WaitKey = true;
+                AskKey();
+                break;
+        }
+    }
+
+    private static void SendDown(RelayOut o, JsonObject m)
+    {
+        try { if (o.Dc?.readyState == RTCDataChannelState.open) o.Dc.send(m.ToJsonString()); } catch { }
+    }
+
+    /// <summary>Repassa para baixo o que a sala manda a todos (lista de quem assiste, fim da sala).</summary>
+    private void ForwardDown(JsonObject m)
+    {
+        List<RelayOut> outs;
+        lock (_outs) outs = _outs.Where(x => x.Live).ToList();
+        foreach (var o in outs) SendDown(o, m);
+    }
+
+    /// <summary>Quadro completo vindo da sala: vai igual para quem recebe o repasse (a partir de um quadro-chave).</summary>
+    private void ForwardFrame(byte[] frame, uint ts, bool key)
+    {
+        List<RelayOut> outs;
+        lock (_outs) outs = _outs.Where(x => x.Live).ToList();
+        foreach (var o in outs)
+        {
+            if (o.WaitKey && !key) continue;
+            o.WaitKey = false;
+            try
+            {
+                o.Pc.SendVideoAt(ts, frame);
+                o.Bytes += frame.Length;
+            }
+            catch (Exception ex) { AppLog.Warn("Share", $"Repasse para \"{o.Name}\": envio falhou: {ex.Message}"); }
+        }
+    }
+
+    private void CloseRelayOut(RelayOut o, string reason)
+    {
+        bool removed;
+        lock (_outs) removed = _outs.Remove(o);
+        if (!removed) return;
+        AppLog.Info("Share", $"Assistir: repasse para \"{o.Name}\" terminou ({reason}; {o.Bytes / 1024} KB repassados)");
+        SendControl(Json.Msg("relay-down", ("rid", o.Rid), ("reason", reason)));
+        try { o.Pc.close(); } catch { }
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Lado de quem recebe: a conexão direta falhou; pede um repasse à sala e conecta em quem ela indicar.
+    /// true = conectado pelo repasse.
+    /// </summary>
+    private async Task<bool> TryRelayInAsync(IShareSignal sig, CancellationToken token)
+    {
+        AppLog.Info("Share", "Assistir: a conexão direta não deu; pedindo um repasse à sala");
+        Changed?.Invoke();
+        try { _pc?.close(); } catch { }
+        await sig.SendAsync(Json.Msg("relay-ask"), token);
+        JsonObject? offer = null;
+        using (var wait = CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            wait.CancelAfter(TimeSpan.FromSeconds(15));
+            try
+            {
+                while (offer == null)
+                {
+                    var m = await _relayInbox.Reader.ReadAsync(wait.Token);
+                    if (m.Str("t") == "relay-none")
+                    {
+                        AppLog.Info("Share", $"Assistir: a sala não tem quem repasse ({m.Str("reason")})");
+                        return false;
+                    }
+                    if (m.Str("t") == "relay-offer") offer = m;
+                }
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                AppLog.Info("Share", "Assistir: o repasse não chegou em 15 s");
+                return false;
+            }
+        }
+        RelayedBy = offer.Str("by");
+        AppLog.Info("Share", $"Assistir: \"{RelayedBy}\" vai repassar o vídeo; negociando");
+        var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _connected = connected;
+        lock (_gathered) _gathered.Clear();
+        _relayIn = true;
+        var pc = ShareRtc.Create(sender: false, internet: true);
+        var gatherDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        pc.onicegatheringstatechange += st => { if (st == RTCIceGatheringState.complete) gatherDone.TrySetResult(); };
+        _sendCandidates = false;
+        SetupPc(pc, connected, trickle: false);
+        var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.offer, sdp = ShareNet.FilterSdp(offer.Str("sdp")) });
+        if (r != SetDescriptionResultEnum.OK) throw new InvalidDataException($"relay offer: {r}");
+        if (offer["cands"] is JsonArray oc)
+            foreach (var c in oc.OfType<JsonObject>()) ShareRtc.AddCandidate(pc, c);
+        var answer = pc.createAnswer(null);
+        await pc.setLocalDescription(answer);
+        await Task.WhenAny(gatherDone.Task, Task.Delay(4000, token));
+        JsonArray mine;
+        lock (_gathered) mine = new JsonArray(_gathered.Select(x => (JsonNode)x.DeepClone()).ToArray());
+        await sig.SendAsync(Json.Msg("relay-answer", ("sdp", ShareNet.FilterSdp(answer.sdp)), ("cands", mine)), token);
+        _ = Task.Run(async () =>
+        {
+            // Candidatos de quem repassa que chegarem depois.
+            try
+            {
+                while (!token.IsCancellationRequested && !_closed)
+                {
+                    var m = await _relayInbox.Reader.ReadAsync(_cts.Token);
+                    if (m.Str("t") == "relay-ice") ShareRtc.AddCandidate(pc, m);
+                }
+            }
+            catch { }
+        });
+        using var w2 = CancellationTokenSource.CreateLinkedTokenSource(token);
+        w2.CancelAfter(TimeSpan.FromSeconds(20));
+        try { await connected.Task.WaitAsync(w2.Token); }
+        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException && !token.IsCancellationRequested)
+        {
+            AppLog.Warn("Share", $"Assistir: o repasse de \"{RelayedBy}\" também não conectou");
+            RelayedBy = "";
+            return false;
+        }
+        return true;
+    }
+
+    private readonly System.Threading.Channels.Channel<JsonObject> _relayInbox = System.Threading.Channels.Channel.CreateUnbounded<JsonObject>();
+    private volatile bool _relayIn;
 
     // ---------------- Troca manual de códigos ----------------
 
@@ -408,7 +692,7 @@ public sealed class ShareClient : IDisposable
     private void NoteRoute(RTCPeerConnection pc)
     {
         if (ShareRtc.SelectedPair(pc) is not { } pair) return;
-        RouteKind = ShareRtc.Route(pair.Local, pair.Remote);
+        RouteKind = _relayIn ? ShareRoute.Relayed : ShareRtc.Route(pair.Local, pair.Remote);
         AppLog.Info("Share", $"Assistir: conectado ({ShareRoutes.Id(RouteKind)}): {ShareRtc.Describe(pair.Local, pair.Remote)}");
     }
 
@@ -443,11 +727,22 @@ public sealed class ShareClient : IDisposable
                         await _ch.SendAsync(Json.Msg("answer", ("sdp", _relay != null ? LossyRelay.StripCandidates(answer.sdp) : answer.sdp)), ct);
                         break;
                     case "ice":
+                        if (NoDirect || _relayIn) break;
                         if (_relay != null) m["candidate"] = _relay.Rewrite(m.Str("candidate"));
                         ShareRtc.AddCandidate(pc, m);
                         break;
+                    case "relay-offer":
+                    case "relay-ice":
+                    case "relay-none":
+                        _relayInbox.Writer.TryWrite(m);
+                        break;
                     case "bye":
-                        Close(m.Str("reason") == "kicked" ? L.T("Quem hospeda tirou você desta sala.") : L.T("Quem hospeda encerrou a sala."));
+                        Close(m.Str("reason") switch
+                        {
+                            "kicked" => L.T("Quem hospeda tirou você desta sala."),
+                            "relay" => L.T("Quem repassava o vídeo para você saiu da sala. Entre de novo para tentar outro caminho."),
+                            _ => L.T("Quem hospeda encerrou a sala."),
+                        });
                         return;
                 }
             }
@@ -484,7 +779,8 @@ public sealed class ShareClient : IDisposable
         while (!_closed)
         {
             Ping();
-            SendControl(Json.Msg("stats", ("rtt", double.IsNaN(_rttMs) ? 0 : Math.Round(_rttMs, 2)), ("route", ShareRoutes.Id(RouteKind))));
+            SendControl(Json.Msg("stats", ("rtt", double.IsNaN(_rttMs) ? 0 : Math.Round(_rttMs, 2)), ("route", ShareRoutes.Id(RouteKind)),
+                                 ("relay", RouteKind != ShareRoute.Relayed && !NoRelayOut ? 1 : 0)));
             // As estatísticas também andam sem quadro decodificado (ex.: esperando quadro-chave com perdas na rede).
             lock (_statLock) Tick();
             try { await Task.Delay(1000, _cts.Token); } catch { break; }
@@ -508,9 +804,25 @@ public sealed class ShareClient : IDisposable
                 _rttMs = double.IsNaN(_rttMs) ? rtt / 1000 : _rttMs * 0.8 + rtt / 1000 * 0.2;
                 break;
             case "bye":
-                Close(m.Str("reason") == "kicked" ? L.T("Quem hospeda tirou você desta sala.") : L.T("Quem hospeda encerrou a sala."));
+                ForwardDown(m);
+                Close(m.Str("reason") switch
+                {
+                    "kicked" => L.T("Quem hospeda tirou você desta sala."),
+                    "relay" => L.T("Quem repassava o vídeo para você saiu da sala. Entre de novo para tentar outro caminho."),
+                    _ => L.T("Quem hospeda encerrou a sala."),
+                });
+                break;
+            case "relay-open":
+                _ = Task.Run(() => OpenRelayOut(m.Str("rid"), m.Str("name")));
+                break;
+            case "relay-answer":
+            case "relay-ice":
+            case "relay-close":
+                OnRelayOutControl(m);
                 break;
             case "viewers":
+                _lastRoster = m;
+                ForwardDown(m);
                 if (m["list"] is JsonArray list)
                     Roster = list.Select(x => x is JsonValue jv && jv.TryGetValue(out string? n) ? n : null).OfType<string>().Take(32).ToList();
                 if (m.Str("host") is { Length: > 0 } hn) HostName = hn;
@@ -569,6 +881,7 @@ public sealed class ShareClient : IDisposable
             return;
         }
         bool key = ShareRtc.IsKeyFrame(frame);
+        if (_outs.Count > 0) ForwardFrame(frame, ts, key);
         if (_needKey && !key)
         {
             AskKey();
@@ -715,6 +1028,9 @@ public sealed class ShareClient : IDisposable
     {
         if (!_closed)
         {
+            List<RelayOut> outs;
+            lock (_outs) outs = _outs.ToList();
+            foreach (var o in outs) { SendDown(o, Json.Msg("bye", ("reason", "relay"))); CloseRelayOut(o, "saiu da sala"); }
             try { _ch?.SendAsync(Json.Msg("bye"), CancellationToken.None).Wait(300); } catch { }
             _closed = true;
             Connected = false;

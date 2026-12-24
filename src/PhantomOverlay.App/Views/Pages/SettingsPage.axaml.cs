@@ -44,9 +44,20 @@ public partial class SettingsPage : PageBase
         RbFahrenheit.IsChecked = s.Fahrenheit;
         try { TrayColor.Color = Color.Parse(s.TrayReadoutColor); } catch { }
         BuildTrayList();
+        LoadShare();
         _loading = false;
 
         ChkAutoStart.IsCheckedChanged += ChkAutoStart_Changed;
+        ChkShareRelay.IsCheckedChanged += (_, _) => Save(() => s.ScreenShare.AllowRelay = ChkShareRelay.IsChecked == true);
+        CmbTurn.SelectionChanged += (_, _) =>
+        {
+            if (_loading || CmbTurn.SelectedIndex < 0) return;
+            Save(() => s.ScreenShare.TurnMode = TurnModes[CmbTurn.SelectedIndex]);
+            UpdateTurn();
+        };
+        TxtTurnUrl.LostFocus += (_, _) => Save(() => s.ScreenShare.TurnUrl = (TxtTurnUrl.Text ?? "").Trim());
+        TxtTurnUser.LostFocus += (_, _) => Save(() => s.ScreenShare.TurnUser = (TxtTurnUser.Text ?? "").Trim());
+        TxtTurnPass.LostFocus += (_, _) => Save(() => s.ScreenShare.TurnPassword = TxtTurnPass.Text ?? "");
         ChkStartMin.IsCheckedChanged += (_, _) => Save(() =>
         {
             s.StartMinimized = ChkStartMin.IsChecked == true;
@@ -263,5 +274,37 @@ public partial class SettingsPage : PageBase
         s.WindowX = s.WindowY = null; s.WindowWidth = s.WindowHeight = null; s.WindowMaximized = false;
         s.Save();
         App.Restart();
+    }
+
+    // ---------------- Compartilhar tela (avançado) ----------------
+
+    private static readonly string[] TurnModes = { "off", "custom" };
+
+    private void LoadShare()
+    {
+        var sh = Hub.Settings.ScreenShare;
+        ChkShareRelay.IsChecked = sh.AllowRelay;
+        CmbTurn.ItemsSource = new[]
+        {
+            L.T("Nenhum (só conexão direta e repasse)"),
+            L.T("Meu servidor TURN"),
+        };
+        CmbTurn.SelectedIndex = Math.Max(0, Array.IndexOf(TurnModes, sh.TurnMode));
+        TxtTurnUrl.Text = sh.TurnUrl;
+        TxtTurnUser.Text = sh.TurnUser;
+        TxtTurnPass.Text = sh.TurnPassword;
+        UpdateTurn();
+    }
+
+    private void UpdateTurn()
+    {
+        string mode = TurnModes[Math.Max(0, CmbTurn.SelectedIndex)];
+        bool custom = mode == "custom";
+        foreach (var c in new Control[] { LblTurnUrl, TxtTurnUrl, LblTurnUser, TxtTurnUser, LblTurnPass, TxtTurnPass }) c.IsVisible = custom;
+        TurnNote.Text = mode switch
+        {
+            "custom" => L.T("Use um servidor TURN seu ou de um serviço com plano gratuito (ex.: Open Relay da Metered ou Cloudflare Realtime TURN, os dois pedem conta). O vídeo continua cifrado de ponta a ponta, mas o servidor vê os IPs dos dois lados. A senha fica salva nas configurações deste PC."),
+            _ => L.T("Sem TURN, quando nem a conexão direta nem o repasse dão, a tela explica o motivo (CGNAT, NAT simétrico)."),
+        };
     }
 }

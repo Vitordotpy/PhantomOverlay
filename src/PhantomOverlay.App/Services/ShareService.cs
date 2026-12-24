@@ -39,6 +39,24 @@ public static class ShareService
 {
     private static LanDiscovery? _discovery;
 
+    static ShareService()
+    {
+        // Ajustes avançados (TURN, repasse) vêm do perfil. Testes: PHANTOM_SHARE_TURN_URL/_USER/_PASS usam esse servidor
+        // TURN e PHANTOM_SHARE_NO_RELAY=1 desliga o repasse (sem gravar no perfil).
+        ShareConfig.Current = () =>
+        {
+            var s = Hub.Settings.ScreenShare;
+            string? E(string n) => Environment.GetEnvironmentVariable(n) is { Length: > 0 } v ? v : null;
+            if (E("PHANTOM_SHARE_TURN_URL") is null && E("PHANTOM_SHARE_NO_RELAY") is null) return s;
+            return new ShareSettings
+            {
+                TurnMode = E("PHANTOM_SHARE_TURN_URL") != null ? "custom" : s.TurnMode,
+                TurnUrl = E("PHANTOM_SHARE_TURN_URL") ?? s.TurnUrl, TurnUser = E("PHANTOM_SHARE_TURN_USER") ?? s.TurnUser,
+                TurnPassword = E("PHANTOM_SHARE_TURN_PASS") ?? s.TurnPassword, AllowRelay = E("PHANTOM_SHARE_NO_RELAY") == null && s.AllowRelay,
+            };
+        };
+    }
+
     public static ShareHost? Host { get; private set; }
     public static bool Hosting => Host?.Running == true;
     /// <summary>Último erro da sala (traduzido); null depois de abrir com sucesso.</summary>
@@ -433,7 +451,7 @@ public static class ShareService
         {
             t = DateTime.UtcNow.ToString("O"), s.Width, s.Height, s.CaptureFps, s.EncodeMs, s.Kbps, s.Encoder, s.Hardware, s.Viewers,
             s.KeyFramesForced,
-            viewers = Host?.Viewers.Select(v => new { v.Name, v.Address, v.State, v.Kbps, v.RttMs, v.KeyRequests, v.KeyRequestsIgnored, v.NacksReceived, v.PacketsResent, route = ShareRoutes.Id(v.Route), v.Via }),
+            viewers = Host?.Viewers.Select(v => new { v.Name, v.Address, v.State, v.Kbps, v.RttMs, v.KeyRequests, v.KeyRequestsIgnored, v.NacksReceived, v.PacketsResent, route = ShareRoutes.Id(v.Route), v.Via, v.RelayedBy }),
             relays = Host?.Relays.Listening, nat = Host?.Nat?.Kind,
             cpu = CpuPercent(),
         }, DevJson) : null);
@@ -503,7 +521,7 @@ public static class ShareService
             t = DateTime.UtcNow.ToString("O"), s.Width, s.Height, s.Fps, s.Kbps, s.LatencyMs, s.StampLatencyMs, s.DecodeMs, s.RttMs, s.Lost,
             s.Decoder, s.Frames, s.Received, s.WaitingKey, s.KeyRequests, s.Freezes, s.Recoveries, s.RecoveryAvgMs, s.RecoveryMaxMs,
             s.FrozenMs, s.Dropped, s.NacksSent, s.PacketsRecovered, s.PacketsGivenUp, cpu = CpuPercent(), closed = w.Client?.CloseReason,
-            route = w.Client?.Route, via = w.Client?.Via, roster = w.Client?.Roster,
+            route = w.Client?.Route, via = w.Client?.Via, roster = w.Client?.Roster, relayedBy = w.Client?.RelayedBy, relayingTo = w.Client?.RelayingTo,
         }, DevJson) : JsonSerializer.Serialize<object>(new { closed = w.Client?.CloseReason, status = w.Status, failure = w.Failure?.ToString(), via = w.Client?.Via }, DevJson));
     }
 

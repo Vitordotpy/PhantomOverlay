@@ -34,6 +34,12 @@ public sealed class ShareHost : IDisposable
         public required IShareSignal Channel;
         /// <summary>Porta UDP local aberta no roteador para este espectador (0 = nenhuma).</summary>
         public int MappedPort;
+        /// <summary>Este espectador sabe repassar o vídeo (versão nova, mandou "relay":1 nas estatísticas).</summary>
+        public bool CanRelay;
+        /// <summary>Assiste pelo repasse de outro espectador (não recebe vídeo direto daqui).</summary>
+        public Viewer? RelayedBy;
+        /// <summary>Repasse em negociação/ativo: id do repasse.</summary>
+        public string? RelayId;
         public RTCPeerConnection? Pc;
         public RTCDataChannel? Dc;
         public volatile bool Watching;
@@ -205,7 +211,7 @@ public sealed class ShareHost : IDisposable
                 return _viewers.Select(v => new ShareViewerInfo(v.Id, v.Name, v.Address,
                     v.Watching ? "watching" : "connecting", v.JoinedUtc, v.Kbps, v.RttMs, v.KeyRequests, v.KeyRequestsIgnored,
                     v.Pc?.VideoStream?.RetransmissionMetrics?.NacksReceived ?? 0,
-                    v.Pc?.VideoStream?.RetransmissionMetrics?.PacketsRetransmitted ?? 0, v.Route, v.Via)).ToList();
+                    v.Pc?.VideoStream?.RetransmissionMetrics?.PacketsRetransmitted ?? 0, v.Route, v.Via, v.RelayedBy?.Name ?? "")).ToList();
         }
     }
 
@@ -369,6 +375,9 @@ public sealed class ShareHost : IDisposable
             {
                 if (s == RTCPeerConnectionState.failed && !v.Watching)
                     AppLog.Warn("Share", $"\"{v.Name}\": o vídeo não achou caminho (ICE falhou; sinalização {v.Via}, rede deste PC: {Nat?.Kind ?? "?"})");
+                // Pela internet, quem não conectou direto ainda pode pedir um repasse: a sinalização continua aberta.
+                if (s == RTCPeerConnectionState.failed && !v.Watching && v.Via == "nostr" && ShareConfig.Current().AllowRelay) return;
+                if (v.RelayedBy != null) return;
                 v.Cts.Cancel();
             }
         };
@@ -410,7 +419,7 @@ public sealed class ShareHost : IDisposable
         await SignalLoop(v, pc, ct);
     }
 
-    private static async Task SignalLoop(Viewer v, RTCPeerConnection pc, CancellationToken ct)
+    private async Task SignalLoop(Viewer v, RTCPeerConnection pc, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
@@ -432,6 +441,117 @@ public sealed class ShareHost : IDisposable
                 case "bye":
                     AppLog.Info("Share", $"\"{v.Name}\" saiu da sala");
                     return;
+                case "relay-ask":
+                    StartRelay(v);
+                    break;
+                case "relay-answer":
+                case "relay-ice":
+                    if (v.RelayId is { } rid && FindRelayer(v) is { } relayer)
+                    {
+                        m["rid"] = rid;
+                        m.Remove("s"); m.Remove("ts");
+                        SendControl(relayer, m);
+                    }
+                    break;
+            }
+        }
+    }
+
+    // ---------------- Repasse (#30) ----------------
+
+    // Repasses em negociação ou ativos: id → (quem repassa, quem recebe).
+    private readonly Dictionary<string, (Viewer Relayer, Viewer Target)> _relays = new();
+    public const int MaxRelaysPerViewer = 2;
+
+    private Viewer? FindRelayer(Viewer target)
+    {
+        lock (_lock) return target.RelayId != null && _relays.TryGetValue(target.RelayId, out var r) ? r.Relayer : null;
+    }
+
+    /// <summary>
+    /// Quem não conectou direto pede um repasse: escolhe um espectador que assiste direto, sabe repassar e ainda tem
+    /// vaga, e passa a negociação entre os dois (o vídeo vai de um para o outro, com a criptografia da conexão deles).
+    /// </summary>
+    private void StartRelay(Viewer target)
+    {
+        if (!ShareConfig.Current().AllowRelay)
+        {
+            AppLog.Info("Share", $"\"{target.Name}\" pediu repasse, mas a sala não permite");
+            _ = SafeSend(target, Json.Msg("relay-none", ("reason", "off")));
+            return;
+        }
+        Viewer? relayer;
+        string rid = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4));
+        lock (_lock)
+        {
+            relayer = _viewers
+                .Where(x => x != target && x.Watching && x.RelayedBy == null && x.CanRelay && x.Dc?.readyState == RTCDataChannelState.open
+                            && _relays.Values.Count(r => r.Relayer == x) < MaxRelaysPerViewer)
+                .OrderBy(x => _relays.Values.Count(r => r.Relayer == x)).ThenBy(x => x.RttMs).FirstOrDefault();
+            if (relayer != null)
+            {
+                if (target.RelayId != null) _relays.Remove(target.RelayId);
+                target.RelayId = rid;
+                _relays[rid] = (relayer, target);
+            }
+        }
+        if (relayer == null)
+        {
+            AppLog.Info("Share", $"\"{target.Name}\" pediu repasse, mas nenhum espectador pode repassar agora");
+            _ = SafeSend(target, Json.Msg("relay-none", ("reason", "nobody")));
+            return;
+        }
+        AppLog.Info("Share", $"Repasse {rid}: \"{relayer.Name}\" vai repassar o vídeo para \"{target.Name}\"");
+        SendControl(relayer, Json.Msg("relay-open", ("rid", rid), ("name", target.Name)));
+    }
+
+    /// <summary>Mensagens do repasse vindas de quem repassa (canal de dados), levadas a quem recebe.</summary>
+    private void OnRelayControl(Viewer relayer, JsonObject m)
+    {
+        string rid = m.Str("rid");
+        Viewer? target;
+        lock (_lock) target = _relays.TryGetValue(rid, out var r) && r.Relayer == relayer ? r.Target : null;
+        if (target == null) return;
+        switch (m.Str("t"))
+        {
+            case "relay-offer":
+            case "relay-ice":
+                m.Remove("rid");
+                if (m.Str("t") == "relay-offer") m["by"] = relayer.Name;
+                _ = SafeSend(target, m);
+                break;
+            case "relay-up":
+                target.RelayedBy = relayer;
+                target.Route = ShareRoute.Relayed;
+                target.Watching = true;
+                AppLog.Info("Share", $"\"{target.Name}\" assiste pelo repasse de \"{relayer.Name}\" (repasse {rid}): {m.Str("pair")}");
+                Changed?.Invoke();
+                BroadcastRoster();
+                break;
+            case "relay-down":
+                AppLog.Info("Share", $"Repasse {rid} para \"{target.Name}\" terminou: {m.Str("reason")}");
+                if (target.RelayedBy == relayer) { try { target.Cts.Cancel(); } catch { } }
+                break;
+        }
+    }
+
+    /// <summary>Fecha os repasses em que o espectador repassa ou recebe.</summary>
+    private void EndRelays(Viewer v)
+    {
+        List<(string Rid, Viewer Relayer, Viewer Target)> gone;
+        lock (_lock)
+        {
+            gone = _relays.Where(kv => kv.Value.Relayer == v || kv.Value.Target == v).Select(kv => (kv.Key, kv.Value.Relayer, kv.Value.Target)).ToList();
+            foreach (var g in gone) _relays.Remove(g.Rid);
+        }
+        foreach (var (rid, relayer, target) in gone)
+        {
+            if (relayer != v) SendControl(relayer, Json.Msg("relay-close", ("rid", rid)));
+            if (target != v && target.RelayedBy == relayer)
+            {
+                // Quem recebia perdeu quem repassava: avisa e libera a vaga (pode entrar de novo e pedir outro).
+                _ = SafeSend(target, Json.Msg("bye", ("reason", "relay")));
+                try { target.Cts.Cancel(); } catch { }
             }
         }
     }
@@ -547,7 +667,8 @@ public sealed class ShareHost : IDisposable
                 mapTask = _mapper!.MapUdpAsync(local, ct);
             }
             var welcome = Json.Msg("welcome", ("id", v.Id), ("room", RoomName), ("host", Environment.MachineName),
-                                   ("sdp", ShareNet.FilterSdp(answer.sdp)), ("nat", Nat?.Kind ?? "unknown"));
+                                   ("sdp", ShareNet.FilterSdp(answer.sdp)), ("nat", Nat?.Kind ?? "unknown"),
+                                   ("relay", manual == null && ShareConfig.Current().AllowRelay));
             if (manual != null)
             {
                 // Troca manual: espera juntar os candidatos (rede local, STUN, porta aberta) antes de montar o código.
@@ -640,8 +761,15 @@ public sealed class ShareHost : IDisposable
             case "ping":
                 SendControl(v, Json.Msg("pong", ("c", m.Long("c")), ("h", ShareCaptures.NowUs())));
                 break;
+            case "relay-offer":
+            case "relay-ice":
+            case "relay-up":
+            case "relay-down":
+                OnRelayControl(v, m);
+                break;
             case "stats":
                 v.RttMs = m["rtt"]?.GetValue<double>() ?? 0;
+                v.CanRelay = m["relay"]?.GetValue<int>() == 1;
                 // Quem assiste sabe melhor por onde chegou (ex.: pela porta que este PC abriu no roteador).
                 if (ShareRoutes.Parse(m.Str("route")) is var r and not ShareRoute.Unknown && r != v.Route)
                 {
@@ -694,6 +822,7 @@ public sealed class ShareHost : IDisposable
         bool removed;
         lock (_lock) removed = _viewers.Remove(v);
         if (v.MappedPort != 0 && _mapper is { } mp) { int port = v.MappedPort; v.MappedPort = 0; _ = mp.UnmapAsync(port); }
+        EndRelays(v);
         v.Watching = false;
         try { v.Cts.Cancel(); } catch { }
         try { v.Pc?.close(); } catch { }
@@ -833,7 +962,7 @@ public sealed class ShareHost : IDisposable
                     {
                         statBytes += au.Length;
                         List<Viewer> targets;
-                        lock (_lock) targets = _viewers.Where(x => x.Watching).ToList();
+                        lock (_lock) targets = _viewers.Where(x => x.Watching && x.RelayedBy == null).ToList();
                         foreach (var v in targets)
                         {
                             try

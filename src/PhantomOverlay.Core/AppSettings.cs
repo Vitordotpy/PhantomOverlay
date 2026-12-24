@@ -162,6 +162,9 @@ public sealed class AppSettings
     /// <summary>Jogos (mesma chave) em que o upscaling liga sozinho quando o jogo está em primeiro plano.</summary>
     public List<string> UpscaleAutoStart { get; set; } = new();
 
+    /// <summary>Compartilhar tela: TURN de reserva e repasse (Configurações).</summary>
+    public global::PhantomOverlay.Share.ShareSettings ScreenShare { get; set; } = new();
+
     /// <summary>Soundpad: sons, teclas, volumes e dispositivos.</summary>
     public Soundpad.SoundpadSettings Soundpad { get; set; } = new();
 

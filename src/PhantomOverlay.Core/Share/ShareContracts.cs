@@ -74,7 +74,7 @@ public static class ShareRoutes
 /// <summary>Espectador visto por quem hospeda.</summary>
 public sealed record ShareViewerInfo(string Id, string Name, string Address, string State, DateTime JoinedUtc, double Kbps, double RttMs,
     long KeyRequests = 0, long KeyRequestsIgnored = 0, long NacksReceived = 0, long PacketsResent = 0,
-    ShareRoute Route = ShareRoute.Unknown, string Via = "");
+    ShareRoute Route = ShareRoute.Unknown, string Via = "", string RelayedBy = "");
 
 /// <summary>Números de quem hospeda, atualizados a cada segundo.</summary>
 public sealed record ShareHostStats(int Width, int Height, double CaptureFps, double EncodeMs, double Kbps, string Encoder, bool Hardware, int Viewers,
@@ -265,4 +265,23 @@ public sealed record ShareInvite(string Key, string? LanHost = null, int LanPort
         error = L.T("Cole o link do convite ou a chave da sala (16 letras e números).");
         return false;
     }
+}
+
+/// <summary>Ajustes avançados do Compartilhar tela (Configurações), salvos no perfil.</summary>
+public sealed class ShareSettings
+{
+    /// <summary>TURN de reserva para quando a conexão direta e o repasse não dão: "off" ou "custom" (o servidor da pessoa).</summary>
+    public string TurnMode { get; set; } = "off";
+    /// <summary>Servidor TURN próprio: turn:host:porta (ou turns:), usuário e senha.</summary>
+    public string TurnUrl { get; set; } = "";
+    public string TurnUser { get; set; } = "";
+    public string TurnPassword { get; set; } = "";
+    /// <summary>Quem hospeda deixa um espectador repassar o vídeo para quem não conseguiu conectar direto.</summary>
+    public bool AllowRelay { get; set; } = true;
+}
+
+/// <summary>Onde o núcleo lê os ajustes do Compartilhar tela (o app liga ao perfil; sem app, os padrões).</summary>
+public static class ShareConfig
+{
+    public static Func<ShareSettings> Current { get; set; } = () => new ShareSettings();
 }
