@@ -1,3 +1,18 @@
+## Novidades da v0.31.0
+
+**Compartilhar tela pela internet**
+- A transmissão agora aparece dentro do app: quem assiste tem tela cheia (F11), estatísticas (S), sensores (O), mudo (M)
+  e a lista de quem está assistindo; quem hospeda vê a prévia ao vivo, quem está na sala (com EXPULSAR) e os números.
+- Convite pela internet sem servidor próprio: COPIAR LINK gera um link `phantomoverlay://` que abre o app e entra na sala.
+  A conexão é combinada por relays públicos (Nostr), com tudo cifrado pela chave da sala.
+- O roteador abre a porta sozinho (UPnP/NAT-PMP) quando dá, e o app avisa quando a internet está atrás de CGNAT.
+- Troca manual de códigos (PO-PEDIDO / PO-RESPOSTA) para quando os relays não acharem a sala.
+- Quem não consegue conectar direto assiste repassado por outro espectador, ainda com criptografia de ponta a ponta.
+- Campo "Meu servidor TURN" em Configurações para redes que nada mais atravessa.
+- Som do sistema (Opus) com volume e mudo; sensores do PC de quem hospeda por cima do vídeo.
+- Qualidade automática: a taxa e a resolução caem quando a rede de alguém piora e voltam quando melhora.
+- Correções: botão ATUALIZAR não sai mais do cartão; endereços do Docker e de máquinas virtuais não aparecem mais.
+
 ## Novidades da v0.30.0
 
 **Compartilhar tela (rede local)**
