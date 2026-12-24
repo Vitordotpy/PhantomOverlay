@@ -1,3 +1,15 @@
+## Novidades da v0.32.0
+
+**Papel de parede animado (grátis)**
+- Nova tela Ferramentas > Papel de parede: vídeo (MP4, MOV, MKV, WebM), GIF/APNG/WebP animado, imagem com paralaxe pelo
+  mouse ou zoom lento, e shader GLSL, no fundo da área de trabalho, atrás dos ícones (Windows e Linux X11).
+- Biblioteca com miniaturas (dá para arrastar arquivos) e três exemplos próprios: Aurora, Gradiente vivo e Montanhas.
+- Um papel por monitor ou um só esticado por todos; preencher, caber ou esticar; limite de FPS.
+- Gasta pouco: vídeo decodificado pela placa de vídeo (NVDEC, VAAPI, D3D11) e pausa sozinho com jogo em tela cheia, janela
+  maximizada, na bateria ou com a tela bloqueada. A tela mostra quanto ele gasta de CPU e GPU.
+- Som do vídeo opcional (vem mudo), com volume.
+- Ao desligar ou fechar o app, o fundo original volta; o papel de parede do sistema nunca é alterado.
+
 ## Novidades da v0.31.0
 
 **Compartilhar tela pela internet**
