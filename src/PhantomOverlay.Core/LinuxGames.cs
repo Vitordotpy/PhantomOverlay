@@ -122,6 +122,38 @@ public static class X11
     }
 
     /// <summary>
+    /// Janelas que cobrem um monitor inteiro na área de trabalho atual: em tela cheia (_NET_WM_STATE_FULLSCREEN) ou
+    /// maximizadas nos dois sentidos, sem estar minimizadas. Para pausar o papel de parede, que fica escondido atrás delas.
+    /// Vazio sem gerenciador de janelas.
+    /// </summary>
+    public static List<(int X, int Y, int W, int H, bool Fullscreen)> CoveringWindows()
+    {
+        var list = new List<(int, int, int, int, bool)>();
+        lock (_lock)
+        {
+            var d = Display;
+            if (d == IntPtr.Zero) return list;
+            ulong root = XDefaultRootWindow(d);
+            var wins = ReadLongs(d, root, "_NET_CLIENT_LIST", XA_WINDOW, 4096);
+            if (wins == null) return list;
+            ulong current = ReadLongs(d, root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) is [var c, ..] ? c : 0;
+            ulong fs = XInternAtom(d, "_NET_WM_STATE_FULLSCREEN", false), mv = XInternAtom(d, "_NET_WM_STATE_MAXIMIZED_VERT", false),
+                mh = XInternAtom(d, "_NET_WM_STATE_MAXIMIZED_HORZ", false), hidden = XInternAtom(d, "_NET_WM_STATE_HIDDEN", false);
+            foreach (var w in wins)
+            {
+                var state = ReadLongs(d, w, "_NET_WM_STATE", XA_ATOM);
+                if (state == null || state.Contains(hidden)) continue;
+                bool full = state.Contains(fs), max = state.Contains(mv) && state.Contains(mh);
+                if (!full && !max) continue;
+                if (ReadLongs(d, w, "_NET_WM_DESKTOP", XA_CARDINAL) is [var desk, ..] && desk != 0xFFFFFFFF && desk != current) continue;
+                if (IsDesktopOrDock(w)) continue;
+                if (WindowRect(w) is { } r) list.Add((r.X, r.Y, r.W, r.H, full));
+            }
+        }
+        return list;
+    }
+
+    /// <summary>
     /// Retângulo da janela na tela (coordenadas da raiz, em pixels), ou null se ela não existir mais.
     /// A borda do gerenciador de janelas fica de fora; para achar o monitor (pelo centro) não faz diferença.
     /// </summary>

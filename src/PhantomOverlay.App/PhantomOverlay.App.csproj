@@ -64,6 +64,11 @@
     </ItemGroup>
   </Target>
 
+  <!-- Papel de parede: os exemplos feitos para o app (dois shaders e uma imagem), na pasta Wallpapers. -->
+  <ItemGroup>
+    <None Include="Wallpapers\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Compartilhar tela: FFmpeg enxuto (LGPL, ligado dinamicamente; tools/build_ffmpeg.sh) da plataforma alvo, na pasta
        do app, com os avisos de licença. Sem RuntimeIdentifier (dotnet build), vai o do sistema em que se compila. -->
   <PropertyGroup>

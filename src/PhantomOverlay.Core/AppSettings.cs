@@ -168,6 +168,9 @@ public sealed class AppSettings
     /// <summary>Soundpad: sons, teclas, volumes e dispositivos.</summary>
     public Soundpad.SoundpadSettings Soundpad { get; set; } = new();
 
+    /// <summary>Papel de parede animado: biblioteca, o que vai em cada monitor, pausas, FPS e som.</summary>
+    public Wallpaper.WallpaperSettings Wallpaper { get; set; } = new();
+
     /// <summary>Perfil de upscaling que vale para o jogo (o dele ou o padrão).</summary>
     public UpscaleSettings UpscaleFor(string? gameKey)
         => gameKey != null && UpscaleByGame.TryGetValue(gameKey, out var s) ? s : UpscaleDefault;

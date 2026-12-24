@@ -19,7 +19,7 @@ public partial class LogsPage : PageBase
 
     private static readonly IBrush WarnBrush = new SolidColorBrush(Color.Parse("#D9A21B"));
     private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#FF5A5A"));
-    private static readonly string[] KnownAreas = { "App", "Share", "Overlay", "Upscale", "Sensores", "MangoHud" };
+    private static readonly string[] KnownAreas = { "App", "Share", "Overlay", "Upscale", "Sensores", "MangoHud", "Wallpaper" };
 
     private readonly AvaloniaList<Row> _rows = new();
     private readonly List<LogEntry> _pending = new();

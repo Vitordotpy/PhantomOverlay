@@ -346,6 +346,10 @@ internal sealed class PacatSink : IShareAudioSink
     // excesso. Atraso da saída = 40 ms do pacat + até 21 ms do cano.
     public double LatencyMs => 40 + 10;
     public string Describe() => "pacat (40 ms de buffer)";
+    /// <summary>Nome do fluxo no mixer do sistema (PulseAudio/PipeWire).</summary>
+    public string StreamName { get; init; } = "Compartilhar tela";
+    /// <summary>Área dos avisos no log.</summary>
+    public string LogArea { get; init; } = "Share";
 
     [System.Runtime.InteropServices.DllImport("libc", SetLastError = true)]
     private static extern int fcntl(int fd, int cmd, int arg);
@@ -358,7 +362,7 @@ internal sealed class PacatSink : IShareAudioSink
         {
             var psi = new ProcessStartInfo("pacat") { RedirectStandardInput = true, RedirectStandardError = true, UseShellExecute = false };
             foreach (var a in new[] { "--playback", "--format=s16le", "--rate=48000", "--channels=2", "--latency-msec=40", "--raw",
-                                      "--client-name=PhantomOverlay", "--stream-name=Compartilhar tela" })
+                                      "--client-name=PhantomOverlay", "--stream-name=" + StreamName })
                 psi.ArgumentList.Add(a);
             _p = Process.Start(psi);
             _in = _p?.StandardInput.BaseStream;
@@ -368,7 +372,7 @@ internal sealed class PacatSink : IShareAudioSink
         catch (Exception ex)
         {
             _failed = true;
-            AppLog.Warn("Share", "Som: o pacat não abriu (sem PulseAudio/PipeWire?): " + ex.Message);
+            AppLog.Warn(LogArea, "Som: o pacat não abriu (sem PulseAudio/PipeWire?): " + ex.Message);
         }
         return _in;
     }
@@ -385,7 +389,7 @@ internal sealed class PacatSink : IShareAudioSink
         catch (Exception ex) when (!_failed)
         {
             _failed = true;
-            AppLog.Warn("Share", "Som: a saída parou: " + ex.Message);
+            AppLog.Warn(LogArea, "Som: a saída parou: " + ex.Message);
         }
     }
 
