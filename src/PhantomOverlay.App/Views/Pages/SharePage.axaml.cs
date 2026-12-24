@@ -35,7 +35,21 @@ public partial class SharePage : PageBase
         if (string.IsNullOrWhiteSpace(TxtRoom.Text)) TxtRoom.Text = L.F("Sala de {0}", Environment.UserName is { Length: > 0 } u ? u : Environment.MachineName);
         if (string.IsNullOrWhiteSpace(TxtName.Text)) TxtName.Text = ShareService.DefaultViewerName();
         UpdateBitrateText();
+        SizeChanged += (_, e) => Relayout(e.NewSize.Width);
         _loading = false;
+    }
+
+    // Janela estreita: os dois cartões um embaixo do outro (lado a lado, cada um ficava com menos de 400 px).
+    private bool? _narrow;
+    private void Relayout(double width)
+    {
+        bool narrow = width < 980;
+        if (_narrow == narrow) return;
+        _narrow = narrow;
+        Columns.ColumnDefinitions = new ColumnDefinitions(narrow ? "*" : "*,14,*");
+        Grid.SetColumn(RightColumn, narrow ? 0 : 2);
+        Grid.SetRow(RightColumn, narrow ? 1 : 0);
+        RightColumn.Margin = new Thickness(0, narrow ? 14 : 0, 0, 0);
     }
 
     public override void OnShown()
@@ -226,9 +240,12 @@ public partial class SharePage : PageBase
         if (on)
         {
             KeyText.Text = h!.Key;
-            var addrs = Share.Net.LanDiscovery.LocalAddresses();
-            CodeText.Text = h.InviteCode(addrs.FirstOrDefault());
-            OtherAddresses.Text = addrs.Count > 1 ? L.F("Outros endereços deste PC: {0}", string.Join(", ", addrs.Skip(1).Select(a => $"{a}:{h.Port}"))) : "";
+            var addrs = Share.Net.ShareNet.LocalAddresses();
+            CodeText.Text = h.InviteCode(addrs.FirstOrDefault()?.Ip);
+            OtherAddresses.Text = addrs.Count > 1
+                ? L.F("Outros endereços deste PC: {0}", string.Join(", ", addrs.Skip(1).Select(a =>
+                    $"{a.Ip}:{h.Port}" + (a.Virtual ? " (" + L.F("rede virtual {0}", a.VirtualName) + ")" : ""))))
+                : "";
             OtherAddresses.IsVisible = addrs.Count > 1;
             FirewallText.Text = ShareService.FirewallNote ?? "";
             FirewallText.IsVisible = ShareService.FirewallNote != null;

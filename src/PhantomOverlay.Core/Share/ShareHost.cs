@@ -109,7 +109,7 @@ public sealed class ShareHost : IDisposable
             throw new InvalidOperationException(L.F("Não foi possível abrir a porta {0} para a sala: {1}", port, last?.Message ?? ""));
         }
         AppLog.Info("Share", $"Sala \"{roomName}\" aberta na porta TCP {Port}{(Port != port ? $" (a {port} estava ocupada)" : "")}; " +
-                             $"fonte {Describe(source)}, {quality.Describe()}; endereços {string.Join(", ", LanDiscovery.LocalAddresses().Select(AppLog.Ip))}");
+                             $"fonte {Describe(source)}, {quality.Describe()}; endereços {DescribeAddresses()}");
         _cts = new CancellationTokenSource();
         _stop = false;
         Running = true;
@@ -128,6 +128,13 @@ public sealed class ShareHost : IDisposable
         ["port"] = Port,
         ["v"] = 1,
     };
+
+    private static string DescribeAddresses()
+    {
+        var a = ShareNet.LocalAddresses().Select(x => AppLog.Ip(x.Ip) + (x.Virtual ? $" (rede virtual {x.VirtualName})" : "")).ToList();
+        var ex = ShareNet.ExcludedAddresses();
+        return (a.Count > 0 ? string.Join(", ", a) : "nenhum") + (ex.Count > 0 ? $"; ignorados (pontes de contêiner/VM): {string.Join(", ", ex)}" : "");
+    }
 
     public void UpdateQuality(ShareQuality q) => _pendingQuality = q.Clone();
     public void UpdateSource(ShareSource s) => _pendingSource = s;
@@ -154,7 +161,13 @@ public sealed class ShareHost : IDisposable
             try { tcp = await listener.AcceptTcpClientAsync(ct); }
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
-            catch (SocketException) { continue; }
+            catch (SocketException ex)
+            {
+                AppLog.Warn("Share", $"Sala: erro ao aceitar uma conexão TCP: {ex.SocketErrorCode} {ex.Message}");
+                continue;
+            }
+            // Toda tentativa entra no log com o endereço de origem, antes de qualquer conferência (chave, bloqueio).
+            AppLog.Info("Share", $"Tentativa de conexão TCP de {AppLog.Ip(tcp.Client.RemoteEndPoint)}");
             _ = Task.Run(() => HandleViewer(tcp, ct));
         }
     }
@@ -184,7 +197,6 @@ public sealed class ShareHost : IDisposable
         Viewer? v = null;
         try
         {
-            AppLog.Info("Share", $"Conexão de {AppLog.Ip(ch.RemoteAddress)}");
             if (Blocked(ch.RemoteAddress))
             {
                 AppLog.Warn("Share", $"Recusado {AppLog.Ip(ch.RemoteAddress)}: bloqueado por 1 minuto (5 tentativas com a chave errada)");
@@ -198,7 +210,25 @@ public sealed class ShareHost : IDisposable
                                hs.Token, plain: true);
             ch.StartCipher(_cipher!, isHost: true);
             JsonObject? join;
-            try { join = await ch.ReceiveAsync(hs.Token); }
+            try
+            {
+                join = await ch.ReceiveAsync(hs.Token);
+                if (join == null)
+                {
+                    AppLog.Warn("Share", $"{AppLog.Ip(ch.RemoteAddress)} fechou a conexão antes de mandar a chave");
+                    return;
+                }
+            }
+            catch (OperationCanceledException) when (!roomCt.IsCancellationRequested)
+            {
+                AppLog.Warn("Share", $"{AppLog.Ip(ch.RemoteAddress)} não mandou a chave em 10 s (não é o PhantomOverlay ou a rede parou)");
+                return;
+            }
+            catch (InvalidDataException ex)
+            {
+                AppLog.Warn("Share", $"{AppLog.Ip(ch.RemoteAddress)} mandou algo fora do protocolo antes da chave ({ex.Message})");
+                return;
+            }
             catch (CryptographicException)
             {
                 CountFailure(ch.RemoteAddress);
@@ -241,8 +271,9 @@ public sealed class ShareHost : IDisposable
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or ObjectDisposedException or InvalidDataException)
         {
-            if (v != null || ex is not OperationCanceledException)
-                AppLog.Info("Share", $"{Who(v, ch.RemoteAddress)} desconectou ({ex.GetType().Name}: {ex.Message})");
+            if (v != null) AppLog.Info("Share", $"{Who(v, ch.RemoteAddress)} desconectou ({ex.GetType().Name}: {ex.Message})");
+            else if (ex is not OperationCanceledException)
+                AppLog.Warn("Share", $"{AppLog.Ip(ch.RemoteAddress)} caiu antes de mandar a chave ({ex.GetType().Name}: {ex.Message})");
         }
         catch (Exception ex) { AppLog.Error("Share", $"Erro com {Who(v, ch.RemoteAddress)}", ex); }
         finally

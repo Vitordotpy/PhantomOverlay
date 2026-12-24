@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -181,60 +180,23 @@ public sealed class LanDiscovery : IDisposable
         }
     }
 
-    /// <summary>255.255.255.255 e o broadcast de cada rede IPv4 ligada (alguns sistemas só mandam o global por uma interface).</summary>
+    /// <summary>255.255.255.255 e o broadcast de cada rede IPv4 anunciável (alguns sistemas só mandam o global por uma
+    /// interface). Sem as pontes de contêiner/VM (Docker, virbr...): ninguém de fora está nelas.</summary>
     private static List<IPEndPoint> Broadcasts()
     {
         var list = new List<IPEndPoint> { new(IPAddress.Broadcast, Port) };
-        try
+        foreach (var b in ShareNet.BroadcastAddresses())
         {
-            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
-                {
-                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork || ua.IPv4Mask == null) continue;
-                    byte[] ip = ua.Address.GetAddressBytes(), mask = ua.IPv4Mask.GetAddressBytes();
-                    if (mask.All(b => b == 0)) continue;
-                    var b = new byte[4];
-                    for (int i = 0; i < 4; i++) b[i] = (byte)(ip[i] | ~mask[i]);
-                    var ep = new IPEndPoint(new IPAddress(b), Port);
-                    if (!list.Contains(ep)) list.Add(ep);
-                }
-            }
+            var ep = new IPEndPoint(b, Port);
+            if (!list.Contains(ep)) list.Add(ep);
         }
-        catch { }
         // Mesmo PC (testes e duas instâncias): o loopback também recebe.
         list.Add(new IPEndPoint(IPAddress.Loopback, Port));
         return list;
     }
 
-    /// <summary>Endereços IPv4 desta máquina na rede local (para montar o código de convite), o mais provável primeiro.</summary>
-    public static List<string> LocalAddresses()
-    {
-        var list = new List<(string Ip, int Rank)>();
-        try
-        {
-            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-                bool hasGateway = ni.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
-                string n = (ni.Name + " " + ni.Description).ToLowerInvariant();
-                bool virt = n.Contains("docker") || n.Contains("veth") || n.Contains("virbr") || n.Contains("vmnet") || n.Contains("vbox")
-                            || n.Contains("tailscale") || n.Contains("zerotier") || n.Contains("hyper-v") || n.Contains("wsl");
-                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
-                {
-                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
-                    var b = ua.Address.GetAddressBytes();
-                    bool priv = b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] < 32) || (b[0] == 192 && b[1] == 168);
-                    if (b[0] == 169 && b[1] == 254) continue;
-                    int rank = (hasGateway ? 0 : 2) + (virt ? 4 : 0) + (priv ? 0 : 1);
-                    list.Add((ua.Address.ToString(), rank));
-                }
-            }
-        }
-        catch { }
-        return list.OrderBy(x => x.Rank).Select(x => x.Ip).Distinct().ToList();
-    }
+    /// <summary>Endereços IPv4 desta máquina para o convite, o mais provável primeiro (sem pontes de contêiner/VM).</summary>
+    public static List<string> LocalAddresses() => ShareNet.LocalAddresses().Select(a => a.Ip).ToList();
 
     public void Dispose()
     {

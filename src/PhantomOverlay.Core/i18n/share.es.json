@@ -70,6 +70,8 @@
   "Nenhuma sala na rede local agora. Quem hospeda precisa estar na mesma rede (e com a sala aberta).": "No hay salas en la red local ahora. Quien hospeda tiene que estar en la misma red (y con la sala abierta).",
   "Nenhuma sala na rede local: cole o código completo (endereço:porta/chave).": "No hay salas en la red local: pega el código completo (dirección:puerto/clave).",
   "Ninguém ainda.": "Nadie todavía.",
+  "Ninguém respondeu em {0}: esse endereço é de outra rede local, então vocês não estão na mesma rede.": "Nadie respondió en {0}: esa dirección es de otra red local, así que no están en la misma red.",
+  "Ninguém respondeu em {0}: provavelmente vocês não estão na mesma rede (ou o PC de lá está desligado).": "Nadie respondió en {0}: probablemente no están en la misma red (o ese PC está apagado).",
   "Não deu para liberar no firewall do Windows ({0}): se o Windows perguntar, permita em redes privadas.": "No se pudo permitir en el firewall de Windows ({0}): si Windows pregunta, permítelo en redes privadas.",
   "Não foi possível abrir a porta {0} para a sala: {1}": "No se pudo abrir el puerto {0} para la sala: {1}",
   "Não foi possível baixar o OpenH264 da Cisco: {0}": "No se pudo descargar OpenH264 de Cisco: {0}",
@@ -118,7 +120,9 @@
   "biblioteca da Cisco não baixada": "biblioteca de Cisco no descargada",
   "conectando": "conectando",
   "parado até alguém entrar": "en pausa hasta que alguien entre",
+  "rede virtual {0}": "red virtual {0}",
   "software": "software",
   "{0} Mbit/s": "{0} Mbit/s",
-  "{0} não é uma sala do PhantomOverlay.": "{0} no es una sala de PhantomOverlay."
+  "{0} não é uma sala do PhantomOverlay.": "{0} no es una sala de PhantomOverlay.",
+  "{0} respondeu, mas recusou a conexão: a sala não está aberta nessa porta (ou o firewall de lá recusou).": "{0} respondió, pero rechazó la conexión: la sala no está abierta en ese puerto (o su firewall la rechazó)."
 }

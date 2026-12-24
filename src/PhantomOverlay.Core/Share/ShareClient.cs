@@ -107,14 +107,7 @@ public sealed class ShareClient : IDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
         linked.CancelAfter(TimeSpan.FromSeconds(20));
         var token = linked.Token;
-        var tcp = new TcpClient();
-        try { await tcp.ConnectAsync(host, port, token); }
-        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
-        {
-            tcp.Dispose();
-            AppLog.Warn("Share", $"Assistir: TCP para {AppLog.Ip(host)}:{port} falhou: {ex.Message}");
-            throw new InvalidOperationException(L.F("Não foi possível conectar em {0}: a sala está aberta e na mesma rede?", Endpoint), ex);
-        }
+        var tcp = await ConnectTcp(host, port, token);
         _ch = new SignalingChannel(tcp);
         try
         {
@@ -185,7 +178,7 @@ public sealed class ShareClient : IDisposable
         {
             AppLog.Warn("Share", "Assistir: chave errada");
             Dispose();
-            throw new InvalidOperationException(L.T("Chave errada: confira o código com quem hospeda."));
+            throw new ShareJoinException(ShareJoinFailure.WrongKey, L.T("Chave errada: confira o código com quem hospeda."));
         }
         catch (Exception ex)
         {
@@ -195,7 +188,37 @@ public sealed class ShareClient : IDisposable
         }
     }
 
-    private static InvalidOperationException Denied(string reason) => new(reason switch
+    /// <summary>
+    /// Abre o TCP da sinalização separando os casos para a mensagem: ninguém respondeu (tempo esgotado, sem rota:
+    /// em geral outra rede), recusado (o PC existe, mas nada escuta nessa porta, ou o firewall recusa).
+    /// </summary>
+    private async Task<TcpClient> ConnectTcp(string host, int port, CancellationToken token)
+    {
+        var tcp = new TcpClient();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        cts.CancelAfter(TimeSpan.FromSeconds(6));
+        try
+        {
+            await tcp.ConnectAsync(host, port, cts.Token);
+            return tcp;
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+        {
+            tcp.Dispose();
+            if (ex is OperationCanceledException && token.IsCancellationRequested && !_cts.IsCancellationRequested) throw;
+            var code = (ex as SocketException)?.SocketErrorCode ?? SocketError.TimedOut;
+            AppLog.Warn("Share", $"Assistir: TCP para {AppLog.Ip(host)}:{port} falhou: {code} ({ex.Message})");
+            if (code == SocketError.ConnectionRefused)
+                throw new ShareJoinException(ShareJoinFailure.Refused,
+                    L.F("{0} respondeu, mas recusou a conexão: a sala não está aberta nessa porta (ou o firewall de lá recusou).", Endpoint), ex);
+            bool otherLan = System.Net.IPAddress.TryParse(host, out var ip) && ShareNet.IsPrivate(ip) && !ShareNet.OnLocalSubnet(ip);
+            throw new ShareJoinException(ShareJoinFailure.NoAnswer, otherLan
+                ? L.F("Ninguém respondeu em {0}: esse endereço é de outra rede local, então vocês não estão na mesma rede.", Endpoint)
+                : L.F("Ninguém respondeu em {0}: provavelmente vocês não estão na mesma rede (ou o PC de lá está desligado).", Endpoint), ex);
+        }
+    }
+
+    private static InvalidOperationException Denied(string reason) => new ShareJoinException(reason == "key" ? ShareJoinFailure.WrongKey : ShareJoinFailure.Denied, reason switch
     {
         "key" => L.T("Chave errada: confira o código com quem hospeda."),
         "kicked" => L.T("Quem hospeda tirou você desta sala."),
