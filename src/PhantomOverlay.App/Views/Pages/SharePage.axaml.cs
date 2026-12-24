@@ -510,7 +510,7 @@ public partial class SharePage : PageBase
         Video.IsVisible = !detached;
         DetachedNote.IsVisible = detached;
         Video.Status = w.Ended || !Video.HasFrame ? w.Status : "";
-        if (ShareService.Detached is { } d) d.Video.Status = Video.Status;
+        if (ShareService.Detached is { } d) d.Video.Status = w.Ended || !d.Video.HasFrame ? w.Status : "";
 
         bool live = c.Connected && !w.Ended;
         WatchDot.Fill = new SolidColorBrush(Color.Parse(live ? "#3DDC84" : w.Ended ? "#FF5A5A" : "#FFC24B"));

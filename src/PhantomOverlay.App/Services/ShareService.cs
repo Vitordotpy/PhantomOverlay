@@ -359,6 +359,8 @@ public static class ShareService
         Detached = win;
         win.Video.Attach(w.Client);
         win.Video.Status = w.Status;
+        // O aviso "esperando o primeiro quadro" sai quando o vídeo chega na janela.
+        win.Video.FirstFrame += Raise;
         win.Closed += (_, _) =>
         {
             win.Video.Attach(null);
