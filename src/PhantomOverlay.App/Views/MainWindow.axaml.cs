@@ -42,7 +42,11 @@ public partial class MainWindow : Window
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty)
+            {
                 MaxIcon.Kind = WindowState == WindowState.Maximized ? MaterialIconKind.WindowRestore : MaterialIconKind.WindowMaximize;
+                // Saiu da tela cheia por fora (atalho do sistema): volta o menu e a barra de título.
+                if (Immersive && WindowState != WindowState.FullScreen) SetImmersive(false);
+            }
         };
 
         Hub.Tick += UpdateSidebar;
@@ -51,6 +55,28 @@ public partial class MainWindow : Window
         if (OperatingSystem.IsWindows())
             Win32Properties.AddWndProcHookCallback(this, (IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, ref bool handled)
                 => Hub.RaiseWndProc(hwnd, msg, wParam, lParam, ref handled));
+    }
+
+    // ---------------- Tela cheia só com o conteúdo ----------------
+
+    private WindowState _beforeImmersive = WindowState.Normal;
+
+    /// <summary>Tela cheia sem menu nem barra de título (o vídeo de Compartilhar tela).</summary>
+    public bool Immersive { get; private set; }
+    public event Action? ImmersiveChanged;
+
+    public void SetImmersive(bool on)
+    {
+        if (on == Immersive) return;
+        Immersive = on;
+        if (on) _beforeImmersive = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState;
+        Layout.RowDefinitions[0].Height = new GridLength(on ? 0 : 44);
+        Layout.ColumnDefinitions[0].Width = new GridLength(on ? 0 : 256);
+        TitleBar.IsVisible = !on;
+        Sidebar.IsVisible = !on;
+        Root.BorderThickness = new Thickness(on ? 0 : 1);
+        WindowState = on ? WindowState.FullScreen : _beforeImmersive;
+        ImmersiveChanged?.Invoke();
     }
 
     // ---------------- Menu ----------------

@@ -77,6 +77,12 @@ public sealed class ShareClient : IDisposable
     public string HostName { get; private set; } = "";
     public string Endpoint { get; private set; } = "";
     public ShareViewerStats? Stats { get; private set; }
+    /// <summary>Por onde o vídeo chega (depois de conectar).</summary>
+    public ShareRoute RouteKind { get; private set; }
+    public string Route => ShareRoutes.Text(RouteKind);
+
+    /// <summary>Quem está assistindo a sala (nomes), segundo o host; vazio com hosts antigos.</summary>
+    public IReadOnlyList<string> Roster { get; private set; } = Array.Empty<string>();
     public bool Connected { get; private set; }
     public string? DecoderName { get; private set; }
 
@@ -137,7 +143,11 @@ public sealed class ShareClient : IDisposable
             pc.onconnectionstatechange += s =>
             {
                 AppLog.Info("Share", $"Assistir: WebRTC {s}");
-                if (s == RTCPeerConnectionState.connected) connected.TrySetResult();
+                if (s == RTCPeerConnectionState.connected)
+                {
+                    NoteRoute(pc);
+                    connected.TrySetResult();
+                }
                 else if (s is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected)
                 {
                     connected.TrySetException(new InvalidOperationException(L.T("A conexão de vídeo falhou (ICE/DTLS).")));
@@ -218,6 +228,13 @@ public sealed class ShareClient : IDisposable
         }
     }
 
+    private void NoteRoute(RTCPeerConnection pc)
+    {
+        if (ShareRtc.SelectedPair(pc) is not { } pair) return;
+        RouteKind = ShareRtc.Route(pair.Local, pair.Remote);
+        AppLog.Info("Share", $"Assistir: conectado ({ShareRoutes.Id(RouteKind)}): {ShareRtc.Describe(pair.Local, pair.Remote)}");
+    }
+
     private static InvalidOperationException Denied(string reason) => new ShareJoinException(reason == "key" ? ShareJoinFailure.WrongKey : ShareJoinFailure.Denied, reason switch
     {
         "key" => L.T("Chave errada: confira o código com quem hospeda."),
@@ -289,7 +306,7 @@ public sealed class ShareClient : IDisposable
         while (!_closed)
         {
             Ping();
-            SendControl(Json.Msg("stats", ("rtt", double.IsNaN(_rttMs) ? 0 : Math.Round(_rttMs, 2))));
+            SendControl(Json.Msg("stats", ("rtt", double.IsNaN(_rttMs) ? 0 : Math.Round(_rttMs, 2)), ("route", ShareRoutes.Id(RouteKind))));
             // As estatísticas também andam sem quadro decodificado (ex.: esperando quadro-chave com perdas na rede).
             lock (_statLock) Tick();
             try { await Task.Delay(1000, _cts.Token); } catch { break; }
@@ -314,6 +331,13 @@ public sealed class ShareClient : IDisposable
                 break;
             case "bye":
                 Close(m.Str("reason") == "kicked" ? L.T("Quem hospeda tirou você desta sala.") : L.T("Quem hospeda encerrou a sala."));
+                break;
+            case "viewers":
+                if (m["list"] is JsonArray list)
+                    Roster = list.Select(x => x is JsonValue jv && jv.TryGetValue(out string? n) ? n : null).OfType<string>().Take(32).ToList();
+                if (m.Str("host") is { Length: > 0 } hn) HostName = hn;
+                if (m.Str("room") is { Length: > 0 } rn) RoomName = rn;
+                Changed?.Invoke();
                 break;
         }
     }

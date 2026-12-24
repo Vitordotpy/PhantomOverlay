@@ -47,9 +47,31 @@ public sealed record ShareRoomInfo(string RoomId, string Name, string HostName, 
     public string Endpoint => $"{Address}:{Port}";
 }
 
+/// <summary>Por onde o vídeo chega a um espectador (fases 1 a 3).</summary>
+public enum ShareRoute { Unknown, Lan, Virtual, Internet, PortMapped, Relayed, Turn }
+
+public static class ShareRoutes
+{
+    /// <summary>Texto para a tela (traduzido).</summary>
+    public static string Text(ShareRoute r) => r switch
+    {
+        ShareRoute.Lan => L.T("direto, pela rede local"),
+        ShareRoute.Virtual => L.T("direto, pela rede virtual"),
+        ShareRoute.Internet => L.T("direto, pela internet"),
+        ShareRoute.PortMapped => L.T("direto, pela porta aberta no roteador (UPnP)"),
+        ShareRoute.Relayed => L.T("repassado por outro espectador"),
+        ShareRoute.Turn => L.T("por um servidor TURN"),
+        _ => "",
+    };
+
+    public static string Id(ShareRoute r) => r.ToString().ToLowerInvariant();
+    public static ShareRoute Parse(string? s) => Enum.TryParse<ShareRoute>(s, true, out var r) ? r : ShareRoute.Unknown;
+}
+
 /// <summary>Espectador visto por quem hospeda.</summary>
 public sealed record ShareViewerInfo(string Id, string Name, string Address, string State, DateTime JoinedUtc, double Kbps, double RttMs,
-    long KeyRequests = 0, long KeyRequestsIgnored = 0, long NacksReceived = 0, long PacketsResent = 0);
+    long KeyRequests = 0, long KeyRequestsIgnored = 0, long NacksReceived = 0, long PacketsResent = 0,
+    ShareRoute Route = ShareRoute.Unknown, string Via = "");
 
 /// <summary>Números de quem hospeda, atualizados a cada segundo.</summary>
 public sealed record ShareHostStats(int Width, int Height, double CaptureFps, double EncodeMs, double Kbps, string Encoder, bool Hardware, int Viewers,

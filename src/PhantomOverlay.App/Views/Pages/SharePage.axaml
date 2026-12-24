@@ -1,6 +1,7 @@
 <pages:PageBase xmlns="https://github.com/avaloniaui"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                 xmlns:pages="clr-namespace:PhantomOverlay.Views.Pages"
+                xmlns:ctl="clr-namespace:PhantomOverlay.Controls"
                 xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
                 x:Class="PhantomOverlay.Views.Pages.SharePage">
 
@@ -26,21 +27,155 @@
             <Setter Property="CornerRadius" Value="6"/>
             <Setter Property="Padding" Value="12,9"/>
         </Style>
+        <Style Selector="Border.video">
+            <Setter Property="Background" Value="#000000"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+        </Style>
+        <Style Selector="Border.badge">
+            <Setter Property="Background" Value="#B0000000"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Margin" Value="10"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+        <Style Selector="Border.badge TextBlock">
+            <Setter Property="Foreground" Value="#F5F5F5"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
     </pages:PageBase.Styles>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Panel>
+    <!-- =========================== Ajustes e "Transmitindo" =========================== -->
+    <ScrollViewer x:Name="SetupView" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="36,30,36,30">
-            <StackPanel Margin="0,0,0,20">
-                <TextBlock Text="Compartilhar tela" Classes="h1"/>
-                <TextBlock Text="Mostre a sua tela ou o jogo para quem tem o PhantomOverlay na mesma rede, sem servidor e com criptografia de ponta a ponta" Classes="sub"/>
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,20">
+                <StackPanel>
+                    <TextBlock Text="Compartilhar tela" Classes="h1"/>
+                    <TextBlock x:Name="PageSub" Text="Mostre a sua tela ou o jogo para quem tem o PhantomOverlay, sem servidor e com criptografia de ponta a ponta" Classes="sub" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom" Margin="14,0,0,0">
+                    <TextBlock x:Name="CopyLogStatus" Classes="hint" VerticalAlignment="Center"/>
+                    <Button Classes="outline" Padding="12,6" Click="BtnCopyLog_Click"
+                            ToolTip.Tip="Copia o log do compartilhamento (sem a chave da sala) para mandar a quem está ajudando">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <mi:MaterialIcon Kind="ContentCopy" Width="14" Height="14"/>
+                            <TextBlock Text="COPIAR LOG"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- Assistindo uma sala e olhando os ajustes: atalho de volta para o vídeo -->
+            <Border x:Name="WatchBanner" Classes="card" Padding="18,12" Margin="0,0,0,14" IsVisible="False">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Ellipse Width="10" Height="10" Fill="#3DDC84" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="WatchBannerText" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="2" Classes="primary" Content="VOLTAR AO VÍDEO" Padding="14,7" Click="BtnShowWatch_Click"/>
+                </Grid>
+            </Border>
+
+            <!-- ===== Transmitindo (sala aberta) ===== -->
+            <Border x:Name="LiveCard" Classes="card" Margin="0,0,0,14" IsVisible="False">
+                <Grid x:Name="LiveGrid" ColumnDefinitions="*,18,340">
+                    <StackPanel>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Ellipse x:Name="LiveDot" Width="10" Height="10" Fill="#3DDC84" VerticalAlignment="Center"/>
+                                    <TextBlock Text="TRANSMITINDO" Classes="label" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="LiveTitle" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="LiveSub" Classes="note" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Classes="primary" Padding="18,9" VerticalAlignment="Top" Click="BtnToggle_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <mi:MaterialIcon Kind="Stop"/>
+                                    <TextBlock Text="FECHAR SALA"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <!-- Prévia do que está saindo: o quadro capturado reduzido, 4 por segundo -->
+                        <Border x:Name="PreviewBox" Classes="video" Margin="0,14,0,0" Height="300">
+                            <Panel>
+                                <Image x:Name="PreviewImage" Stretch="Uniform"/>
+                                <TextBlock x:Name="PreviewNote" Foreground="#8C8C8C" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           TextAlignment="Center" TextWrapping="Wrap" Margin="20" Text="Preparando a prévia..."/>
+                                <Border Classes="badge">
+                                    <TextBlock x:Name="PreviewBadge" Text="PRÉVIA · 4 FPS"/>
+                                </Border>
+                            </Panel>
+                        </Border>
+                        <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto" Margin="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock Text="VÍDEO" Classes="label"/>
+                                <TextBlock x:Name="StatRes" Classes="stat" Text="—"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="FPS" Classes="label"/>
+                                <TextBlock x:Name="StatFps" Classes="stat" Text="—"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="TAXA" Classes="label"/>
+                                <TextBlock x:Name="StatKbps" Classes="stat" Text="—"/>
+                                <TextBlock Classes="hint" Text="Mbit/s"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="3">
+                                <TextBlock Text="CODIFICAÇÃO" Classes="label"/>
+                                <TextBlock x:Name="StatEncMs" Classes="stat" Text="—"/>
+                                <TextBlock Classes="hint" Text="ms por quadro"/>
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Margin="0,10,0,0">
+                                <TextBlock Text="CODIFICADOR" Classes="label"/>
+                                <TextBlock x:Name="StatEncoder" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Text="—"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="EncoderNotes" Classes="hint" Margin="0,8,0,0" IsVisible="False"/>
+                        <TextBlock x:Name="CiscoNotice" Classes="hint" Margin="0,4,0,0" IsVisible="False" Text="OpenH264 Video Codec provided by Cisco Systems, Inc."/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="LiveSide" Grid.Column="2" Spacing="18">
+                        <StackPanel x:Name="InvitePanel">
+                            <TextBlock Text="CONVITE" Classes="label"/>
+                            <TextBlock x:Name="InviteNote" Classes="note" Margin="0,4,0,8" Text="Quem estiver na mesma rede vê a sala na lista e só precisa da chave. De fora da lista, use o código completo."/>
+                            <TextBlock Text="CHAVE" Classes="label" Margin="0,4,0,2"/>
+                            <SelectableTextBlock x:Name="KeyText" FontFamily="{DynamicResource Mono}" FontSize="20" FontWeight="SemiBold"/>
+                            <TextBlock Text="CÓDIGO" Classes="label" Margin="0,10,0,2"/>
+                            <SelectableTextBlock x:Name="CodeText" FontFamily="{DynamicResource Mono}" FontSize="13" TextWrapping="Wrap"/>
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Classes="outline" Padding="12,7" Margin="0,0,8,8" Click="BtnCopyCode_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <mi:MaterialIcon Kind="ContentCopy" Width="14" Height="14"/>
+                                        <TextBlock Text="COPIAR CÓDIGO"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="outline" Content="NOVA CHAVE" Padding="12,7" Margin="0,0,8,8" Click="BtnNewKey_Click"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="CopyStatus" Classes="hint" IsVisible="False"/>
+                            <TextBlock x:Name="OtherAddresses" Classes="hint" Margin="0,4,0,0" IsVisible="False"/>
+                            <TextBlock x:Name="FirewallText" Classes="hint" Margin="0,4,0,0" IsVisible="False"/>
+                        </StackPanel>
+
+                        <StackPanel>
+                            <TextBlock x:Name="ViewersTitle" Text="QUEM ESTÁ ASSISTINDO" Classes="label"/>
+                            <TextBlock x:Name="NoViewers" Classes="note" Margin="0,8,0,0" Text="Ninguém ainda."/>
+                            <StackPanel x:Name="ViewerList" Spacing="8" Margin="0,8,0,0"/>
+                            <TextBlock Classes="hint" Margin="0,8,0,0" Text="Expulsar fecha a conexão da pessoa e ela não consegue voltar enquanto a sala estiver aberta. Para trocar a chave de todo mundo, use NOVA CHAVE."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
 
             <Grid x:Name="Columns" ColumnDefinitions="*,14,*" RowDefinitions="Auto,Auto" Margin="0,0,0,14">
-                <!-- ===== Hospedar ===== -->
+                <!-- ===== Hospedar (com a sala aberta: ajustes da transmissão, que valem na hora) ===== -->
                 <Border Classes="card">
                     <StackPanel>
-                        <TextBlock Text="HOSPEDAR" Classes="label"/>
-                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
+                        <TextBlock x:Name="HostCardTitle" Text="HOSPEDAR" Classes="label"/>
+                        <StackPanel x:Name="HostStatus" Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
                             <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="#6B6B6B" VerticalAlignment="Center"/>
                             <TextBlock x:Name="StatusText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </StackPanel>
@@ -96,38 +231,15 @@
 
                         <Button x:Name="BtnToggle" Classes="primary" Margin="0,18,0,0" Padding="22,11" Click="BtnToggle_Click">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <mi:MaterialIcon x:Name="ToggleIcon" Kind="MonitorShare"/>
-                                <TextBlock x:Name="ToggleText" Text="ABRIR SALA"/>
+                                <mi:MaterialIcon Kind="MonitorShare"/>
+                                <TextBlock Text="ABRIR SALA"/>
                             </StackPanel>
                         </Button>
-
-                        <StackPanel x:Name="InvitePanel" Margin="0,18,0,0" IsVisible="False">
-                            <TextBlock Text="CONVITE" Classes="label"/>
-                            <TextBlock Classes="note" Margin="0,4,0,8" Text="Quem estiver na mesma rede vê a sala na lista e só precisa da chave. De fora da lista, use o código completo."/>
-                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
-                                <TextBlock Text="Chave" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                <SelectableTextBlock x:Name="KeyText" Grid.Column="1" FontFamily="{DynamicResource Mono}" FontSize="20" FontWeight="SemiBold"/>
-                                <TextBlock Grid.Row="1" Text="Código" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,6,12,0"/>
-                                <SelectableTextBlock x:Name="CodeText" Grid.Row="1" Grid.Column="1" FontFamily="{DynamicResource Mono}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                            </Grid>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
-                                <Button Classes="outline" Padding="14,7" Click="BtnCopyCode_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <mi:MaterialIcon Kind="ContentCopy" Width="14" Height="14"/>
-                                        <TextBlock Text="COPIAR CÓDIGO"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button Classes="outline" Content="NOVA CHAVE" Padding="14,7" Click="BtnNewKey_Click"/>
-                            </StackPanel>
-                            <TextBlock x:Name="OtherAddresses" Classes="hint" Margin="0,8,0,0" IsVisible="False"/>
-                            <TextBlock x:Name="FirewallText" Classes="hint" Margin="0,4,0,0" IsVisible="False"/>
-                        </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <!-- ===== Ao vivo e espectadores ===== -->
+                <!-- ===== Assistir ===== -->
                 <StackPanel x:Name="RightColumn" Grid.Column="2" Spacing="14">
-                    <!-- ===== Assistir ===== -->
                     <Border Classes="card">
                         <StackPanel>
                             <TextBlock Text="ASSISTIR" Classes="label"/>
@@ -136,66 +248,15 @@
                             <StackPanel x:Name="RoomList" Spacing="8" Margin="0,8,0,0"/>
                             <TextBlock x:Name="BrowseError" Foreground="#FFC24B" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="False"/>
 
-                            <TextBlock Text="CHAVE OU CÓDIGO DA SALA" Classes="label" Margin="0,16,0,6"/>
+                            <TextBlock x:Name="CodeLabel" Text="CHAVE OU CÓDIGO DA SALA" Classes="label" Margin="0,16,0,6"/>
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBox x:Name="TxtCode" Classes="nopersist" PlaceholderText="ABCD-EFGH-JKMN-PQRS"/>
                                 <Button Grid.Column="1" Classes="primary" Content="ENTRAR" Padding="18,8" Margin="8,0,0,0" Click="BtnJoinCode_Click"/>
                             </Grid>
-                            <TextBlock Classes="hint" Margin="0,6,0,0" Text="Com a sala na lista acima, basta a chave. Fora da lista, cole o código completo (endereço:porta/chave)."/>
+                            <TextBlock x:Name="CodeHint" Classes="hint" Margin="0,6,0,0" Text="Com a sala na lista acima, basta a chave. Fora da lista, cole o código completo (endereço:porta/chave)."/>
                             <TextBlock x:Name="JoinError" Foreground="#FF5A5A" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="False"/>
                             <TextBlock Text="SEU NOME" Classes="label" Margin="0,14,0,6"/>
                             <TextBox x:Name="TxtName" MaxLength="40"/>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Classes="card">
-                        <StackPanel>
-                            <TextBlock Text="AO VIVO" Classes="label"/>
-                            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" Margin="0,10,0,0">
-                                <StackPanel Margin="0,0,0,12">
-                                    <TextBlock Text="VÍDEO" Classes="label"/>
-                                    <TextBlock x:Name="StatRes" Classes="stat" Text="—"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Margin="0,0,0,12">
-                                    <TextBlock Text="FPS" Classes="label"/>
-                                    <TextBlock x:Name="StatFps" Classes="stat" Text="—"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Margin="0,0,0,12">
-                                    <TextBlock Text="TAXA" Classes="label"/>
-                                    <TextBlock x:Name="StatKbps" Classes="stat" Text="—"/>
-                                    <TextBlock Classes="hint" Text="Mbit/s"/>
-                                </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
-                                    <TextBlock Text="CODIFICADOR" Classes="label"/>
-                                    <TextBlock x:Name="StatEncoder" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Text="—"/>
-                                </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.Column="2">
-                                    <TextBlock Text="CODIFICAÇÃO" Classes="label"/>
-                                    <TextBlock x:Name="StatEncMs" Classes="stat" Text="—"/>
-                                    <TextBlock Classes="hint" Text="ms por quadro"/>
-                                </StackPanel>
-                            </Grid>
-                            <TextBlock x:Name="EncoderNotes" Classes="hint" Margin="0,8,0,0" IsVisible="False"/>
-                            <TextBlock x:Name="CiscoNotice" Classes="hint" Margin="0,4,0,0" IsVisible="False" Text="OpenH264 Video Codec provided by Cisco Systems, Inc."/>
-                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,12,0,0">
-                                <Button Classes="outline" Padding="12,6" Click="BtnCopyLog_Click"
-                                        ToolTip.Tip="Copia o log do compartilhamento (sem a chave da sala) para mandar a quem está ajudando">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <mi:MaterialIcon Kind="ContentCopy" Width="14" Height="14"/>
-                                        <TextBlock Text="COPIAR LOG"/>
-                                    </StackPanel>
-                                </Button>
-                                <TextBlock x:Name="CopyLogStatus" Classes="hint" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Classes="card">
-                        <StackPanel>
-                            <TextBlock Text="QUEM ESTÁ ASSISTINDO" Classes="label"/>
-                            <TextBlock x:Name="NoViewers" Classes="note" Margin="0,10,0,0" Text="Ninguém ainda."/>
-                            <StackPanel x:Name="ViewerList" Spacing="8" Margin="0,10,0,0"/>
-                            <TextBlock Classes="hint" Margin="0,10,0,0" Text="Expulsar fecha a conexão da pessoa e ela não consegue voltar enquanto a sala estiver aberta. Para trocar a chave de todo mundo, use NOVA CHAVE."/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -206,9 +267,9 @@
                 <StackPanel Spacing="6">
                     <TextBlock Text="COMO FUNCIONA" Classes="label"/>
                     <TextBlock TextWrapping="Wrap" Text="1. Quem hospeda escolhe o que mostrar e abre a sala. O app anuncia a sala na rede local e mostra a chave."/>
-                    <TextBlock TextWrapping="Wrap" Text="2. Quem assiste abre esta mesma tela, vê a sala na lista, digita a chave e clica em ENTRAR. O vídeo abre numa janela própria (F11 ou clique duplo: tela cheia)."/>
+                    <TextBlock TextWrapping="Wrap" Text="2. Quem assiste abre esta mesma tela, vê a sala na lista, digita a chave e clica em ENTRAR. O vídeo aparece aqui mesmo (F11: tela cheia; JANELA: destaca numa janela própria)."/>
                     <TextBlock TextWrapping="Wrap" Text="3. Só entra quem tem a chave. O vídeo vai direto de um PC para o outro (WebRTC, cifrado com DTLS-SRTP), comprimido em H.264 pela placa de vídeo quando ela oferece."/>
-                    <TextBlock Classes="hint" Margin="0,4,0,0" Text="Por enquanto, só na mesma rede (casa, LAN house). Convite pela internet vem na próxima versão."/>
+                    <TextBlock x:Name="ScopeNote" Classes="hint" Margin="0,4,0,0" Text="Por enquanto, só na mesma rede (casa, LAN house). Convite pela internet vem na próxima versão."/>
                     <TextBlock x:Name="LinuxNote" Classes="hint" IsVisible="False"
                                Text="Linux: a captura usa o X11 (sessões Wayland só mostram as janelas do XWayland). Sem codificador na placa de vídeo, o app baixa uma vez o OpenH264 do site da Cisco (cerca de 0,6 MB)."/>
                     <TextBlock x:Name="WindowsNote" Classes="hint" IsVisible="False"
@@ -217,4 +278,68 @@
             </Border>
         </StackPanel>
     </ScrollViewer>
+
+    <!-- =========================== Assistindo =========================== -->
+    <Grid x:Name="WatchView" RowDefinitions="Auto,*" Margin="36,26,36,24" IsVisible="False">
+        <Grid x:Name="WatchBar" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+            <StackPanel VerticalAlignment="Bottom">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse x:Name="WatchDot" Width="10" Height="10" Fill="#6B6B6B" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="WatchState" Text="ASSISTINDO" Classes="label" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock x:Name="WatchTitle" Classes="h1" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="WatchSub" Classes="sub" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <WrapPanel Grid.Column="1" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="14,0,0,0">
+                <ToggleButton x:Name="BtnRoster" Classes="chip nopersist" Margin="0,0,8,6" Padding="12,7" IsChecked="True" IsCheckedChanged="Roster_Changed">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <mi:MaterialIcon Kind="AccountMultiple" Width="14" Height="14"/>
+                        <TextBlock x:Name="RosterButtonText" Text="QUEM ASSISTE"/>
+                    </StackPanel>
+                </ToggleButton>
+                <Button Classes="outline" Content="ESTATÍSTICAS (S)" Padding="12,7" Margin="0,0,8,6" Click="BtnStats_Click"/>
+                <Button x:Name="BtnDetach" Classes="outline" Padding="12,7" Margin="0,0,8,6" Click="BtnDetach_Click" ToolTip.Tip="Destaca o vídeo numa janela própria">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <mi:MaterialIcon Kind="OpenInNew" Width="14" Height="14"/>
+                        <TextBlock Text="JANELA"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="outline" Padding="12,7" Margin="0,0,8,6" Click="BtnFullScreen_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <mi:MaterialIcon Kind="Fullscreen" Width="14" Height="14"/>
+                        <TextBlock Text="TELA CHEIA (F11)"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="outline" Content="AJUSTES" Padding="12,7" Margin="0,0,8,6" Click="BtnShowSetup_Click"
+                        ToolTip.Tip="Abre os ajustes (hospedar a sua sala, entrar em outra) sem sair desta"/>
+                <Button x:Name="BtnRetry" Classes="outline" Content="TENTAR DE NOVO" Padding="12,7" Margin="0,0,8,6" Click="BtnRetry_Click" IsVisible="False"/>
+                <Button x:Name="BtnLeave" Classes="primary" Padding="14,7" Margin="0,0,0,6" Click="BtnLeave_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <mi:MaterialIcon Kind="ExitToApp" Width="14" Height="14"/>
+                        <TextBlock x:Name="LeaveText" Text="SAIR DA SALA"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+            <Border x:Name="VideoFrame" Classes="video" DoubleTapped="Video_DoubleTapped">
+                <Panel>
+                    <ctl:ShareVideoView x:Name="Video"/>
+                    <StackPanel x:Name="DetachedNote" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsVisible="False">
+                        <TextBlock Text="O vídeo está numa janela separada." Foreground="#D0D0D0" FontSize="15" HorizontalAlignment="Center"/>
+                        <Button Classes="outline" Content="TRAZER PARA CÁ" Padding="14,7" HorizontalAlignment="Center" Click="BtnAttach_Click"/>
+                    </StackPanel>
+                </Panel>
+            </Border>
+            <Border x:Name="RosterPanel" Grid.Column="1" Classes="card" Width="250" Margin="14,0,0,0">
+                <StackPanel>
+                    <TextBlock Text="QUEM ESTÁ ASSISTINDO" Classes="label"/>
+                    <TextBlock x:Name="RosterHost" Classes="note" Margin="0,8,0,0"/>
+                    <StackPanel x:Name="RosterList" Spacing="6" Margin="0,10,0,0"/>
+                    <TextBlock x:Name="RosterEmpty" Classes="hint" Margin="0,6,0,0" Text="A lista aparece quando o vídeo começa (salas de versões antigas não mandam a lista)."/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+    </Panel>
 </pages:PageBase>

@@ -46,6 +46,40 @@ internal static class ShareRtc
         if (!string.IsNullOrEmpty(init.candidate)) pc.addIceCandidate(init);
     }
 
+    /// <summary>Fundação dos candidatos que vêm da porta aberta no roteador (UPnP/NAT-PMP/PCP): o outro lado reconhece.</summary>
+    public const string MappedFoundation = "4242";
+
+    /// <summary>Par de candidatos que o ICE escolheu (null antes de conectar).</summary>
+    public static (RTCIceCandidate Local, RTCIceCandidate Remote)? SelectedPair(RTCPeerConnection pc)
+    {
+        try
+        {
+            if (pc.GetRtpChannel() is RtpIceChannel ice && ice.NominatedEntry is { } e && e.LocalCandidate != null && e.RemoteCandidate != null)
+                return (e.LocalCandidate, e.RemoteCandidate);
+        }
+        catch { }
+        return null;
+    }
+
+    /// <summary>Caminho do vídeo a partir do par escolhido, visto de quem chama.</summary>
+    public static ShareRoute Route(RTCIceCandidate local, RTCIceCandidate remote)
+    {
+        if (local.type == RTCIceCandidateType.relay || remote.type == RTCIceCandidateType.relay) return ShareRoute.Turn;
+        if (remote.foundation == MappedFoundation) return ShareRoute.PortMapped;
+        if (System.Net.IPAddress.TryParse(remote.address, out var ip))
+        {
+            if (ShareNet.IsCgnat(ip) && ShareNet.OnLocalSubnet(ip)) return ShareRoute.Virtual; // Tailscale
+            if (remote.type == RTCIceCandidateType.host && ShareNet.IsPrivate(ip)) return ShareRoute.Lan;
+            if (ShareNet.IsPrivate(ip) && ShareNet.OnLocalSubnet(ip)) return ShareRoute.Lan;
+        }
+        return ShareRoute.Internet;
+    }
+
+    /// <summary>Para o log: "host 192.168.0.5:5000 ↔ srflx 200.1.2.x:6000".</summary>
+    public static string Describe(RTCIceCandidate local, RTCIceCandidate remote) =>
+        $"{local.type} {AppLog.Ip(local.address)}:{local.port} ↔ {remote.type}{(remote.foundation == MappedFoundation ? " (porta aberta no roteador)" : "")} " +
+        $"{AppLog.Ip(remote.address)}:{remote.port}";
+
     /// <summary>Tipo das NALs de um quadro em Annex B: tem IDR (5) ou SPS (7)?</summary>
     public static bool IsKeyFrame(ReadOnlySpan<byte> au)
     {
