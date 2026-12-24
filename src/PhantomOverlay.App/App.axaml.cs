@@ -53,6 +53,7 @@ public partial class App : Application
             TrayReadouts.Start();
             UpdateService.Start();
             SoundpadService.Start();
+            WallpaperService.Start();
 
             if (!minimized) _main.Show();
             else if (AppSettings.ReadOnly && desktop.Args?.Contains("--screenshot") == true)
@@ -188,6 +189,8 @@ public partial class App : Application
         AppLog.Flush();
         TrayReadouts.Stop();
         SoundpadService.Shutdown();
+        // Antes de fechar: destrói as janelas do papel de parede (o fundo original volta; no Windows, é redesenhado).
+        try { WallpaperService.Shutdown(); } catch { }
         Hub.Stop();
     }
 

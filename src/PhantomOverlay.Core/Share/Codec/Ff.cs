@@ -4,7 +4,8 @@ namespace PhantomOverlay.Share.Codec;
 
 /// <summary>
 /// Ligação mínima com as bibliotecas do FFmpeg 8.1 que vão junto do app (libavutil 60, libavcodec 62, libswscale 9,
-/// compiladas por tools/build_ffmpeg.sh, LGPL). Só o que o compartilhamento de tela usa: codificar H.264 pela placa de vídeo
+/// compiladas por tools/build_ffmpeg.sh, LGPL; a libavformat 62 e a libswresample 6 do papel de parede ficam em
+/// Wallpaper/FfMedia). Só o que o compartilhamento de tela usa: codificar H.264 pela placa de vídeo
 /// (NVENC, VAAPI, AMF, Media Foundation), decodificar H.264 (com aceleração quando houver) e converter cores (swscale).
 ///
 /// As funções são pegas por <see cref="NativeLibrary"/> a partir da pasta do app (sem DllImport, para não mexer na
@@ -16,7 +17,7 @@ namespace PhantomOverlay.Share.Codec;
 /// </summary>
 internal static unsafe class Ff
 {
-    public const int AvutilMajor = 60, AvcodecMajor = 62, SwscaleMajor = 9;
+    public const int AvutilMajor = 60, AvcodecMajor = 62, SwscaleMajor = 9, SwresampleMajor = 6;
 
     // AVPixelFormat
     public const int PixYuv420p = 0, PixNv12 = 23, PixBgra = 28, PixBgr0 = 121, PixVaapi = 44, PixCuda = 117, PixD3d11 = 171, PixDxva2 = 51, PixNone = -1;
@@ -129,6 +130,9 @@ internal static unsafe class Ff
             foreach (var va in new[] { "libdrm.so.2", "libva.so.2", "libva-drm.so.2" })
                 if (!NativeLibrary.TryLoad(va, out _)) NativeLibrary.TryLoad(Path.Combine(Folder, va), out _);
         nint util = NativeLibrary.Load(Path.Combine(Folder, LibName("avutil", AvutilMajor)));
+        // A libavcodec depende da libswresample (o decodificador Opus do papel de parede usa): carregada antes, pelo
+        // caminho, para o Linux achar pelo soname.
+        NativeLibrary.Load(Path.Combine(Folder, LibName("swresample", SwresampleMajor)));
         nint sws = NativeLibrary.Load(Path.Combine(Folder, LibName("swscale", SwscaleMajor)));
         nint codec = NativeLibrary.Load(Path.Combine(Folder, LibName("avcodec", AvcodecMajor)));
         nint F(nint lib, string n) => NativeLibrary.GetExport(lib, n);

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Compila as bibliotecas do FFmpeg que o "Compartilhar tela" usa (H.264 por hardware e o decodificador), enxutas e LGPL.
+# Compila as bibliotecas do FFmpeg que o "Compartilhar tela" (H.264 por hardware e o decodificador) e o "Papel de parede"
+# (vídeos MP4/MOV/MKV/WebM com som) usam, enxutas e LGPL.
 # O resultado vai para src/PhantomOverlay.Core/Share/Native/<rid>/ e entra no app publicado.
 #
 # Uso: tools/build_ffmpeg.sh <pasta de trabalho> [linux|win|all]
@@ -15,6 +16,9 @@
 #            A codificação por software no Linux é a OpenH264 da Cisco, baixada pelo app (não é compilada aqui).
 #   Windows: h264_nvenc, h264_amf (AMD), h264_mf (Media Foundation: Intel e o codificador por software do próprio
 #            Windows), decodificador h264 com D3D11VA, DXVA2 e NVDEC.
+#   Papel de parede (os dois): libavformat só com o protocolo de arquivo e os demuxers mov (MP4/MOV/M4V) e matroska
+#            (MKV/WebM); decodificadores de vídeo h264, hevc, vp8, vp9 e av1 (o av1 do FFmpeg só decodifica pela placa),
+#            com as mesmas acelerações; som aac, opus, vorbis e mp3, convertido pela libswresample.
 set -euo pipefail
 
 WORK="${1:?Uso: tools/build_ffmpeg.sh <pasta de trabalho> [linux|win|all]}"
@@ -57,10 +61,12 @@ if [ ! -f "$WORK/nvh/lib/pkgconfig/ffnvcodec.pc" ]; then
   make -C "nv-codec-headers-n$NVH_VER" install PREFIX="$WORK/nvh" >/dev/null
 fi
 
-COMMON=(--enable-shared --disable-static --disable-programs --disable-doc --disable-avdevice --disable-avformat
-        --disable-avfilter --disable-swresample --disable-network --disable-everything --disable-autodetect
-        --disable-debug --enable-pic --enable-ffnvcodec --enable-nvenc --enable-nvdec
-        --enable-decoder=h264 --enable-parser=h264 --x86asmexe=nasm)
+COMMON=(--enable-shared --disable-static --disable-programs --disable-doc --disable-avdevice
+        --disable-avfilter --disable-network --disable-everything --disable-autodetect
+        --disable-debug --enable-pic --enable-ffnvcodec --enable-nvenc --enable-nvdec --enable-swresample
+        --enable-protocol=file --enable-demuxer=mov,matroska
+        --enable-decoder=h264,hevc,vp8,vp9,av1,aac,opus,vorbis,mp3float
+        --enable-parser=h264,hevc,vp8,vp9,av1,aac,opus,vorbis,mpegaudio --x86asmexe=nasm)
 
 build_linux() {
   local P="$WORK/out-linux" S="$WORK/sysroot-linux"
@@ -76,11 +82,12 @@ build_linux() {
   rm -rf "ffmpeg-linux"; mkdir ffmpeg-linux; tar xf "$FF_TAR" -C ffmpeg-linux --strip-components=1
   (cd ffmpeg-linux && PKG_CONFIG_PATH="$WORK/nvh/lib/pkgconfig:$S/usr/lib/x86_64-linux-gnu/pkgconfig" PKG_CONFIG_SYSROOT_DIR= \
     ./configure --prefix="$P" "${COMMON[@]}" --enable-pthreads --enable-vaapi \
-      --enable-encoder=h264_nvenc,h264_vaapi --enable-hwaccel=h264_nvdec,h264_vaapi \
+      --enable-encoder=h264_nvenc,h264_vaapi \
+      --enable-hwaccel=h264_nvdec,h264_vaapi,hevc_nvdec,hevc_vaapi,vp8_nvdec,vp8_vaapi,vp9_nvdec,vp9_vaapi,av1_nvdec,av1_vaapi \
       --extra-cflags="-I$S/usr/include" --extra-ldflags="-L$S/usr/lib/x86_64-linux-gnu" >"$WORK/configure-linux.log" \
     && make -j"$J" >/dev/null && make install >/dev/null)
   local dst="$OUT/linux-x64"; rm -rf "$dst"; mkdir -p "$dst"
-  for l in avutil avcodec swscale; do
+  for l in avutil avcodec avformat swresample swscale; do
     local f; f=$(cd "$P/lib" && ls lib$l.so.[0-9]* | grep -E '\.so\.[0-9]+$')
     cp -L "$P/lib/$f" "$dst/$f"; strip --strip-unneeded "$dst/$f"
   done
@@ -104,11 +111,12 @@ build_win() {
     ./configure --prefix="$P" "${COMMON[@]}" --enable-cross-compile --target-os=mingw32 --arch=x86_64 \
       --cross-prefix=x86_64-w64-mingw32- --pkg-config=pkg-config --enable-w32threads --enable-d3d11va --enable-dxva2 \
       --enable-mediafoundation --enable-amf --enable-encoder=h264_nvenc,h264_amf,h264_mf \
-      --enable-hwaccel=h264_nvdec,h264_d3d11va,h264_d3d11va2,h264_dxva2 \
+      --enable-hwaccel=h264_nvdec,h264_d3d11va,h264_d3d11va2,h264_dxva2,hevc_nvdec,hevc_d3d11va,hevc_d3d11va2,hevc_dxva2 \
+      --enable-hwaccel=vp9_nvdec,vp9_d3d11va,vp9_d3d11va2,vp9_dxva2,av1_nvdec,av1_d3d11va,av1_d3d11va2,av1_dxva2,vp8_nvdec \
       --extra-cflags="-I$WORK/amf" >"$WORK/configure-win.log" \
     && PATH="$TC/bin:$PATH" make -j"$J" >/dev/null && PATH="$TC/bin:$PATH" make install >/dev/null)
   local dst="$OUT/win-x64"; rm -rf "$dst"; mkdir -p "$dst"
-  for l in avutil avcodec swscale; do
+  for l in avutil avcodec avformat swresample swscale; do
     local f; f=$(cd "$P/bin" && ls $l-*.dll)
     cp "$P/bin/$f" "$dst/$f"; "$TC/bin/x86_64-w64-mingw32-strip" --strip-unneeded "$dst/$f"
   done

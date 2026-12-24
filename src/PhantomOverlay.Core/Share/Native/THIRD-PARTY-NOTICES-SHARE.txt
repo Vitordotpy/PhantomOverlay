@@ -1,11 +1,13 @@
-PhantomOverlay - Compartilhar tela: componentes de terceiros
-=============================================================
+PhantomOverlay - Compartilhar tela e Papel de parede: componentes de terceiros
+===============================================================================
 
-FFmpeg 8.1.4 (libavutil, libavcodec, libswscale)
+FFmpeg 8.1.4 (libavutil, libavcodec, libavformat, libswresample, libswscale)
   Licença: GNU Lesser General Public License, versão 2.1 ou posterior (texto em FFMPEG-LGPL-2.1.txt).
   Compilado sem --enable-gpl e sem --enable-nonfree, ligado dinamicamente: as bibliotecas ficam em arquivos separados
-  (avutil-60.dll, avcodec-62.dll, swscale-9.dll no Windows; libavutil.so.60, libavcodec.so.62, libswscale.so.9 no Linux)
-  e podem ser trocadas por outras compilações compatíveis.
+  (avutil-60.dll, avcodec-62.dll, avformat-62.dll, swresample-6.dll, swscale-9.dll no Windows; libavutil.so.60,
+  libavcodec.so.62, libavformat.so.62, libswresample.so.6, libswscale.so.9 no Linux) e podem ser trocadas por outras
+  compilações compatíveis. O papel de parede usa os decodificadores nativos do FFmpeg (H.264, H.265, VP8, VP9, AAC, Opus,
+  Vorbis, MP3; AV1 só pela placa de vídeo) e os leitores de MP4/MOV e Matroska/WebM.
   Código-fonte: https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz (sem modificações).
   Como foi compilado (opções do configure e versões): tools/build_ffmpeg.sh no repositório do PhantomOverlay
   (https://github.com/Vitordotpy/PhantomOverlay). O FFmpeg é uma marca de Fabrice Bellard.

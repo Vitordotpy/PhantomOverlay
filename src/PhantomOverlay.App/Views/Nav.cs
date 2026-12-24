@@ -51,6 +51,7 @@ public static class Nav
             new("Driver", "Drivers", MaterialIconKind.Chip, WindowsOnly: true),
             new("Integ", "Integração", MaterialIconKind.LightbulbOnOutline),
             new("Share", "Compartilhar tela", MaterialIconKind.MonitorShare),
+            new("Wallpaper", "Papel de parede", MaterialIconKind.Wallpaper),
         }),
         new("MAKER", new NavItem[]
         {

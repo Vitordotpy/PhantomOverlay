@@ -59,6 +59,10 @@ um botão **CORRIGIR** que instala com um clique. Se o Windows mostrar "O Window
 **FERRAMENTAS** (Windows)
 - **Otimização** (memória e ajustes para jogos), **Inicialização** (ativar, desativar e remover programas), **Instalar apps** (winget),
   **Drivers** e **Integração** de iluminação (Corsair iCUE, OpenRGB, Razer Chroma).
+- **Papel de parede animado** (Windows e Linux X11): vídeo (MP4, MKV, WebM; decodificado pela placa de vídeo), GIF, APNG e WebP
+  animados, imagem com paralaxe ou zoom lento e shaders GLSL, atrás dos ícones da área de trabalho. Um por monitor ou um só por
+  todos, limite de FPS, pausa com jogo em tela cheia, janela maximizada, bateria ou tela bloqueada, som opcional (começa mudo) e
+  o custo em processador e placa de vídeo na tela. Ao parar, o fundo original volta. Páginas web (HTML) ainda não.
 
 **MAKER** (Windows): portas COM fantasmas e drivers seriais CH340, CP210x, FTDI, Prolific e Arduino.
 
