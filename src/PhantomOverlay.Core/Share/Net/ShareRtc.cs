@@ -17,20 +17,47 @@ internal static class ShareRtc
 
     public static VideoFormat H264 => new(VideoCodecsEnum.H264, PayloadType, 90000, "packetization-mode=1");
 
-    public static RTCPeerConnection Create(bool sender)
+    /// <summary>
+    /// Conexão WebRTC. <paramref name="internet"/> liga o STUN público (candidatos srflx, o endereço visto de fora);
+    /// <paramref name="bindPort"/> fixa a porta UDP local (para abrir no roteador por UPnP/NAT-PMP/PCP).
+    /// </summary>
+    public static RTCPeerConnection Create(bool sender, bool internet = false, int bindPort = 0)
     {
         var cfg = new RTCConfiguration
         {
             X_UseRtpFeedbackProfile = true,
-            iceServers = new List<RTCIceServer>(),
+            iceServers = internet ? ShareStun.Urls.Select(u => new RTCIceServer { urls = u }).ToList() : new List<RTCIceServer>(),
+            X_GatherTimeoutMs = 4000,
         };
-        var pc = new RTCPeerConnection(cfg);
+        var pc = new RTCPeerConnection(cfg, bindPort);
         var track = new MediaStreamTrack(H264, sender ? MediaStreamStatusEnum.SendOnly : MediaStreamStatusEnum.RecvOnly);
         pc.addTrack(track);
         // Quadro-chave 1080p a 20+ Mbit/s passa de 1 MB com folga de sobra.
         try { pc.MaxReconstructedVideoFrameSize = 8 << 20; } catch { }
         return pc;
     }
+
+    /// <summary>Porta UDP par livre entre <paramref name="from"/> e +40 (o SIPSorcery exige par); 0 = o sistema escolhe.</summary>
+    public static int FreeUdpPort(int from)
+    {
+        for (int p = from + (from & 1); p < from + 40; p += 2)
+        {
+            try
+            {
+                using var s = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetworkV6, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+                s.DualMode = true;
+                s.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.IPv6Any, p));
+                return p;
+            }
+            catch { }
+        }
+        return 0;
+    }
+
+    /// <summary>Candidato da porta aberta no roteador, no formato do ICE (tipo srflx, fundação própria).</summary>
+    public static JsonObject MappedCandidate(System.Net.IPEndPoint external, int localPort) => Json.Msg("ice",
+        ("candidate", $"candidate:{MappedFoundation} 1 udp 1694498815 {external.Address} {external.Port} typ srflx raddr 0.0.0.0 rport {localPort} generation 0"),
+        ("sdpMid", "0"), ("sdpMLineIndex", 0));
 
     public static JsonObject Candidate(RTCIceCandidate c) => Json.Msg("ice",
         ("candidate", c.candidate), ("sdpMid", c.sdpMid), ("sdpMLineIndex", (int)c.sdpMLineIndex));
@@ -43,7 +70,7 @@ internal static class ShareRtc
             sdpMid = m.Str("sdpMid"),
             sdpMLineIndex = (ushort)m.Long("sdpMLineIndex"),
         };
-        if (!string.IsNullOrEmpty(init.candidate)) pc.addIceCandidate(init);
+        if (!string.IsNullOrEmpty(init.candidate) && ShareNet.CandidateAllowed(init.candidate)) pc.addIceCandidate(init);
     }
 
     /// <summary>Fundação dos candidatos que vêm da porta aberta no roteador (UPnP/NAT-PMP/PCP): o outro lado reconhece.</summary>

@@ -89,6 +89,9 @@ public static class WinIntegration
             log("Entrada de Aplicativos instalados removida.");
         }
         catch (Exception ex) { log($"Aviso: não consegui remover a entrada do registro: {ex.Message}"); }
+        // Link phantomoverlay:// que o app registra para o usuário (Compartilhar tela).
+        try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\phantomoverlay", throwOnMissingSubKey: false); }
+        catch (Exception ex) { log($"Aviso: não consegui remover o link phantomoverlay:// do registro: {ex.Message}"); }
     }
 
     // ---- Tarefa agendada "PhantomOverlay" (Iniciar com o Windows, criada pelo app em AutoStart.cs) ----

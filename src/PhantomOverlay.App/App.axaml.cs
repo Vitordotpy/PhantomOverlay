@@ -67,6 +67,7 @@ public partial class App : Application
             }
 
             SingleInstance.ShowRequested += () => Dispatcher.UIThread.Post(ShowMain);
+            SingleInstance.LinkRequested += link => Dispatcher.UIThread.Post(() => { ShowMain(); ShareService.OpenLink(link); });
             // Instâncias de desenvolvimento (capturas, testes do compartilhamento) não escutam: no Linux o canal é um
             // arquivo de socket em /tmp e tomaria o lugar do da instância instalada que estiver aberta.
             if (!AppSettings.ReadOnly) SingleInstance.StartListening();
@@ -78,6 +79,12 @@ public partial class App : Application
             if (si >= 0 && desktop.Args!.Length > si + 1)
                 _ = DevScreenshot(desktop.Args[si + 1], desktop.Args.Length > si + 2 ? desktop.Args[si + 2] : null);
             DevShare(desktop.Args ?? Array.Empty<string>());
+            if (!AppSettings.ReadOnly)
+            {
+                _ = Task.Run(LinkProtocol.Register);
+                if (Program.StartupLink is { } link)
+                    Dispatcher.UIThread.Post(() => { ShowMain(); ShareService.OpenLink(link); }, DispatcherPriority.Background);
+            }
         }
         base.OnFrameworkInitializationCompleted();
     }

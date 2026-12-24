@@ -141,23 +141,43 @@
                     <StackPanel x:Name="LiveSide" Grid.Column="2" Spacing="18">
                         <StackPanel x:Name="InvitePanel">
                             <TextBlock Text="CONVITE" Classes="label"/>
-                            <TextBlock x:Name="InviteNote" Classes="note" Margin="0,4,0,8" Text="Quem estiver na mesma rede vê a sala na lista e só precisa da chave. De fora da lista, use o código completo."/>
+                            <TextBlock x:Name="InviteNote" Classes="note" Margin="0,4,0,8" TextWrapping="Wrap" Text="Mande o link para quem vai assistir: ele abre o PhantomOverlay e entra na sala, na mesma rede ou pela internet. Na mesma rede, a sala também aparece na lista e basta a chave."/>
                             <TextBlock Text="CHAVE" Classes="label" Margin="0,4,0,2"/>
                             <SelectableTextBlock x:Name="KeyText" FontFamily="{DynamicResource Mono}" FontSize="20" FontWeight="SemiBold"/>
-                            <TextBlock Text="CÓDIGO" Classes="label" Margin="0,10,0,2"/>
-                            <SelectableTextBlock x:Name="CodeText" FontFamily="{DynamicResource Mono}" FontSize="13" TextWrapping="Wrap"/>
+                            <TextBlock Text="LINK DO CONVITE" Classes="label" Margin="0,10,0,2"/>
+                            <SelectableTextBlock x:Name="LinkText" FontFamily="{DynamicResource Mono}" FontSize="12" TextWrapping="Wrap"/>
                             <WrapPanel Margin="0,10,0,0">
-                                <Button Classes="outline" Padding="12,7" Margin="0,0,8,8" Click="BtnCopyCode_Click">
+                                <Button Classes="primary" Padding="12,7" Margin="0,0,8,8" Click="BtnCopyLink_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <mi:MaterialIcon Kind="ContentCopy" Width="14" Height="14"/>
-                                        <TextBlock Text="COPIAR CÓDIGO"/>
+                                        <TextBlock Text="COPIAR LINK"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Classes="outline" Content="NOVA CHAVE" Padding="12,7" Margin="0,0,8,8" Click="BtnNewKey_Click"/>
                             </WrapPanel>
+                            <TextBlock x:Name="InternetText" Classes="hint" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="NatWarning" Foreground="#FFC24B" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="False"/>
+                            <TextBlock x:Name="CodeText" Classes="hint" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             <TextBlock x:Name="CopyStatus" Classes="hint" IsVisible="False"/>
                             <TextBlock x:Name="OtherAddresses" Classes="hint" Margin="0,4,0,0" IsVisible="False"/>
                             <TextBlock x:Name="FirewallText" Classes="hint" Margin="0,4,0,0" IsVisible="False"/>
+
+                            <TextBlock Text="TROCA MANUAL (SEM RELAYS)" Classes="label" Margin="0,14,0,4"/>
+                            <TextBlock Classes="hint" TextWrapping="Wrap" Text="Se o link não achar a sala (relays fora do ar ou bloqueados), quem assiste manda um código de pedido: cole aqui e devolva a resposta."/>
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                                <TextBox x:Name="TxtManualRequest" Classes="nopersist" PlaceholderText="PO-PEDIDO-..." MaxHeight="64" TextWrapping="Wrap"/>
+                                <Button Grid.Column="1" Classes="outline" Content="RESPONDER" Padding="12,7" Margin="8,0,0,0" Click="BtnManualAnswer_Click"/>
+                            </Grid>
+                            <TextBlock x:Name="ManualHostError" Foreground="#FF5A5A" TextWrapping="Wrap" Margin="0,6,0,0" IsVisible="False"/>
+                            <StackPanel x:Name="ManualAnswerPanel" Margin="0,8,0,0" IsVisible="False">
+                                <SelectableTextBlock x:Name="ManualAnswerText" FontFamily="{DynamicResource Mono}" FontSize="11" TextWrapping="Wrap" MaxHeight="80"/>
+                                <Button Classes="outline" Padding="12,7" Margin="0,6,0,0" HorizontalAlignment="Left" Click="BtnCopyManualAnswer_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <mi:MaterialIcon Kind="ContentCopy" Width="14" Height="14"/>
+                                        <TextBlock Text="COPIAR RESPOSTA"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
                         </StackPanel>
 
                         <StackPanel>
@@ -248,13 +268,15 @@
                             <StackPanel x:Name="RoomList" Spacing="8" Margin="0,8,0,0"/>
                             <TextBlock x:Name="BrowseError" Foreground="#FFC24B" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="False"/>
 
-                            <TextBlock x:Name="CodeLabel" Text="CHAVE OU CÓDIGO DA SALA" Classes="label" Margin="0,16,0,6"/>
+                            <TextBlock x:Name="CodeLabel" Text="LINK DO CONVITE OU CHAVE" Classes="label" Margin="0,16,0,6"/>
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBox x:Name="TxtCode" Classes="nopersist" PlaceholderText="ABCD-EFGH-JKMN-PQRS"/>
+                                <TextBox x:Name="TxtCode" Classes="nopersist" PlaceholderText="phantomoverlay://sala/...  ou  ABCD-EFGH-JKMN-PQRS"/>
                                 <Button Grid.Column="1" Classes="primary" Content="ENTRAR" Padding="18,8" Margin="8,0,0,0" Click="BtnJoinCode_Click"/>
                             </Grid>
-                            <TextBlock x:Name="CodeHint" Classes="hint" Margin="0,6,0,0" Text="Com a sala na lista acima, basta a chave. Fora da lista, cole o código completo (endereço:porta/chave)."/>
+                            <TextBlock x:Name="CodeHint" Classes="hint" Margin="0,6,0,0" Text="Cole o link que quem hospeda mandou (funciona pela internet). Com a sala na lista acima, basta a chave."/>
                             <TextBlock x:Name="JoinError" Foreground="#FF5A5A" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="False"/>
+                            <Button Classes="outline" Content="TROCA MANUAL DE CÓDIGOS" Padding="12,6" Margin="0,8,0,0" HorizontalAlignment="Left" Click="BtnStartManual_Click"
+                                    ToolTip.Tip="Quando nenhum relay responde: gera um código de pedido para mandar a quem hospeda"/>
                             <TextBlock Text="SEU NOME" Classes="label" Margin="0,14,0,6"/>
                             <TextBox x:Name="TxtName" MaxLength="40"/>
                         </StackPanel>
@@ -266,10 +288,10 @@
             <Border Classes="card">
                 <StackPanel Spacing="6">
                     <TextBlock Text="COMO FUNCIONA" Classes="label"/>
-                    <TextBlock TextWrapping="Wrap" Text="1. Quem hospeda escolhe o que mostrar e abre a sala. O app anuncia a sala na rede local e mostra a chave."/>
-                    <TextBlock TextWrapping="Wrap" Text="2. Quem assiste abre esta mesma tela, vê a sala na lista, digita a chave e clica em ENTRAR. O vídeo aparece aqui mesmo (F11: tela cheia; JANELA: destaca numa janela própria)."/>
-                    <TextBlock TextWrapping="Wrap" Text="3. Só entra quem tem a chave. O vídeo vai direto de um PC para o outro (WebRTC, cifrado com DTLS-SRTP), comprimido em H.264 pela placa de vídeo quando ela oferece."/>
-                    <TextBlock x:Name="ScopeNote" Classes="hint" Margin="0,4,0,0" Text="Por enquanto, só na mesma rede (casa, LAN house). Convite pela internet vem na próxima versão."/>
+                    <TextBlock TextWrapping="Wrap" Text="1. Quem hospeda escolhe o que mostrar, abre a sala e manda o link do convite (ou só a chave, na mesma rede)."/>
+                    <TextBlock TextWrapping="Wrap" Text="2. Quem assiste clica no link (ou cola aqui e clica em ENTRAR). O app tenta a rede local e, se não achar, a internet. O vídeo aparece aqui mesmo (F11: tela cheia; JANELA: destaca numa janela própria)."/>
+                    <TextBlock TextWrapping="Wrap" Text="3. Só entra quem tem a chave. O vídeo vai direto de um PC para o outro (WebRTC, cifrado com DTLS-SRTP), comprimido em H.264 pela placa de vídeo quando ela oferece. Pela internet, os dois se encontram por relays públicos do Nostr, com as mensagens cifradas com a chave da sala."/>
+                    <TextBlock x:Name="ScopeNote" Classes="hint" Margin="0,4,0,0" Text="Pela internet, a conexão direta pode não dar quando os dois lados estão atrás de CGNAT ou de NAT simétrico: a tela avisa quando é o caso."/>
                     <TextBlock x:Name="LinuxNote" Classes="hint" IsVisible="False"
                                Text="Linux: a captura usa o X11 (sessões Wayland só mostram as janelas do XWayland). Sem codificador na placa de vídeo, o app baixa uma vez o OpenH264 do site da Cisco (cerca de 0,6 MB)."/>
                     <TextBlock x:Name="WindowsNote" Classes="hint" IsVisible="False"
@@ -281,7 +303,7 @@
 
     <!-- =========================== Assistindo =========================== -->
     <Grid x:Name="WatchView" RowDefinitions="Auto,*" Margin="36,26,36,24" IsVisible="False">
-        <Grid x:Name="WatchBar" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+        <Grid x:Name="WatchBar" RowDefinitions="Auto,Auto" Margin="0,0,0,14">
             <StackPanel VerticalAlignment="Bottom">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Ellipse x:Name="WatchDot" Width="10" Height="10" Fill="#6B6B6B" VerticalAlignment="Center"/>
@@ -290,7 +312,7 @@
                 <TextBlock x:Name="WatchTitle" Classes="h1" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
                 <TextBlock x:Name="WatchSub" Classes="sub" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
-            <WrapPanel Grid.Column="1" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="14,0,0,0">
+            <WrapPanel Grid.Row="1" HorizontalAlignment="Left" Margin="0,12,0,0">
                 <ToggleButton x:Name="BtnRoster" Classes="chip nopersist" Margin="0,0,8,6" Padding="12,7" IsChecked="True" IsCheckedChanged="Roster_Changed">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <mi:MaterialIcon Kind="AccountMultiple" Width="14" Height="14"/>
@@ -313,6 +335,7 @@
                 <Button Classes="outline" Content="AJUSTES" Padding="12,7" Margin="0,0,8,6" Click="BtnShowSetup_Click"
                         ToolTip.Tip="Abre os ajustes (hospedar a sua sala, entrar em outra) sem sair desta"/>
                 <Button x:Name="BtnRetry" Classes="outline" Content="TENTAR DE NOVO" Padding="12,7" Margin="0,0,8,6" Click="BtnRetry_Click" IsVisible="False"/>
+                <Button x:Name="BtnWatchManual" Classes="outline" Content="TROCA MANUAL DE CÓDIGOS" Padding="12,7" Margin="0,0,8,6" Click="BtnWatchManual_Click" IsVisible="False"/>
                 <Button x:Name="BtnLeave" Classes="primary" Padding="14,7" Margin="0,0,0,6" Click="BtnLeave_Click">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <mi:MaterialIcon Kind="ExitToApp" Width="14" Height="14"/>
@@ -325,6 +348,25 @@
             <Border x:Name="VideoFrame" Classes="video" DoubleTapped="Video_DoubleTapped">
                 <Panel>
                     <ctl:ShareVideoView x:Name="Video"/>
+                    <Border x:Name="ManualPanel" Classes="card" MaxWidth="620" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="TROCA MANUAL DE CÓDIGOS" Classes="label"/>
+                            <TextBlock TextWrapping="Wrap" Text="1. Mande este código de pedido para quem hospeda (pela conversa). Lá, ele cola em TROCA MANUAL e clica em RESPONDER."/>
+                            <SelectableTextBlock x:Name="ManualRequestText" FontFamily="{DynamicResource Mono}" FontSize="11" TextWrapping="Wrap" MaxHeight="90"/>
+                            <Button Classes="outline" Padding="12,7" HorizontalAlignment="Left" Click="BtnCopyManualRequest_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <mi:MaterialIcon Kind="ContentCopy" Width="14" Height="14"/>
+                                    <TextBlock Text="COPIAR PEDIDO"/>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Text="2. Cole aqui o código de resposta que voltar:"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="TxtManualAnswer" Classes="nopersist" PlaceholderText="PO-RESPOSTA-..." MaxHeight="64" TextWrapping="Wrap"/>
+                                <Button Grid.Column="1" Classes="primary" Content="CONECTAR" Padding="14,7" Margin="8,0,0,0" Click="BtnManualConnect_Click"/>
+                            </Grid>
+                            <TextBlock x:Name="ManualViewerStatus" Classes="hint" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                     <StackPanel x:Name="DetachedNote" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsVisible="False">
                         <TextBlock Text="O vídeo está numa janela separada." Foreground="#D0D0D0" FontSize="15" HorizontalAlignment="Center"/>
                         <Button Classes="outline" Content="TRAZER PARA CÁ" Padding="14,7" HorizontalAlignment="Center" Click="BtnAttach_Click"/>

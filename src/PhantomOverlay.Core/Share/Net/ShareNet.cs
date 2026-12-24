@@ -222,7 +222,9 @@ public static class ShareNet
     public static bool CandidateAllowed(string candidate)
     {
         if (string.IsNullOrWhiteSpace(candidate)) return false;
-        if (TestOnlyTypes != null && !TestOnlyTypes.Contains(CandidateType(candidate))) return false;
+        // "mapped" = a porta aberta no roteador (UPnP/NAT-PMP/PCP), que no SDP é um srflx com a fundação própria.
+        if (TestOnlyTypes != null && !TestOnlyTypes.Contains(candidate.StartsWith("candidate:" + ShareRtc.MappedFoundation + " ", StringComparison.Ordinal) ? "mapped" : CandidateType(candidate)))
+            return false;
         var parts = candidate.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length > 4 && IPAddress.TryParse(parts[4], out var ip))
         {

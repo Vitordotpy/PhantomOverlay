@@ -146,7 +146,7 @@ public sealed class LanDiscovery : IDisposable
                 if (port is < 1 or > 65535 || id.Length is 0 or > 64) continue;
                 string Clip(string s, int n) => s.Length > n ? s[..n] : s;
                 var info = new ShareRoomInfo(id, Clip(o.Str("name"), 60), Clip(o.Str("host"), 60), r.RemoteEndPoint.Address.MapToIPv4().ToString(),
-                                             port, DateTime.UtcNow);
+                                             port, DateTime.UtcNow) { KeyTag = Clip(o.Str("kt"), 32) };
                 bool isNew;
                 lock (_lock)
                 {

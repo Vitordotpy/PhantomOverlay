@@ -17,9 +17,12 @@ internal static class Program
         AppLog.Start(devInstance: devShot);
         // Só as opções (--minimized...): um argumento solto pode ser um código de sala com a chave.
         AppLog.Info("App", "Iniciando" + (args.Length > 0 ? " (" + string.Join(' ', args.Where(a => a.StartsWith("--", StringComparison.Ordinal))) + ")" : ""));
+        // Convite do Compartilhar tela (phantomoverlay://...): com o app aberto, vai para a instância aberta.
+        StartupLink = LinkProtocol.FromArgs(args);
         if (!devShot && !SingleInstance.TryAcquire())
         {
-            SingleInstance.SignalExisting();
+            if (StartupLink != null) AppLog.Info("App", "Link do convite passado para a instância aberta");
+            SingleInstance.SignalExisting(StartupLink);
             return 0;
         }
 
@@ -32,6 +35,9 @@ internal static class Program
             SingleInstance.Release();
         }
     }
+
+    /// <summary>Link phantomoverlay:// com que o app foi aberto (null = nenhum).</summary>
+    public static string? StartupLink { get; private set; }
 
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
