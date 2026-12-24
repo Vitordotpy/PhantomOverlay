@@ -3,10 +3,11 @@ using System.Text.RegularExpressions;
 
 namespace PhantomOverlay.Share;
 
-// Compartilhar tela (issue #28, fase 1: LAN). Quem hospeda cria uma sala (ShareHost), quem assiste entra pelo próprio app
-// (ShareClient). Sem servidor: a sinalização é direta por TCP na rede local (ShareSignaling, cifrada com a chave da sala),
-// o vídeo vai por WebRTC (SIPSorcery: ICE + DTLS-SRTP), H.264 pela placa de vídeo (FFmpeg embutido) ou por software.
-// As fases seguintes trocam só a sinalização (Nostr, código manual: #29) e acrescentam repasse/TURN (#30) e áudio (#31).
+// Compartilhar tela (#28 rede local, #29 internet). Quem hospeda cria uma sala (ShareHost), quem assiste entra pelo próprio
+// app (ShareClient). Sem servidor: a sinalização é direta por TCP na rede local (ShareSignaling) ou por relays públicos do
+// Nostr / troca manual de códigos pela internet (NostrSignaling, ShareManualCode), sempre cifrada com a chave da sala; o
+// vídeo vai por WebRTC (SIPSorcery: ICE com STUN e porta aberta no roteador, DTLS-SRTP), H.264 pela placa de vídeo
+// (FFmpeg embutido) ou por software. Repasse/TURN (#30) e áudio (#31) vêm depois.
 
 public enum ShareSourceKind { Screen, Window, TestPattern }
 
@@ -45,6 +46,8 @@ public sealed class ShareQuality
 public sealed record ShareRoomInfo(string RoomId, string Name, string HostName, string Address, int Port, DateTime SeenUtc)
 {
     public string Endpoint => $"{Address}:{Port}";
+    /// <summary>Rótulo da chave (<see cref="ShareCode.LanTag"/>); vazio com salas da v0.30.</summary>
+    public string KeyTag { get; init; } = "";
 }
 
 /// <summary>Por onde o vídeo chega a um espectador (fases 1 a 3).</summary>
@@ -140,6 +143,13 @@ public static class ShareCode
 
     public static string Format(string address, int port, string key) => $"{address}:{port}/{key}";
 
+    /// <summary>
+    /// Rótulo da chave para o anúncio na rede local (HMAC, 8 bytes): quem tem a chave reconhece a sala na lista; quem não
+    /// tem não descobre a chave a partir dele.
+    /// </summary>
+    public static string LanTag(string key) => Convert.ToHexStringLower(
+        HMACSHA256.HashData(KeyBytes(key), System.Text.Encoding.ASCII.GetBytes("PhantomOverlay lan tag"))[..8]);
+
     private static readonly Regex Endpoint = new(@"(?<host>\d{1,3}(?:\.\d{1,3}){3}|\[[0-9A-Fa-f:]+\]|[A-Za-z0-9][A-Za-z0-9.\-]*):(?<port>\d{2,5})", RegexOptions.Compiled);
 
     /// <summary>
@@ -187,4 +197,72 @@ public enum ShareJoinFailure
 public sealed class ShareJoinException(ShareJoinFailure kind, string message, Exception? inner = null) : InvalidOperationException(message, inner)
 {
     public ShareJoinFailure Kind { get; } = kind;
+}
+
+/// <summary>
+/// Convite da fase 2 (#29). O link <c>phantomoverlay://sala/ABCD-EFGH-JKMN-PQRS?lan=192.168.0.15:47810&amp;n=Sala</c> leva a
+/// chave (que basta para achar a sala pelos relays do Nostr, de qualquer lugar), o endereço na rede local (para entrar
+/// direto quando os dois estão na mesma rede, mesmo sem internet) e o nome da sala (só para mostrar enquanto conecta).
+/// O código curto para copiar e colar é a própria chave. Os códigos antigos ("192.168.0.15:47810/CHAVE") continuam valendo.
+/// </summary>
+public sealed record ShareInvite(string Key, string? LanHost = null, int LanPort = 0, string? RoomName = null)
+{
+    public const string Scheme = "phantomoverlay";
+
+    public string Link
+    {
+        get
+        {
+            var q = new List<string>();
+            if (LanHost != null && LanPort > 0) q.Add("lan=" + Uri.EscapeDataString(LanHost).Replace("%3A", ":") + ":" + LanPort);
+            if (!string.IsNullOrEmpty(RoomName)) q.Add("n=" + Uri.EscapeDataString(RoomName));
+            return $"{Scheme}://sala/{Key}" + (q.Count > 0 ? "?" + string.Join("&", q) : "");
+        }
+    }
+
+    /// <summary>
+    /// Lê o que a pessoa colou ou o link aberto pelo sistema: link novo, link/código antigo (endereço:porta/chave) ou só a
+    /// chave. false com o motivo traduzido.
+    /// </summary>
+    public static bool TryParse(string? text, out ShareInvite invite, out string? error)
+    {
+        invite = new ShareInvite("");
+        error = null;
+        text = (text ?? "").Trim().Trim('"', '\'', '<', '>');
+        if (text.StartsWith(Scheme + "://", StringComparison.OrdinalIgnoreCase) && !text.Contains("/lan/", StringComparison.OrdinalIgnoreCase))
+        {
+            string rest = text[(Scheme.Length + 3)..];
+            if (rest.StartsWith("sala/", StringComparison.OrdinalIgnoreCase)) rest = rest[5..];
+            else if (rest.StartsWith("room/", StringComparison.OrdinalIgnoreCase)) rest = rest[5..];
+            string query = "";
+            int qi = rest.IndexOf('?');
+            if (qi >= 0) { query = rest[(qi + 1)..]; rest = rest[..qi]; }
+            var key = ShareCode.NormalizeKey(Uri.UnescapeDataString(rest.Trim('/')));
+            if (key == null) { error = L.T("O link do convite está incompleto: falta a chave da sala."); return false; }
+            string? lanHost = null, name = null;
+            int lanPort = 0;
+            foreach (var kv in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = kv.IndexOf('=');
+                if (eq <= 0) continue;
+                string k = kv[..eq], v = Uri.UnescapeDataString(kv[(eq + 1)..].Replace('+', ' '));
+                if (k == "lan" && ShareCode.TryParse(v + "/" + key, out var h, out int p, out _, out _)) { lanHost = h; lanPort = p; }
+                else if (k == "n") name = v.Length > 60 ? v[..60] : v;
+            }
+            invite = new ShareInvite(key, lanHost, lanPort, name);
+            return true;
+        }
+        if (ShareCode.TryParse(text, out var host, out int port, out var k2, out _))
+        {
+            invite = new ShareInvite(k2, host, port);
+            return true;
+        }
+        if (ShareCode.NormalizeKey(text) is { } k3)
+        {
+            invite = new ShareInvite(k3);
+            return true;
+        }
+        error = L.T("Cole o link do convite ou a chave da sala (16 letras e números).");
+        return false;
+    }
 }

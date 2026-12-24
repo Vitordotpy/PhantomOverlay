@@ -57,7 +57,7 @@ public sealed class ShareCipher : IDisposable
 /// é em claro (apresentação e desafio); depois tudo vai cifrado com <see cref="ShareCipher"/>. Mensagens em JSON com o
 /// campo "t" (tipo).
 /// </summary>
-internal sealed class SignalingChannel : IDisposable
+internal sealed class SignalingChannel : IShareSignal
 {
     public const int MaxFrame = 256 * 1024;
     private readonly TcpClient _tcp;
@@ -84,7 +84,7 @@ internal sealed class SignalingChannel : IDisposable
         _recvLabel = isHost ? "v2h" : "h2v";
     }
 
-    public async Task SendAsync(JsonObject msg, CancellationToken ct, bool plain = false)
+    public async Task SendAsync(JsonObject msg, CancellationToken ct, bool plain)
     {
         byte[] body = Encoding.UTF8.GetBytes(msg.ToJsonString());
         if (!plain)
@@ -106,7 +106,10 @@ internal sealed class SignalingChannel : IDisposable
 
     /// <summary>Próxima mensagem; null = conexão fechada. Lança <see cref="CryptographicException"/> se não decifrar.</summary>
     /// <param name="allowPlainDenied">Aceita também a recusa em claro do host ("denied"), que vem quando a chave não confere.</param>
-    public async Task<JsonObject?> ReceiveAsync(CancellationToken ct, bool plain = false, bool allowPlainDenied = false)
+    public Task SendAsync(JsonObject msg, CancellationToken ct) => SendAsync(msg, ct, false);
+    public Task<JsonObject?> ReceiveAsync(CancellationToken ct) => ReceiveAsync(ct, false, false);
+
+    public async Task<JsonObject?> ReceiveAsync(CancellationToken ct, bool plain, bool allowPlainDenied = false)
     {
         var head = new byte[4];
         if (!await ReadExact(head, ct)) return null;

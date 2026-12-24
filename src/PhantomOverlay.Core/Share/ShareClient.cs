@@ -23,7 +23,7 @@ public sealed class ShareClient : IDisposable
 {
     public delegate void FrameHandler(nint bgra, int stride, int width, int height);
 
-    private SignalingChannel? _ch;
+    private IShareSignal? _ch;
     private ShareCipher? _cipher;
     private RTCPeerConnection? _pc;
     private RTCDataChannel? _dc;
@@ -114,19 +114,21 @@ public sealed class ShareClient : IDisposable
         linked.CancelAfter(TimeSpan.FromSeconds(20));
         var token = linked.Token;
         var tcp = await ConnectTcp(host, port, token);
-        _ch = new SignalingChannel(tcp);
+        var lan = new SignalingChannel(tcp);
+        _ch = lan;
+        Via = "lan";
         try
         {
-            var hello = await _ch.ReceiveAsync(token, plain: true);
+            var hello = await lan.ReceiveAsync(token, plain: true);
             if (hello == null) throw new InvalidOperationException(L.T("A sala fechou a conexão."));
             if (hello.Str("t") == "denied") throw Denied(hello.Str("reason"));
             if (hello.Str("t") != "hello" || hello.Str("app") != "PhantomOverlay")
                 throw new InvalidOperationException(L.F("{0} não é uma sala do PhantomOverlay.", Endpoint));
             RoomName = hello.Str("room");
             _cipher = new ShareCipher(key);
-            _ch.StartCipher(_cipher, isHost: false);
-            await _ch.SendAsync(Json.Msg("join", ("name", viewerName), ("id", ClientId), ("nonce", hello.Str("nonce"))), token);
-            var welcome = await _ch.ReceiveAsync(token, allowPlainDenied: true);
+            lan.StartCipher(_cipher, isHost: false);
+            await lan.SendAsync(Json.Msg("join", ("name", viewerName), ("id", ClientId), ("nonce", hello.Str("nonce"))), token);
+            var welcome = await lan.ReceiveAsync(token, false, allowPlainDenied: true);
             if (welcome == null) throw new InvalidOperationException(L.T("A sala fechou a conexão."));
             if (welcome.Str("t") == "denied") throw Denied(welcome.Str("reason"));
             if (welcome.Str("t") != "welcome") throw new InvalidOperationException(L.T("Resposta inesperada da sala."));
@@ -135,41 +137,7 @@ public sealed class ShareClient : IDisposable
 
             var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var pc = ShareRtc.Create(sender: false);
-            _pc = pc;
-            pc.onicecandidate += c =>
-            {
-                if (c != null && _relay == null) _ = SafeSend(ShareRtc.Candidate(c));
-            };
-            pc.onconnectionstatechange += s =>
-            {
-                AppLog.Info("Share", $"Assistir: WebRTC {s}");
-                if (s == RTCPeerConnectionState.connected)
-                {
-                    NoteRoute(pc);
-                    connected.TrySetResult();
-                }
-                else if (s is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected)
-                {
-                    connected.TrySetException(new InvalidOperationException(L.T("A conexão de vídeo falhou (ICE/DTLS).")));
-                    Close(L.T("A conexão com a sala caiu."));
-                }
-            };
-            pc.oniceconnectionstatechange += s => AppLog.Info("Share", $"Assistir: ICE {s}");
-            pc.ondatachannel += dc =>
-            {
-                _dc = dc;
-                dc.onmessage += (_, _, data) => OnControl(data);
-                dc.onopen += Ping;
-                if (dc.readyState == RTCDataChannelState.open) Ping();
-            };
-            // A remontagem é nossa (H264Depacketizer), para saber quando um quadro chegou com buraco.
-            pc.OnRtpPacketReceived += (_, media, pkt) =>
-            {
-                if (media != SDPMediaTypesEnum.video || pkt.Header.PayloadType != ShareRtc.PayloadType) return;
-                _remoteSsrc = pkt.Header.SyncSource;
-                _nack.Push(pkt.Header.SequenceNumber, pkt.Header.Timestamp, pkt.Header.MarkerBit != 0, pkt.Payload);
-            };
-
+            SetupPc(pc, connected, trickle: _relay == null);
             _decoder = new Thread(DecodeMain) { IsBackground = true, Name = "Compartilhar tela (decodificação)" };
             _decoder.Start();
             _ = Task.Run(() => SignalingLoop(pc, connected));
@@ -197,6 +165,215 @@ public sealed class ShareClient : IDisposable
             throw;
         }
     }
+
+    /// <summary>Eventos da conexão WebRTC comuns a todos os caminhos (rede local, Nostr, troca manual).</summary>
+    private void SetupPc(RTCPeerConnection pc, TaskCompletionSource connected, bool trickle)
+    {
+        _pc = pc;
+        pc.onicecandidate += c =>
+        {
+            if (c == null || !ShareNet.CandidateAllowed(c.candidate)) return;
+            var msg = ShareRtc.Candidate(c);
+            lock (_gathered) _gathered.Add(msg);
+            if (trickle && _sendCandidates) _ = SafeSend(msg);
+        };
+        pc.onicegatheringstatechange += st => { if (st == RTCIceGatheringState.complete) _gatherDone.TrySetResult(); };
+        pc.onconnectionstatechange += s =>
+        {
+            AppLog.Info("Share", $"Assistir: WebRTC {s}");
+            if (s == RTCPeerConnectionState.connected)
+            {
+                NoteRoute(pc);
+                connected.TrySetResult();
+            }
+            else if (s is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected)
+            {
+                connected.TrySetException(new InvalidOperationException(L.T("A conexão de vídeo falhou (ICE/DTLS).")));
+                if (Connected) Close(L.T("A conexão com a sala caiu."));
+            }
+        };
+        pc.oniceconnectionstatechange += s => AppLog.Info("Share", $"Assistir: ICE {s}");
+        pc.ondatachannel += UseDataChannel;
+        // A remontagem é nossa (H264Depacketizer), para saber quando um quadro chegou com buraco.
+        pc.OnRtpPacketReceived += (_, media, pkt) =>
+        {
+            if (media != SDPMediaTypesEnum.video || pkt.Header.PayloadType != ShareRtc.PayloadType) return;
+            _remoteSsrc = pkt.Header.SyncSource;
+            _nack.Push(pkt.Header.SequenceNumber, pkt.Header.Timestamp, pkt.Header.MarkerBit != 0, pkt.Payload);
+        };
+    }
+
+    private void UseDataChannel(RTCDataChannel dc)
+    {
+        _dc = dc;
+        dc.onmessage += (_, _, data) => OnControl(data);
+        dc.onopen += Ping;
+        if (dc.readyState == RTCDataChannelState.open) Ping();
+    }
+
+    private readonly List<JsonObject> _gathered = new();
+    private readonly TaskCompletionSource _gatherDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private volatile bool _sendCandidates;
+    /// <summary>Rede de quem hospeda, como a sala contou ("ok", "cgnat", "symmetric", "unknown").</summary>
+    private string _hostNat = "unknown";
+
+    /// <summary>Por onde a sinalização foi: "lan", "nostr" ou "manual".</summary>
+    public string Via { get; private set; } = "";
+
+    /// <summary>
+    /// Entra pela internet (#29): acha a sala pelos relays do Nostr só com a chave, faz a oferta WebRTC (com STUN, para
+    /// ter o endereço visto de fora) e espera a resposta. Lança <see cref="ShareJoinException"/> com o motivo:
+    /// RelaysDown (nenhum relay: use a troca manual), RoomSilent (relays ok, sala não respondeu), DirectFailed (sem caminho).
+    /// </summary>
+    public Task ConnectInternetAsync(string key, string viewerName, string? roomHint = null, CancellationToken ct = default) =>
+        Task.Run(() => ConnectInternetCoreAsync(key, viewerName, roomHint, ct), CancellationToken.None);
+
+    private async Task ConnectInternetCoreAsync(string key, string viewerName, string? roomHint, CancellationToken ct)
+    {
+        AppLog.Secret(key);
+        Via = "nostr";
+        Endpoint = L.T("pela internet");
+        RoomName = roomHint ?? "";
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+        var token = linked.Token;
+        try
+        {
+            _cipher = new ShareCipher(key);
+            var sig = new NostrViewerSignaling(key, _cipher);
+            _ch = sig;
+            AppLog.Info("Share", $"Assistir: procurando a sala pelos relays do Nostr como \"{viewerName}\"");
+            int relays = await sig.StartAsync();
+            AppLog.Info("Share", $"Assistir: {relays} de {sig.Total} relays do Nostr ouvindo ({sig.Describe()})");
+            if (relays == 0)
+                throw new ShareJoinException(ShareJoinFailure.RelaysDown,
+                    L.T("Nenhum relay do Nostr respondeu (internet fora ou bloqueada). Use a troca manual de códigos."));
+            var join = await PrepareOfferAsync(viewerName, token);
+            var welcome = await WaitWelcomeAsync(sig, join, token);
+            await AcceptWelcomeAsync(welcome, token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            Dispose();
+            throw new InvalidOperationException(L.T("A sala não respondeu a tempo."));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Share", "Assistir (internet): não conectou: " + ex.Message);
+            Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Cria a conexão, a oferta e espera juntar os candidatos (até 5 s). Devolve a mensagem "join".</summary>
+    private async Task<JsonObject> PrepareOfferAsync(string viewerName, CancellationToken token)
+    {
+        var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _connected = connected;
+        var pc = ShareRtc.Create(sender: false, internet: true);
+        SetupPc(pc, connected, trickle: true);
+        UseDataChannel(await pc.createDataChannel("ctl"));
+        var offer = pc.createOffer(null);
+        await pc.setLocalDescription(offer);
+        await Task.WhenAny(_gatherDone.Task, Task.Delay(5000, token));
+        JsonArray cands;
+        lock (_gathered) cands = new JsonArray(_gathered.Select(x => (JsonNode)x.DeepClone()).ToArray());
+        AppLog.Info("Share", $"Assistir: oferta pronta com {cands.Count} candidato(s): " +
+                             string.Join(", ", cands.Select(c => ShareNet.CandidateType(c?["candidate"]?.GetValue<string>() ?? ""))));
+        return Json.Msg("join", ("name", viewerName), ("id", ClientId), ("sdp", ShareNet.FilterSdp(pc.localDescription.sdp.ToString())), ("cands", cands));
+    }
+    private TaskCompletionSource? _connected;
+
+    /// <summary>Manda o pedido de entrada pelos relays (repetido a cada 3 s, já que eventos efêmeros podem se perder) até a resposta.</summary>
+    private async Task<JsonObject> WaitWelcomeAsync(IShareSignal sig, JsonObject join, CancellationToken token)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            await sig.SendAsync((JsonObject)join.DeepClone(), token);
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+            wait.CancelAfter(3000);
+            try
+            {
+                while (true)
+                {
+                    var m = await sig.ReceiveAsync(wait.Token);
+                    if (m == null) throw new InvalidOperationException(L.T("A sala fechou a conexão."));
+                    if (m.Str("t") == "denied") throw Denied(m.Str("reason"));
+                    if (m.Str("t") == "welcome") return m;
+                }
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+        }
+        AppLog.Warn("Share", "Assistir: os relays funcionam, mas a sala não respondeu em 20 s");
+        throw new ShareJoinException(ShareJoinFailure.RoomSilent,
+            L.T("A sala não respondeu pelos relays do Nostr: confira se a sala está aberta e se a chave está certa (com a chave errada, a sala nem vê o pedido)."));
+    }
+
+    /// <summary>Aplica a resposta de quem hospeda (SDP e candidatos) e espera o vídeo conectar.</summary>
+    private async Task AcceptWelcomeAsync(JsonObject welcome, CancellationToken token)
+    {
+        var pc = _pc!;
+        HostName = welcome.Str("host");
+        if (welcome.Str("room") is { Length: > 0 } room) RoomName = room;
+        _hostNat = welcome.Str("nat") is { Length: > 0 } nat ? nat : "unknown";
+        AppLog.Info("Share", $"Assistir: a sala \"{RoomName}\" de {HostName} respondeu ({Via}; rede de lá: {_hostNat}); negociando o vídeo");
+        var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.answer, sdp = ShareNet.FilterSdp(welcome.Str("sdp")) });
+        if (r != SetDescriptionResultEnum.OK) throw new InvalidDataException($"answer: {r}");
+        if (welcome["cands"] is JsonArray cands)
+            foreach (var c in cands.OfType<JsonObject>()) ShareRtc.AddCandidate(pc, c);
+        _sendCandidates = true;
+        // Candidatos que chegaram depois do pedido (raro: o pedido espera juntar todos).
+        _decoder = new Thread(DecodeMain) { IsBackground = true, Name = "Compartilhar tela (decodificação)" };
+        _decoder.Start();
+        _ = Task.Run(() => SignalingLoop(pc, _connected!));
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+        wait.CancelAfter(TimeSpan.FromSeconds(25));
+        try { await _connected!.Task.WaitAsync(wait.Token); }
+        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException && !token.IsCancellationRequested)
+        {
+            AppLog.Warn("Share", $"Assistir: o vídeo não achou caminho (ICE; rede de quem hospeda: {_hostNat}; candidatos deste PC: " +
+                                 $"{string.Join(", ", _gathered.Select(c => ShareNet.CandidateType(c.Str("candidate"))))})");
+            throw new ShareJoinException(ShareJoinFailure.DirectFailed, DirectFailedMessage());
+        }
+        Connected = true;
+        _ = Task.Run(PingLoop);
+        Changed?.Invoke();
+    }
+
+    private string DirectFailedMessage() => _hostNat switch
+    {
+        "cgnat" => L.T("A sala respondeu, mas não houve caminho direto: a internet de quem hospeda está atrás de CGNAT (a operadora divide o mesmo IP entre vários clientes), e daqui também não deu. Tente com quem tem a internet sem CGNAT hospedando, ou peça IP público (ou IPv6) à operadora."),
+        "symmetric" => L.T("A sala respondeu, mas não houve caminho direto: o roteador de quem hospeda muda a porta para cada destino (NAT simétrico). Tente com o outro PC hospedando, ou ligue o UPnP no roteador de lá."),
+        _ => L.T("A sala respondeu, mas não houve caminho direto entre os dois PCs (firewall ou NAT dos dois lados). Tente com o outro PC hospedando, ou ligue o UPnP no roteador."),
+    };
+
+    // ---------------- Troca manual de códigos ----------------
+
+    /// <summary>Passo 1 da troca manual: monta o código de pedido (com todos os candidatos) para mandar a quem hospeda.</summary>
+    public Task<string> CreateManualRequestAsync(string key, string viewerName) => Task.Run(async () =>
+    {
+        AppLog.Secret(key);
+        Via = "manual";
+        Endpoint = L.T("troca manual");
+        _cipher = new ShareCipher(key);
+        _ch = new ManualSignal();
+        var join = await PrepareOfferAsync(viewerName, _cts.Token);
+        string code = ShareManualCode.Pack(join, _cipher, fromHost: false);
+        AppLog.Info("Share", $"Assistir: código de pedido pronto ({code.Length} caracteres)");
+        return code;
+    });
+
+    /// <summary>Passo 2 da troca manual: aplica o código de resposta e espera o vídeo.</summary>
+    public Task AcceptManualAnswerAsync(string answerCode, CancellationToken ct = default) => Task.Run(async () =>
+    {
+        if (_cipher == null || _pc == null) throw new InvalidOperationException(L.T("Gere o código de pedido primeiro."));
+        var welcome = ShareManualCode.Unpack(answerCode, _cipher, fromHost: true);
+        if (welcome == null) throw new ShareJoinException(ShareJoinFailure.WrongKey, L.T("Esse código de resposta não é desta sala (ou veio incompleto)."));
+        if (welcome.Str("t") == "denied") throw Denied(welcome.Str("reason"));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+        try { await AcceptWelcomeAsync(welcome, linked.Token); }
+        catch (Exception ex) { AppLog.Warn("Share", "Assistir (troca manual): não conectou: " + ex.Message); Dispose(); throw; }
+    }, CancellationToken.None);
 
     /// <summary>
     /// Abre o TCP da sinalização separando os casos para a mensagem: ninguém respondeu (tempo esgotado, sem rota:
@@ -241,6 +418,7 @@ public sealed class ShareClient : IDisposable
         "kicked" => L.T("Quem hospeda tirou você desta sala."),
         "full" => L.F("A sala está cheia (máximo de {0} espectadores).", ShareHost.MaxViewers),
         "blocked" => L.T("Muitas tentativas com a chave errada: espere um minuto."),
+        "error" => L.T("A sala teve um erro ao aceitar a entrada (o log de quem hospeda mostra o motivo)."),
         _ => L.T("A sala recusou a entrada."),
     });
 

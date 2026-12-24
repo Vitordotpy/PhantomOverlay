@@ -137,7 +137,7 @@ public static class LinuxIntegration
 
     public static void Uninstall(Action<string> log)
     {
-        foreach (var f in new[] { Platform.LinuxBinLink, Platform.LinuxDesktopFile, Platform.LinuxIcon,
+        foreach (var f in new[] { Platform.LinuxBinLink, Platform.LinuxDesktopFile, Platform.LinuxLinkDesktopFile, Platform.LinuxIcon,
                                   Platform.LinuxAutostartFile, DesktopShortcut ?? "" })
         {
             if (f.Length == 0) continue;

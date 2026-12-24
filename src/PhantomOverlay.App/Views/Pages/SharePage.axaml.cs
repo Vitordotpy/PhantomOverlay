@@ -47,6 +47,9 @@ public partial class SharePage : PageBase
         FillEncoders();
         if (string.IsNullOrWhiteSpace(TxtRoom.Text)) TxtRoom.Text = L.F("Sala de {0}", Environment.UserName is { Length: > 0 } u ? u : Environment.MachineName);
         if (string.IsNullOrWhiteSpace(TxtName.Text)) TxtName.Text = ShareService.DefaultViewerName();
+        // O link aberto pelo sistema usa o nome escolhido aqui.
+        TxtName.TextChanged += (_, _) => ShareService.SavedViewerName = ViewerName;
+        ShareService.SavedViewerName = ViewerName;
         UpdateBitrateText();
         SizeChanged += (_, e) => Relayout(e.NewSize.Width);
         _previewTimer.Tick += (_, _) => UpdatePreview();
@@ -261,10 +264,76 @@ public partial class SharePage : PageBase
         return false;
     }
 
-    private async void BtnCopyCode_Click(object? sender, RoutedEventArgs e)
+    private async void BtnCopyLink_Click(object? sender, RoutedEventArgs e)
     {
         if (ShareService.Host is not { Running: true } h) return;
-        ShowCopied(await Copy(h.InviteCode(Share.Net.ShareNet.LocalAddresses().FirstOrDefault()?.Ip)));
+        ShowCopied(await Copy(h.Invite(Share.Net.ShareNet.LocalAddresses().FirstOrDefault()?.Ip).Link));
+    }
+
+    // ---------------- Troca manual ----------------
+
+    private async void BtnManualAnswer_Click(object? sender, RoutedEventArgs e)
+    {
+        ManualHostError.IsVisible = false;
+        if (ShareService.Host is not { Running: true } h) return;
+        string text = TxtManualRequest.Text ?? "";
+        if (!Share.Net.ShareManualCode.LooksLikeRequest(text))
+        {
+            ManualHostError.Text = L.T("Cole o código de pedido (começa com PO-PEDIDO-).");
+            ManualHostError.IsVisible = true;
+            return;
+        }
+        try
+        {
+            string answer = await h.AnswerManualAsync(text);
+            ManualAnswerText.Text = answer;
+            ManualAnswerPanel.IsVisible = true;
+            TxtManualRequest.Text = "";
+            ShowManualCopied(await Copy(answer));
+        }
+        catch (Exception ex)
+        {
+            ManualHostError.Text = ex.Message;
+            ManualHostError.IsVisible = true;
+        }
+    }
+
+    private void ShowManualCopied(bool ok)
+    {
+        CopyStatus.Text = ok ? L.T("Resposta copiada: mande para quem pediu.") : L.T("Não foi possível copiar.");
+        CopyStatus.IsVisible = true;
+    }
+
+    private async void BtnCopyManualAnswer_Click(object? sender, RoutedEventArgs e) => ShowManualCopied(await Copy(ManualAnswerText.Text ?? ""));
+
+    private void BtnStartManual_Click(object? sender, RoutedEventArgs e)
+    {
+        JoinError.IsVisible = false;
+        if (!ShareInvite.TryParse(TxtCode.Text, out var inv, out var err))
+        {
+            JoinError.Text = L.T("Para a troca manual, cole antes o link do convite ou a chave da sala.");
+            JoinError.IsVisible = true;
+            TxtCode.Focus();
+            return;
+        }
+        ShareService.StartManual(inv.Key, ViewerName);
+    }
+
+    private void BtnWatchManual_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ShareService.Watch is { } w && w.Key.Length > 0) ShareService.StartManual(w.Key, w.ViewerName);
+    }
+
+    private async void BtnCopyManualRequest_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ShareService.Watch?.ManualRequest is not { } code) return;
+        ManualViewerStatus.Text = await Copy(code) ? L.T("Pedido copiado: mande para quem hospeda.") : L.T("Não foi possível copiar.");
+    }
+
+    private void BtnManualConnect_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!ShareService.SubmitManualAnswer(TxtManualAnswer.Text ?? "", out var err) && err != null) ManualViewerStatus.Text = err;
+        else TxtManualAnswer.Text = "";
     }
 
     private void ShowCopied(bool ok)
@@ -303,7 +372,25 @@ public partial class SharePage : PageBase
                                          : L.F("{0} assistindo", watching);
             KeyText.Text = h.Key;
             var addrs = Share.Net.ShareNet.LocalAddresses();
-            CodeText.Text = h.InviteCode(addrs.FirstOrDefault()?.Ip);
+            LinkText.Text = h.Invite(addrs.FirstOrDefault()?.Ip).Link;
+            CodeText.Text = L.F("Quem ainda está na v0.30 (só na mesma rede) usa o código {0}", h.InviteCode(addrs.FirstOrDefault()?.Ip));
+            var (listening, total) = h.Relays;
+            InternetText.Text = !h.Internet ? ""
+                : !h.RelaysReady ? L.T("Pela internet: conectando nos relays...")
+                : listening > 0 ? L.F("Pela internet: {0} de {1} relays ouvindo a sala.", listening, total)
+                : L.T("Pela internet: nenhum relay respondeu. O link só funciona na mesma rede; de fora, use a troca manual abaixo.");
+            if (h.Nat is { } nat)
+                InternetText.Text += " " + (nat.MapMethod != null
+                    ? L.F("O roteador abre portas ({0}).", nat.MapMethod)
+                    : L.T("O roteador não abre portas (UPnP desligado ou sem suporte)."));
+            NatWarning.Text = h.Nat switch
+            {
+                { Cgnat: true } => L.T("A sua internet está atrás de CGNAT (a operadora divide o mesmo IP entre vários clientes): quem está fora da sua rede talvez não consiga conectar direto. Se não der, peça para a outra pessoa hospedar."),
+                { EndpointIndependent: false } => L.T("O seu roteador muda a porta para cada destino (NAT simétrico): de fora, a conexão direta talvez não dê. Ligue o UPnP no roteador ou peça para a outra pessoa hospedar."),
+                { PublicIp: null } => L.T("O servidor STUN não respondeu: a internet deste PC pode estar bloqueando UDP."),
+                _ => "",
+            };
+            NatWarning.IsVisible = NatWarning.Text.Length > 0;
             OtherAddresses.Text = addrs.Count > 1
                 ? L.F("Outros endereços deste PC: {0}", string.Join(", ", addrs.Skip(1).Select(a =>
                     $"{a.Ip}:{h.Port}" + (a.Virtual ? " (" + L.F("rede virtual {0}", a.VirtualName) + ")" : ""))))
@@ -355,6 +442,7 @@ public partial class SharePage : PageBase
             kick.Click += (_, _) => ShareService.Host?.Kick(v.Id);
             string detail = v.State == "watching"
                 ? $"{(v.Kbps / 1000).ToString("F1", inv)} Mbit/s" + (v.Route != ShareRoute.Unknown ? " · " + ShareRoutes.Text(v.Route) : "")
+                  + (v.Via == "nostr" ? " · " + L.T("entrou pelo link") : v.Via == "manual" ? " · " + L.T("entrou pela troca manual") : "")
                 : ShareHost.Describe(v.State);
             var info = new StackPanel
             {
@@ -434,6 +522,15 @@ public partial class SharePage : PageBase
         WatchSub.Text = parts.Count > 0 ? string.Join(" · ", parts) : w.Target;
         LeaveText.Text = w.Ended ? L.T("VOLTAR") : L.T("SAIR DA SALA");
         BtnRetry.IsVisible = w.Ended && w.Retry != null;
+        BtnWatchManual.IsVisible = w.Ended && w.Key.Length > 0 && w.Failure is ShareJoinFailure.RelaysDown or ShareJoinFailure.RoomSilent;
+        bool manual = w.ManualRequest != null && !c.Connected && !w.Ended;
+        ManualPanel.IsVisible = manual;
+        if (manual)
+        {
+            ManualRequestText.Text = w.ManualRequest;
+            if (!w.AwaitingAnswer) ManualViewerStatus.Text = w.Status;
+            Video.Status = "";
+        }
         BtnDetach.IsEnabled = live;
         RosterPanel.IsVisible = BtnRoster.IsChecked == true && !(TopLevel.GetTopLevel(this) is MainWindow { Immersive: true });
 
@@ -524,7 +621,7 @@ public partial class SharePage : PageBase
         string sig = string.Join("|", rooms.Select(r => $"{r.RoomId}:{r.Name}:{r.Endpoint}"));
         if (sig == _roomsSig) return;
         _roomsSig = sig;
-        NoRooms.Text = L.T("Nenhuma sala na rede local agora. Quem hospeda precisa estar na mesma rede (e com a sala aberta).");
+        NoRooms.Text = L.T("Nenhuma sala na rede local agora. Se quem hospeda está em outra casa, cole o link do convite abaixo.");
         NoRooms.IsVisible = rooms.Count == 0;
         RoomList.Children.Clear();
         foreach (var r in rooms)
@@ -564,28 +661,21 @@ public partial class SharePage : PageBase
             TxtCode.Focus();
             return;
         }
-        ShareService.Join(r.Address, r.Port, key, ViewerName);
+        ShareService.JoinInvite(new ShareInvite(key, r.Address, r.Port, r.Name), ViewerName);
     }
 
     private void BtnJoinCode_Click(object? sender, RoutedEventArgs e)
     {
         JoinError.IsVisible = false;
-        string text = TxtCode.Text ?? "";
-        if (ShareCode.TryParse(text, out var host, out int port, out var key, out var err))
+        if (!ShareInvite.TryParse(TxtCode.Text, out var inv, out var err))
         {
-            ShareService.Join(host, port, key, ViewerName);
+            JoinError.Text = err;
+            JoinError.IsVisible = true;
             return;
         }
-        // Só a chave: se houver uma sala só na rede, entra nela.
-        if (ShareCode.NormalizeKey(text) is { } k)
-        {
-            var rooms = ShareService.Rooms;
-            if (rooms.Count == 1) { ShareService.Join(rooms[0].Address, rooms[0].Port, k, ViewerName); return; }
-            err = rooms.Count == 0
-                ? L.T("Nenhuma sala na rede local: cole o código completo (endereço:porta/chave).")
-                : L.T("Há mais de uma sala na rede: clique em ENTRAR na sala certa.");
-        }
-        JoinError.Text = err;
-        JoinError.IsVisible = true;
+        // Só a chave e uma sala só na lista, de uma versão que não manda o rótulo da chave (v0.30): entra nela.
+        if (inv.LanHost == null && ShareService.Rooms is { Count: 1 } rooms && rooms[0].KeyTag.Length == 0)
+            inv = inv with { LanHost = rooms[0].Address, LanPort = rooms[0].Port, RoomName = rooms[0].Name };
+        ShareService.JoinInvite(inv, ViewerName);
     }
 }

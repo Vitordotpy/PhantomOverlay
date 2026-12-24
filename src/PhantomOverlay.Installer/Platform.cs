@@ -49,6 +49,8 @@ public static class Platform
     // ---- Linux (XDG) ----
     public static string LinuxBinLink => Path.Combine(Home, ".local", "bin", "phantomoverlay");
     public static string LinuxDesktopFile => Path.Combine(XdgData, "applications", "phantomoverlay.desktop");
+    /// <summary>Criado pelo app para o link phantomoverlay:// (Compartilhar tela).</summary>
+    public static string LinuxLinkDesktopFile => Path.Combine(XdgData, "applications", "phantomoverlay-link.desktop");
     public static string LinuxIcon => Path.Combine(XdgData, "icons", "hicolor", "256x256", "apps", "phantomoverlay.png");
     public static string LinuxAutostartFile => Path.Combine(XdgConfig, "autostart", "phantomoverlay.desktop");
 

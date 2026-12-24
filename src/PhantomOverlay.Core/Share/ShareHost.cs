@@ -31,7 +31,9 @@ public sealed class ShareHost : IDisposable
         public required string ClientId;
         public required string Name;
         public required string Address;
-        public required SignalingChannel Channel;
+        public required IShareSignal Channel;
+        /// <summary>Porta UDP local aberta no roteador para este espectador (0 = nenhuma).</summary>
+        public int MappedPort;
         public RTCPeerConnection? Pc;
         public RTCDataChannel? Dc;
         public volatile bool Watching;
@@ -132,7 +134,7 @@ public sealed class ShareHost : IDisposable
     public event Action<string>? Failed;
 
     /// <summary>Abre a sala. Lança exceção com mensagem traduzida se a porta não abrir.</summary>
-    public void Start(ShareSource source, ShareQuality quality, string roomName, int port = DefaultPort, string? key = null)
+    public void Start(ShareSource source, ShareQuality quality, string roomName, int port = DefaultPort, string? key = null, bool internet = true)
     {
         if (Running) throw new InvalidOperationException("sala já aberta");
         _source = source;
@@ -166,6 +168,8 @@ public sealed class ShareHost : IDisposable
         _stop = false;
         Running = true;
         _ = Task.Run(() => AcceptLoop(_listener, _cts.Token));
+        Internet = internet;
+        if (internet) _ = Task.Run(() => StartInternetAsync(_cts.Token));
         _sender = new Thread(SenderMain) { IsBackground = true, Name = "Compartilhar tela (envio)" };
         _sender.Start();
         Changed?.Invoke();
@@ -178,7 +182,9 @@ public sealed class ShareHost : IDisposable
         ["name"] = RoomName,
         ["host"] = Environment.MachineName,
         ["port"] = Port,
-        ["v"] = 1,
+        ["v"] = 2,
+        // Rótulo derivado da chave: quem tem só a chave (ou o link) acha esta sala na rede local sem precisar do endereço.
+        ["kt"] = ShareCode.LanTag(Key),
     };
 
     private static string DescribeAddresses()
@@ -335,15 +341,16 @@ public sealed class ShareHost : IDisposable
         }
     }
 
-    private async Task RunPeer(Viewer v, CancellationToken roomCt)
+    /// <summary>Eventos comuns da conexão de um espectador (estado, caminho escolhido, pedidos de quadro-chave).</summary>
+    private void SetupPeer(Viewer v, RTCPeerConnection pc, List<JsonObject>? collect)
     {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(roomCt, v.Cts.Token);
-        var ct = linked.Token;
-        var pc = ShareRtc.Create(sender: true);
         v.Pc = pc;
         pc.onicecandidate += c =>
         {
-            if (c != null) _ = SafeSend(v, ShareRtc.Candidate(c));
+            if (c == null || !ShareNet.CandidateAllowed(c.candidate)) return;
+            var msg = ShareRtc.Candidate(c);
+            if (collect != null) { lock (collect) collect.Add(msg); }
+            else _ = SafeSend(v, msg);
         };
         pc.onconnectionstatechange += s =>
         {
@@ -353,12 +360,17 @@ public sealed class ShareHost : IDisposable
                 if (ShareRtc.SelectedPair(pc) is { } pair)
                 {
                     if (v.Route == ShareRoute.Unknown) v.Route = ShareRtc.Route(pair.Local, pair.Remote);
-                    AppLog.Info("Share", $"\"{v.Name}\" conectou ({ShareRoutes.Id(v.Route)}): {ShareRtc.Describe(pair.Local, pair.Remote)}");
+                    if (v.Address.Length == 0) v.Address = pair.Remote.address ?? "";
+                    AppLog.Info("Share", $"\"{v.Name}\" conectou ({ShareRoutes.Id(v.Route)}, sinalização {v.Via}): {ShareRtc.Describe(pair.Local, pair.Remote)}");
                 }
                 v.Watching = true; _forceKey = true; Changed?.Invoke(); BroadcastRoster();
             }
             else if (s is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected)
+            {
+                if (s == RTCPeerConnectionState.failed && !v.Watching)
+                    AppLog.Warn("Share", $"\"{v.Name}\": o vídeo não achou caminho (ICE falhou; sinalização {v.Via}, rede deste PC: {Nat?.Kind ?? "?"})");
                 v.Cts.Cancel();
+            }
         };
         pc.oniceconnectionstatechange += s => AppLog.Info("Share", $"ICE \"{v.Name}\": {s}");
         // Recuperação de perdas: quem assiste pede um quadro-chave por RTCP (PLI, ou FIR de outros clientes).
@@ -373,15 +385,33 @@ public sealed class ShareHost : IDisposable
                     break;
                 }
         };
-        var dc = await pc.createDataChannel("ctl");
+    }
+
+    private void UseDataChannel(Viewer v, RTCDataChannel dc)
+    {
         v.Dc = dc;
         dc.onmessage += (_, _, data) => OnControl(v, data);
         dc.onopen += () => BroadcastRoster(force: true);
+        if (dc.readyState == RTCDataChannelState.open) BroadcastRoster(force: true);
+    }
+
+    /// <summary>Rede local (TCP): quem hospeda faz a oferta (protocolo da fase 1, compatível com a v0.30).</summary>
+    private async Task RunPeer(Viewer v, CancellationToken roomCt)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(roomCt, v.Cts.Token);
+        var ct = linked.Token;
+        var pc = ShareRtc.Create(sender: true);
+        SetupPeer(v, pc, null);
+        UseDataChannel(v, await pc.createDataChannel("ctl"));
 
         var offer = pc.createOffer(null);
         await pc.setLocalDescription(offer);
-        await v.Channel.SendAsync(Json.Msg("offer", ("sdp", offer.sdp)), ct);
+        await v.Channel.SendAsync(Json.Msg("offer", ("sdp", ShareNet.FilterSdp(offer.sdp))), ct);
+        await SignalLoop(v, pc, ct);
+    }
 
+    private static async Task SignalLoop(Viewer v, RTCPeerConnection pc, CancellationToken ct)
+    {
         while (!ct.IsCancellationRequested)
         {
             var m = await v.Channel.ReceiveAsync(ct);
@@ -389,7 +419,7 @@ public sealed class ShareHost : IDisposable
             switch (m.Str("t"))
             {
                 case "answer":
-                    var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.answer, sdp = m.Str("sdp") });
+                    var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.answer, sdp = ShareNet.FilterSdp(m.Str("sdp")) });
                     if (r != SetDescriptionResultEnum.OK)
                     {
                         AppLog.Error("Share", $"Resposta WebRTC de \"{v.Name}\" recusada: {r}");
@@ -404,6 +434,188 @@ public sealed class ShareHost : IDisposable
                     return;
             }
         }
+    }
+
+    // ---------------- Pela internet (#29): Nostr e troca manual ----------------
+
+    private static readonly bool ForceMap = Environment.GetEnvironmentVariable("PHANTOM_SHARE_FORCE_MAP") == "1";
+    private NostrHostSignaling? _nostr;
+    private PortMapper? _mapper;
+
+    /// <summary>A sala também aceita entrada pela internet (relays do Nostr).</summary>
+    public bool Internet { get; private set; }
+    /// <summary>Rede de quem hospeda (STUN, roteador, CGNAT); null enquanto descobre.</summary>
+    public ShareNatInfo? Nat { get; private set; }
+    /// <summary>Relays do Nostr ouvindo a sala / total.</summary>
+    public (int Listening, int Total) Relays => _nostr is { } n ? (n.Listening, n.Total) : (0, 0);
+    /// <summary>A procura de relays terminou (com ou sem sucesso).</summary>
+    public bool RelaysReady { get; private set; }
+
+    private async Task StartInternetAsync(CancellationToken ct)
+    {
+        try
+        {
+            var nostr = new NostrHostSignaling(Key, _cipher!);
+            _nostr = nostr;
+            nostr.Joined += (session, join) => _ = Task.Run(() => HandleSignaled(session, join, "nostr", null, ct));
+            nostr.Changed += () => Changed?.Invoke();
+            var tRelays = nostr.StartAsync();
+            var tStun = StunProbe.ProbeAsync(ct);
+            var tMap = PortMapper.DiscoverAsync(ct);
+            int listening = await tRelays;
+            RelaysReady = true;
+            AppLog.Info("Share", listening > 0
+                ? $"Sala pela internet: {listening} de {nostr.Total} relays do Nostr ouvindo ({nostr.Describe()})"
+                : $"Sala pela internet: nenhum relay do Nostr respondeu ({nostr.Describe()}); só a troca manual de códigos");
+            Changed?.Invoke();
+            var (a, b) = await tStun;
+            var mapper = await tMap;
+            if (ct.IsCancellationRequested) { mapper?.Dispose(); return; }
+            _mapper = mapper;
+            string? routerExt = mapper?.ExternalIp?.ToString();
+            bool cgnat = routerExt != null && a != null && routerExt != a.Address.ToString() &&
+                         IPAddress.TryParse(routerExt, out var rip) && (ShareNet.IsCgnat(rip) || ShareNet.IsPrivate(rip));
+            Nat = new ShareNatInfo(a?.Address.ToString(), a != null && b != null ? a.Port == b.Port : null, routerExt, mapper?.Method, cgnat);
+            AppLog.Info("Share", $"Rede deste PC: IP público {AppLog.Ip(Nat.PublicIp)} pelo STUN" +
+                                 (a != null && b != null ? $" (porta {(a.Port == b.Port ? "igual" : "diferente")} para dois servidores: NAT {(a.Port == b.Port ? "cone, bom para conexão direta" : "simétrico")})" : "") +
+                                 $"; roteador {(mapper != null ? $"abre portas por {mapper.Method}, IP de fora {AppLog.Ip(routerExt)}" : "não abre portas (UPnP/NAT-PMP/PCP)")}" +
+                                 (cgnat ? "; CGNAT: o IP de fora do roteador não é o público (a operadora divide o IP)" : ""));
+            Changed?.Invoke();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { AppLog.Error("Share", "Sala pela internet: erro ao preparar", ex); RelaysReady = true; Changed?.Invoke(); }
+    }
+
+    /// <summary>
+    /// Espectador pela internet: a sinalização (Nostr ou troca manual) já provou a chave (a mensagem abriu com ela).
+    /// Quem assiste faz a oferta (com a entrada, para gastar uma ida e volta a menos pelos relays) e quem hospeda responde.
+    /// <paramref name="manual"/> junta os candidatos na resposta (não há canal depois do código).
+    /// </summary>
+    private async Task HandleSignaled(IShareSignal sig, JsonObject join, string via, List<JsonObject>? manual, CancellationToken roomCt)
+    {
+        Viewer? v = null;
+        try
+        {
+            string clientId = join.Str("id");
+            string name = join.Str("name").Trim();
+            if (name.Length == 0) name = L.T("Espectador");
+            if (name.Length > 40) name = name[..40];
+            bool banned = false;
+            lock (_lock)
+            {
+                banned = _banned.Contains("id:" + clientId);
+                if (!banned && _viewers.Count < MaxViewers)
+                {
+                    v = new Viewer { Id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4)), ClientId = clientId, Name = name, Address = "", Channel = sig, Via = via };
+                    _viewers.Add(v);
+                }
+            }
+            if (v == null)
+            {
+                AppLog.Warn("Share", banned ? $"Recusado \"{name}\" (pela internet, {via}): foi expulso desta sala" : $"Recusado \"{name}\" ({via}): sala cheia ({MaxViewers})");
+                await sig.SendAsync(Json.Msg("denied", ("reason", banned ? "kicked" : "full")), roomCt);
+                return;
+            }
+            AppLog.Info("Share", $"Espectador \"{v.Name}\" pediu para entrar pela internet ({via}) [{v.Id}]");
+            Changed?.Invoke();
+
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(roomCt, v.Cts.Token);
+            var ct = linked.Token;
+            // Porta fixa para poder abrir no roteador; sem roteador que abra, qualquer uma.
+            // Com CGNAT a porta aberta no roteador só é alcançável de dentro da operadora: não abre (PHANTOM_SHARE_FORCE_MAP=1
+            // abre mesmo assim, para testar no roteador de verdade).
+            bool canMap = _mapper != null && (ForceMap || Nat is { Cgnat: false } && _mapper.ExternalIp is { } eip && ShareNet.IsPublic(eip));
+            int port = canMap ? ShareRtc.FreeUdpPort(DefaultPort + 1) : 0;
+            var pc = ShareRtc.Create(sender: true, internet: true, bindPort: port);
+            var gathered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            pc.onicegatheringstatechange += st => { if (st == RTCIceGatheringState.complete) gathered.TrySetResult(); };
+            SetupPeer(v, pc, manual);
+            pc.ondatachannel += dc => UseDataChannel(v, dc);
+
+            var r = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.offer, sdp = ShareNet.FilterSdp(join.Str("sdp")) });
+            if (r != SetDescriptionResultEnum.OK) throw new InvalidDataException($"offer: {r}");
+            if (join["cands"] is JsonArray cands)
+                foreach (var c in cands.OfType<JsonObject>()) ShareRtc.AddCandidate(pc, c);
+            var answer = pc.createAnswer(null);
+            await pc.setLocalDescription(answer);
+
+            Task<IPEndPoint?> mapTask = Task.FromResult<IPEndPoint?>(null);
+            if (canMap)
+            {
+                int local = pc.GetRtpChannel().RTPPort;
+                v.MappedPort = local;
+                mapTask = _mapper!.MapUdpAsync(local, ct);
+            }
+            var welcome = Json.Msg("welcome", ("id", v.Id), ("room", RoomName), ("host", Environment.MachineName),
+                                   ("sdp", ShareNet.FilterSdp(answer.sdp)), ("nat", Nat?.Kind ?? "unknown"));
+            if (manual != null)
+            {
+                // Troca manual: espera juntar os candidatos (rede local, STUN, porta aberta) antes de montar o código.
+                await Task.WhenAny(gathered.Task, Task.Delay(5000, ct));
+                if (await mapTask is { } ext && ShareRtc.MappedCandidate(ext, v.MappedPort) is var mc && ShareNet.CandidateAllowed(mc.Str("candidate")))
+                    lock (manual) manual.Add(mc);
+                lock (manual) welcome["cands"] = new JsonArray(manual.Select(x => (JsonNode)x.DeepClone()).ToArray());
+                await sig.SendAsync(welcome, ct);
+            }
+            else
+            {
+                await sig.SendAsync(welcome, ct);
+                if (await mapTask is { } ext && ShareRtc.MappedCandidate(ext, v.MappedPort) is var mc && ShareNet.CandidateAllowed(mc.Str("candidate")))
+                    await SafeSend(v, mc);
+            }
+            // Sem vídeo em pouco tempo (o outro lado sumiu, ou nunca colou o código), a vaga é liberada.
+            _ = Task.Delay(TimeSpan.FromSeconds(manual != null ? 180 : 45), ct).ContinueWith(_ =>
+            {
+                if (!v.Watching && !ct.IsCancellationRequested)
+                {
+                    AppLog.Warn("Share", $"\"{v.Name}\" não conectou o vídeo a tempo ({via}); vaga liberada");
+                    try { v.Cts.Cancel(); } catch { }
+                }
+            }, TaskScheduler.Default);
+            await SignalLoop(v, pc, ct);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or InvalidDataException)
+        {
+            if (v != null && ex is not OperationCanceledException) AppLog.Info("Share", $"\"{v.Name}\" ({via}) desconectou ({ex.GetType().Name}: {ex.Message})");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Share", $"Erro com \"{v?.Name}\" ({via})", ex);
+            try { await sig.SendAsync(Json.Msg("denied", ("reason", "error")), CancellationToken.None); } catch { }
+        }
+        finally
+        {
+            if (v != null)
+            {
+                // Pela troca manual o canal fica aberto até a conexão acabar.
+                if (manual != null) { try { await Task.Delay(Timeout.Infinite, v.Cts.Token); } catch { } }
+                Remove(v);
+            }
+            sig.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Troca manual (nenhum relay respondeu): recebe o código de pedido de quem quer assistir e devolve o código de resposta.
+    /// Lança <see cref="ShareJoinException"/> com a mensagem traduzida se o código não for desta sala.
+    /// </summary>
+    public async Task<string> AnswerManualAsync(string requestCode)
+    {
+        if (!Running || _cipher == null) throw new InvalidOperationException(L.T("Abra a sala primeiro."));
+        var join = ShareManualCode.Unpack(requestCode, _cipher, fromHost: false);
+        if (join == null || join.Str("t") != "join")
+            throw new ShareJoinException(ShareJoinFailure.WrongKey, L.T("Esse código de pedido não é desta sala (ou veio incompleto)."));
+        var sig = new ManualSignal();
+        var collect = new List<JsonObject>();
+        _ = Task.Run(() => HandleSignaled(sig, join, "manual", collect, _cts!.Token));
+        for (int i = 0; i < 200; i++)
+        {
+            JsonObject? reply;
+            lock (sig.Sent) reply = sig.Sent.FirstOrDefault(m => m.Str("t") is "welcome" or "denied");
+            if (reply != null) return ShareManualCode.Pack(reply, _cipher, fromHost: true);
+            await Task.Delay(50);
+        }
+        throw new InvalidOperationException(L.T("A resposta não ficou pronta a tempo."));
     }
 
     private static string Who(Viewer? v, string address) => v != null ? $"\"{v.Name}\" ({AppLog.Ip(address)})" : AppLog.Ip(address);
@@ -481,6 +693,7 @@ public sealed class ShareHost : IDisposable
     {
         bool removed;
         lock (_lock) removed = _viewers.Remove(v);
+        if (v.MappedPort != 0 && _mapper is { } mp) { int port = v.MappedPort; v.MappedPort = 0; _ = mp.UnmapAsync(port); }
         v.Watching = false;
         try { v.Cts.Cancel(); } catch { }
         try { v.Pc?.close(); } catch { }
@@ -719,6 +932,13 @@ public sealed class ShareHost : IDisposable
         }
         try { _cts?.Cancel(); } catch { }
         try { _listener?.Stop(); } catch { }
+        try { _nostr?.Dispose(); } catch { }
+        _nostr = null;
+        // Fecha no roteador tudo o que esta sala abriu (cada espectador já fecha o seu ao sair).
+        try { _mapper?.Dispose(); } catch { }
+        _mapper = null;
+        Nat = null;
+        RelaysReady = false;
         _sender?.Join(TimeSpan.FromSeconds(3));
         _sender = null;
         _cipher?.Dispose();
@@ -734,6 +954,10 @@ public sealed class ShareHost : IDisposable
     /// <summary>Código de convite com o endereço mais provável desta máquina na rede local.</summary>
     public string InviteCode(string? address = null) =>
         ShareCode.Format(address ?? LanDiscovery.LocalAddresses().FirstOrDefault() ?? "127.0.0.1", Port, Key);
+
+    /// <summary>Convite da fase 2: link com a chave, o endereço na rede local e o nome da sala.</summary>
+    public ShareInvite Invite(string? address = null) =>
+        new(Key, address ?? LanDiscovery.LocalAddresses().FirstOrDefault(), Port, RoomName);
 
     internal static string Describe(string state) => state == "watching" ? L.T("assistindo") : L.T("conectando");
 

@@ -9,7 +9,7 @@ namespace PhantomOverlay.Services;
 /// <summary>Sala que este app está assistindo (uma por vez), dentro da página ou destacada numa janela.</summary>
 public sealed class ShareWatch
 {
-    public required ShareClient Client { get; init; }
+    public ShareClient Client { get; internal set; } = null!;
     /// <summary>O que foi pedido (endereço ou nome da sala), para o título enquanto conecta.</summary>
     public required string Target { get; init; }
     /// <summary>Mensagem no meio do vídeo: conectando, erro ou o motivo do fim; vazia com o vídeo na tela.</summary>
@@ -20,6 +20,13 @@ public sealed class ShareWatch
     /// <summary>Tenta entrar de novo do mesmo jeito (botão TENTAR DE NOVO).</summary>
     public Action? Retry { get; internal set; }
     public string Title => !string.IsNullOrEmpty(Client.RoomName) ? Client.RoomName : Target;
+    /// <summary>Troca manual: código de pedido para mandar a quem hospeda (null = não é troca manual ou ainda montando).</summary>
+    public string? ManualRequest { get; internal set; }
+    /// <summary>Troca manual: esperando o código de resposta.</summary>
+    public bool AwaitingAnswer { get; internal set; }
+    /// <summary>Chave da sala (para oferecer a troca manual depois de uma falha). Nunca vai para o log.</summary>
+    internal string Key { get; init; } = "";
+    internal string ViewerName { get; init; } = "";
 }
 
 /// <summary>
@@ -138,35 +145,179 @@ public static class ShareService
 
     // ---------------- Assistir ----------------
 
+    /// <summary>Entra pelo código antigo (endereço:porta/chave): rede local primeiro, internet se ninguém responder.</summary>
+    public static ShareWatch Join(string host, int port, string key, string viewerName) =>
+        JoinInvite(new ShareInvite(key, host, port), viewerName);
+
+    /// <summary>Teste: PHANTOM_SHARE_NO_LAN=1 pula a rede local e vai direto pela internet.</summary>
+    private static readonly bool NoLan = Environment.GetEnvironmentVariable("PHANTOM_SHARE_NO_LAN") == "1";
+
     /// <summary>
-    /// Entra numa sala pelo endereço da rede local e mostra o vídeo na página Compartilhar tela (o erro também aparece
-    /// lá). Sai da sala anterior, se houver.
+    /// Entra pelo convite (#29) e mostra o vídeo na página Compartilhar tela (o erro também aparece lá):
+    /// 1. rede local: pelo endereço do convite ou pela sala anunciada na rede com o rótulo desta chave;
+    /// 2. internet: relays do Nostr (só com a chave), se a rede local não respondeu ou não há endereço.
+    /// Chave recusada, expulso ou sala cheia param na hora. Sai da sala anterior, se houver.
     /// </summary>
-    public static ShareWatch Join(string host, int port, string key, string viewerName)
+    public static ShareWatch JoinInvite(ShareInvite inv, string viewerName)
     {
-        var w = Begin($"{host}:{port}", L.F("Conectando em {0}...", $"{host}:{port}"));
-        w.Retry = () => Join(host, port, key, viewerName);
-        Run(w, () => w.Client.ConnectAsync(host, port, key, viewerName));
+        var w = Begin(inv.RoomName is { Length: > 0 } n ? n : inv.LanHost != null ? $"{inv.LanHost}:{inv.LanPort}" : L.T("sala do convite"),
+                      L.T("Procurando a sala..."), inv.Key, viewerName);
+        w.Retry = () => JoinInvite(inv, viewerName);
+        Run(w, async () =>
+        {
+            string? host = inv.LanHost;
+            int port = inv.LanPort;
+            string tag = ShareCode.LanTag(inv.Key);
+            // A sala anunciada na rede com esta chave vale mais que o endereço do convite (o IP pode ter mudado).
+            if (!NoLan && StartBrowsing(out _))
+            {
+                for (int i = 0; i < 8 && !Rooms.Any(r => r.KeyTag == tag); i++)
+                {
+                    await Task.Delay(150);
+                }
+                if (Rooms.FirstOrDefault(r => r.KeyTag == tag) is { } seen) { host = seen.Address; port = seen.Port; }
+            }
+            string? lanError = null;
+            if (!NoLan && host != null)
+            {
+                SetStatus(w, L.F("Conectando em {0} (rede local)...", $"{host}:{port}"));
+                try
+                {
+                    await w.Client.ConnectAsync(host, port, inv.Key, viewerName);
+                    return;
+                }
+                catch (ShareJoinException ex) when (ex.Kind is ShareJoinFailure.Denied) { throw; }
+                catch (Exception ex)
+                {
+                    if (Watch != w) return;
+                    AppLog.Info("Share", $"Assistir: a rede local não deu ({ex.Message}); tentando pela internet");
+                    lanError = ex.Message;
+                    NewClient(w);
+                }
+            }
+            SetStatus(w, L.T("Procurando a sala pela internet (relays do Nostr)..."));
+            try { await w.Client.ConnectInternetAsync(inv.Key, viewerName, inv.RoomName); }
+            catch (Exception ex) when (lanError != null)
+            {
+                // As duas tentativas falharam: mostra as duas (a da rede local costuma explicar mais).
+                throw new ShareJoinException((ex as ShareJoinException)?.Kind ?? ShareJoinFailure.Other,
+                    L.F("Na rede local: {0}", lanError) + "\n" + L.F("Pela internet: {0}", ex.Message), ex);
+            }
+        });
         return w;
     }
 
-    private static ShareWatch Begin(string target, string status)
+    /// <summary>
+    /// Troca manual de códigos (nenhum relay respondeu): passo 1, monta o código de pedido. A vista mostra o código e o
+    /// campo para a resposta.
+    /// </summary>
+    public static ShareWatch StartManual(string key, string viewerName)
+    {
+        var w = Begin(L.T("troca manual"), L.T("Montando o código de pedido..."), key, viewerName);
+        w.Retry = () => StartManual(key, viewerName);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                string code = await w.Client.CreateManualRequestAsync(key, viewerName);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (Watch != w) return;
+                    w.ManualRequest = code;
+                    w.AwaitingAnswer = true;
+                    w.Status = L.T("Mande o código de pedido para quem hospeda e cole aqui o código de resposta.");
+                    Raise();
+                });
+            }
+            catch (Exception ex)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (Watch != w) return;
+                    w.Status = ex.Message; w.Ended = true; w.Failure = ShareJoinFailure.Other; Raise();
+                });
+            }
+        });
+        return w;
+    }
+
+    /// <summary>Troca manual, passo 2: cola o código de resposta de quem hospeda.</summary>
+    public static bool SubmitManualAnswer(string code, out string? error)
+    {
+        error = null;
+        if (Watch is not { AwaitingAnswer: true } w) return false;
+        if (!ShareManualCode.LooksLikeAnswer(code))
+        {
+            error = L.T("Cole o código de resposta (começa com PO-RESPOSTA-).");
+            return false;
+        }
+        w.AwaitingAnswer = false;
+        w.Status = L.T("Conectando pela troca manual...");
+        Run(w, () => w.Client.AcceptManualAnswerAsync(code));
+        Raise();
+        return true;
+    }
+
+    /// <summary>Abre um link phantomoverlay:// (vindo do sistema ou de outra instância).</summary>
+    public static void OpenLink(string link)
+    {
+        if (!ShareInvite.TryParse(link, out var inv, out var err))
+        {
+            AppLog.Warn("Share", "Link do convite inválido: " + err);
+            Hub.Navigate?.Invoke("Share");
+            Hub.AddEvent("MonitorShare", L.T("Compartilhar tela"), err ?? "");
+            return;
+        }
+        if (Watch is { Ended: false } cur && cur.Key == inv.Key)
+        {
+            AppLog.Info("Share", "Link do convite da sala que já está aberta: só mostrando");
+            Hub.Navigate?.Invoke("Share");
+            return;
+        }
+        AppLog.Info("Share", "Abrindo o link do convite" + (inv.RoomName is { Length: > 0 } n ? $" da sala \"{n}\"" : ""));
+        JoinInvite(inv, SavedViewerName ?? DefaultViewerName());
+    }
+
+    /// <summary>Nome que a pessoa escolheu na página (a página atualiza; o link usa).</summary>
+    public static string? SavedViewerName { get; set; }
+
+    private static void SetStatus(ShareWatch w, string status) => Dispatcher.UIThread.Post(() =>
+    {
+        if (Watch != w || w.Ended) return;
+        w.Status = status;
+        Raise();
+    });
+
+    private static ShareWatch Begin(string target, string status, string key = "", string viewerName = "")
     {
         Leave();
-        var c = new ShareClient();
-        var w = new ShareWatch { Client = c, Target = target, Status = status };
+        var w = new ShareWatch { Client = new ShareClient(), Target = target, Status = status, Key = key, ViewerName = viewerName };
         Watch = w;
+        Hook(w);
+        Hub.Navigate?.Invoke("Share");
+        Raise();
+        return w;
+    }
+
+    private static void Hook(ShareWatch w)
+    {
+        var c = w.Client;
         c.Closed += reason => Dispatcher.UIThread.Post(() =>
         {
-            if (Watch != w) return;
+            if (Watch != w || w.Client != c) return;
             w.Status = reason;
             w.Ended = true;
             Raise();
         });
-        c.Changed += () => { if (Watch == w) Raise(); };
-        Hub.Navigate?.Invoke("Share");
+        c.Changed += () => { if (Watch == w && w.Client == c) Raise(); };
+    }
+
+    /// <summary>Troca o cliente da sala por um novo (o anterior falhou e já foi descartado).</summary>
+    private static void NewClient(ShareWatch w)
+    {
+        w.Client = new ShareClient();
+        Hook(w);
         Raise();
-        return w;
     }
 
     private static async void Run(ShareWatch w, Func<Task> connect)
@@ -257,12 +408,31 @@ public static class ShareService
         if (!StartHost(source, q, E("PHANTOM_SHARE_ROOM", "Sala de teste"), out var err, int.Parse(E("PHANTOM_SHARE_PORT", ShareHost.DefaultPort.ToString())),
                        Environment.GetEnvironmentVariable("PHANTOM_SHARE_KEY")))
             Console.Error.WriteLine("share-host: " + err);
-        else Console.WriteLine($"share-host: {Host!.InviteCode()}");
+        else
+        {
+            Console.WriteLine($"share-host: {Host!.InviteCode()}");
+            Console.WriteLine($"share-host-link: {Host.Invite().Link}");
+        }
+        if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_MANUAL_DIR") is { Length: > 0 } mdir && Host != null)
+            _ = Task.Run(async () =>
+            {
+                string req = Path.Combine(mdir, "pedido.txt");
+                while (!File.Exists(req)) await Task.Delay(200);
+                await Task.Delay(200);
+                try
+                {
+                    string ans = await Host!.AnswerManualAsync(File.ReadAllText(req));
+                    File.WriteAllText(Path.Combine(mdir, "resposta.txt"), ans);
+                    Console.WriteLine($"share-host: resposta manual com {ans.Length} caracteres");
+                }
+                catch (Exception ex) { Console.Error.WriteLine("share-host manual: " + ex.Message); }
+            });
         DevTimers(() => Host?.Stats is { } s ? JsonSerializer.Serialize<object>(new
         {
             t = DateTime.UtcNow.ToString("O"), s.Width, s.Height, s.CaptureFps, s.EncodeMs, s.Kbps, s.Encoder, s.Hardware, s.Viewers,
             s.KeyFramesForced,
-            viewers = Host?.Viewers.Select(v => new { v.Name, v.Address, v.State, v.Kbps, v.RttMs, v.KeyRequests, v.KeyRequestsIgnored, v.NacksReceived, v.PacketsResent }),
+            viewers = Host?.Viewers.Select(v => new { v.Name, v.Address, v.State, v.Kbps, v.RttMs, v.KeyRequests, v.KeyRequestsIgnored, v.NacksReceived, v.PacketsResent, route = ShareRoutes.Id(v.Route), v.Via }),
+            relays = Host?.Relays.Listening, nat = Host?.Nat?.Kind,
             cpu = CpuPercent(),
         }, DevJson) : null);
         // PHANTOM_SHARE_HOST_SHOT=arquivo.png e PHANTOM_SHARE_HOST_SHOT_AT=s: salva a janela principal (na tela da sala).
@@ -292,22 +462,47 @@ public static class ShareService
         catch (Exception ex) { File.WriteAllText(path + ".err.txt", ex.ToString()); }
     }
 
-    /// <summary>--share-join código: abre a janela de quem assiste (nome em PHANTOM_SHARE_NAME).</summary>
+    /// <summary>
+    /// --share-join código: entra pela página (nome em PHANTOM_SHARE_NAME). Aceita o link novo, o código antigo ou só a
+    /// chave. PHANTOM_SHARE_MANUAL_DIR=pasta faz a troca manual por arquivos (pedido.txt/resposta.txt) com um
+    /// --share-host que tenha a mesma variável.
+    /// </summary>
     public static void DevJoin(string code)
     {
-        if (!ShareCode.TryParse(code, out var host, out int port, out var key, out var err))
+        if (!ShareInvite.TryParse(code, out var inv, out var err))
         {
             Console.Error.WriteLine("share-join: " + err);
             return;
         }
-        var w = Join(host, port, key, Environment.GetEnvironmentVariable("PHANTOM_SHARE_NAME") ?? DefaultViewerName());
+        string name = Environment.GetEnvironmentVariable("PHANTOM_SHARE_NAME") ?? DefaultViewerName();
+        ShareWatch w;
+        if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_MANUAL_DIR") is { Length: > 0 } dir)
+        {
+            w = StartManual(inv.Key, name);
+            _ = Task.Run(async () =>
+            {
+                while (w.ManualRequest == null && !w.Ended) await Task.Delay(100);
+                if (w.ManualRequest == null) return;
+                File.WriteAllText(Path.Combine(dir, "pedido.txt"), w.ManualRequest);
+                string ans = Path.Combine(dir, "resposta.txt");
+                while (!File.Exists(ans)) await Task.Delay(200);
+                await Task.Delay(200);
+                string text = File.ReadAllText(ans);
+                Dispatcher.UIThread.Post(() => SubmitManualAnswer(text, out _));
+            });
+        }
+        else w = JoinInvite(inv, name);
+        // PHANTOM_SHARE_JOIN_SHOT=arquivo.png e PHANTOM_SHARE_JOIN_SHOT_AT=s: salva a janela nesse segundo (sem esperar o vídeo).
+        if (Environment.GetEnvironmentVariable("PHANTOM_SHARE_JOIN_SHOT") is { Length: > 0 } shot &&
+            double.TryParse(Environment.GetEnvironmentVariable("PHANTOM_SHARE_JOIN_SHOT_AT") ?? "10", System.Globalization.CultureInfo.InvariantCulture, out double shotAt))
+            DispatcherTimer.RunOnce(() => DevShotMainWindow(shot), TimeSpan.FromSeconds(shotAt));
         DevTimers(() => w.Client?.Stats is { } s ? JsonSerializer.Serialize<object>(new
         {
             t = DateTime.UtcNow.ToString("O"), s.Width, s.Height, s.Fps, s.Kbps, s.LatencyMs, s.StampLatencyMs, s.DecodeMs, s.RttMs, s.Lost,
             s.Decoder, s.Frames, s.Received, s.WaitingKey, s.KeyRequests, s.Freezes, s.Recoveries, s.RecoveryAvgMs, s.RecoveryMaxMs,
             s.FrozenMs, s.Dropped, s.NacksSent, s.PacketsRecovered, s.PacketsGivenUp, cpu = CpuPercent(), closed = w.Client?.CloseReason,
-            route = w.Client?.Route, roster = w.Client?.Roster,
-        }, DevJson) : JsonSerializer.Serialize<object>(new { closed = w.Client?.CloseReason, status = w.Status, route = w.Client?.Route }, DevJson));
+            route = w.Client?.Route, via = w.Client?.Via, roster = w.Client?.Roster,
+        }, DevJson) : JsonSerializer.Serialize<object>(new { closed = w.Client?.CloseReason, status = w.Status, failure = w.Failure?.ToString(), via = w.Client?.Via }, DevJson));
     }
 
     // Sem carimbo de tempo (captura de tela de verdade), o atraso medido por ele é NaN, que o JSON padrão recusa.
