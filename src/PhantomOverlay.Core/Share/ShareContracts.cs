@@ -141,3 +141,28 @@ public static class ShareCode
         return true;
     }
 }
+
+/// <summary>Por que a entrada na sala falhou (a tela escolhe o que oferecer: convite pela internet, troca manual...).</summary>
+public enum ShareJoinFailure
+{
+    Other,
+    /// <summary>Ninguém respondeu no endereço (tempo esgotado ou sem rota): provavelmente não estão na mesma rede.</summary>
+    NoAnswer,
+    /// <summary>O PC respondeu, mas recusou a conexão (sala fechada nessa porta ou firewall que recusa).</summary>
+    Refused,
+    WrongKey,
+    /// <summary>A sala recusou (expulso, cheia, bloqueado).</summary>
+    Denied,
+    /// <summary>Nenhum relay do Nostr conectou.</summary>
+    RelaysDown,
+    /// <summary>Os relays funcionam, mas nenhuma sala respondeu com essa chave.</summary>
+    RoomSilent,
+    /// <summary>A sinalização deu certo, mas o vídeo não achou caminho (NAT dos dois lados).</summary>
+    DirectFailed,
+}
+
+/// <summary>Falha ao entrar, com a mensagem traduzida e o tipo.</summary>
+public sealed class ShareJoinException(ShareJoinFailure kind, string message, Exception? inner = null) : InvalidOperationException(message, inner)
+{
+    public ShareJoinFailure Kind { get; } = kind;
+}
