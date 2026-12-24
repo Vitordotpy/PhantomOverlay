@@ -9,7 +9,7 @@
         WindowDecorations="BorderOnly">
 
     <Border x:Name="Root" BorderBrush="{DynamicResource Line}" BorderThickness="1">
-        <Grid RowDefinitions="44,*" ColumnDefinitions="256,*">
+        <Grid x:Name="Layout" RowDefinitions="44,*" ColumnDefinitions="256,*">
 
             <!-- ===== Barra de título (marca + página atual + botões da janela) ===== -->
             <Border x:Name="TitleBar" Grid.ColumnSpan="2" Background="Transparent">

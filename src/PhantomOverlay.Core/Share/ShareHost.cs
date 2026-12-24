@@ -41,6 +41,9 @@ public sealed class ShareHost : IDisposable
         /// <summary>Pedidos de quadro-chave (RTCP PLI/FIR) atendidos e os ignorados pelo limite de 1 a cada 300 ms.</summary>
         public long KeyRequests, KeyRequestsIgnored, LastKeyRequestMs = long.MinValue / 2;
         public int SendErrors;
+        public ShareRoute Route;
+        /// <summary>Por onde a sinalização chegou (para a tela e o log): "lan", "nostr", "manual".</summary>
+        public string Via = "lan";
         public readonly CancellationTokenSource Cts = new();
     }
 
@@ -62,6 +65,55 @@ public sealed class ShareHost : IDisposable
     private volatile ShareQuality? _pendingQuality;
     private ShareSource _source = new(ShareSourceKind.TestPattern);
     private ShareQuality _quality = new();
+
+    // Prévia para a tela de quem hospeda: o quadro capturado reduzido (até 480 px de largura), no máximo 4 por segundo.
+    // Custa uma amostragem de ~130 mil pixels a cada 250 ms; sem a tela aberta (PreviewWanted false), nada.
+    private readonly object _pvLock = new();
+    private byte[]? _pv;
+    private int _pvW, _pvH;
+    private long _pvVersion;
+    private double _pvAt = double.MinValue;
+    private const int PreviewMaxWidth = 480;
+    private const double PreviewInterval = 0.25;
+
+    /// <summary>A tela de quem hospeda está aberta e quer a prévia (mesmo sem ninguém assistindo).</summary>
+    public volatile bool PreviewWanted;
+
+    /// <summary>
+    /// Copia a prévia mais nova (BGRA, sem folga entre linhas) se ela mudou desde <paramref name="version"/>. O delegate
+    /// roda com a prévia travada: copie e solte rápido.
+    /// </summary>
+    public bool ReadPreview(ref long version, Action<byte[], int, int> use)
+    {
+        lock (_pvLock)
+        {
+            if (_pv == null || _pvVersion == version) return false;
+            version = _pvVersion;
+            use(_pv, _pvW, _pvH);
+            return true;
+        }
+    }
+
+    private unsafe void UpdatePreview(in BgraFrame f, double now)
+    {
+        if (!PreviewWanted || now - _pvAt < PreviewInterval || f.Width <= 0 || f.Height <= 0) return;
+        _pvAt = now;
+        int w = Math.Min(PreviewMaxWidth, f.Width), h = Math.Max(1, (int)((long)f.Height * w / f.Width));
+        lock (_pvLock)
+        {
+            if (_pv == null || _pvW != w || _pvH != h) { _pv = new byte[w * h * 4]; _pvW = w; _pvH = h; }
+            fixed (byte* dst = _pv)
+            {
+                uint* d = (uint*)dst;
+                for (int y = 0; y < h; y++)
+                {
+                    uint* src = (uint*)(f.Data + (long)(y * f.Height / h) * f.Stride);
+                    for (int x = 0; x < w; x++) d[y * w + x] = src[x * f.Width / w] | 0xFF000000;
+                }
+            }
+            _pvVersion++;
+        }
+    }
 
     public bool Running { get; private set; }
     public string RoomId { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
@@ -147,7 +199,7 @@ public sealed class ShareHost : IDisposable
                 return _viewers.Select(v => new ShareViewerInfo(v.Id, v.Name, v.Address,
                     v.Watching ? "watching" : "connecting", v.JoinedUtc, v.Kbps, v.RttMs, v.KeyRequests, v.KeyRequestsIgnored,
                     v.Pc?.VideoStream?.RetransmissionMetrics?.NacksReceived ?? 0,
-                    v.Pc?.VideoStream?.RetransmissionMetrics?.PacketsRetransmitted ?? 0)).ToList();
+                    v.Pc?.VideoStream?.RetransmissionMetrics?.PacketsRetransmitted ?? 0, v.Route, v.Via)).ToList();
         }
     }
 
@@ -296,7 +348,15 @@ public sealed class ShareHost : IDisposable
         pc.onconnectionstatechange += s =>
         {
             AppLog.Info("Share", $"WebRTC \"{v.Name}\": {s}");
-            if (s == RTCPeerConnectionState.connected) { v.Watching = true; _forceKey = true; Changed?.Invoke(); }
+            if (s == RTCPeerConnectionState.connected)
+            {
+                if (ShareRtc.SelectedPair(pc) is { } pair)
+                {
+                    if (v.Route == ShareRoute.Unknown) v.Route = ShareRtc.Route(pair.Local, pair.Remote);
+                    AppLog.Info("Share", $"\"{v.Name}\" conectou ({ShareRoutes.Id(v.Route)}): {ShareRtc.Describe(pair.Local, pair.Remote)}");
+                }
+                v.Watching = true; _forceKey = true; Changed?.Invoke(); BroadcastRoster();
+            }
             else if (s is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected)
                 v.Cts.Cancel();
         };
@@ -316,6 +376,7 @@ public sealed class ShareHost : IDisposable
         var dc = await pc.createDataChannel("ctl");
         v.Dc = dc;
         dc.onmessage += (_, _, data) => OnControl(v, data);
+        dc.onopen += () => BroadcastRoster(force: true);
 
         var offer = pc.createOffer(null);
         await pc.setLocalDescription(offer);
@@ -369,6 +430,13 @@ public sealed class ShareHost : IDisposable
                 break;
             case "stats":
                 v.RttMs = m["rtt"]?.GetValue<double>() ?? 0;
+                // Quem assiste sabe melhor por onde chegou (ex.: pela porta que este PC abriu no roteador).
+                if (ShareRoutes.Parse(m.Str("route")) is var r and not ShareRoute.Unknown && r != v.Route)
+                {
+                    AppLog.Info("Share", $"\"{v.Name}\": caminho do vídeo {ShareRoutes.Id(r)}");
+                    v.Route = r;
+                    Changed?.Invoke();
+                }
                 break;
         }
     }
@@ -417,7 +485,29 @@ public sealed class ShareHost : IDisposable
         try { v.Cts.Cancel(); } catch { }
         try { v.Pc?.close(); } catch { }
         try { v.Channel.Dispose(); } catch { }
-        if (removed) Changed?.Invoke();
+        if (removed) { Changed?.Invoke(); BroadcastRoster(); }
+    }
+
+    private string _rosterSig = "";
+
+    /// <summary>
+    /// Manda a quem assiste a lista de quem está na sala (só os nomes) e o nome do host, pelo canal de dados, quando muda
+    /// (ou para todos de novo, quando o canal de alguém acaba de abrir). Versões antigas ignoram a mensagem.
+    /// </summary>
+    private void BroadcastRoster(bool force = false)
+    {
+        List<Viewer> vs;
+        lock (_lock) vs = _viewers.ToList();
+        var names = vs.Where(x => x.Watching).Select(x => x.Name).ToList();
+        string sig = string.Join("\n", names);
+        lock (_lock)
+        {
+            if (!force && sig == _rosterSig) return;
+            _rosterSig = sig;
+        }
+        var msg = Json.Msg("viewers", ("host", Environment.MachineName), ("room", RoomName),
+                           ("list", new JsonArray(names.Select(n => (JsonNode?)JsonValue.Create(n)).ToArray())));
+        foreach (var v in vs) SendControl(v, msg);
     }
 
     /// <summary>Expulsa e não deixa voltar (mesmo app ou endereço) enquanto a sala existir.</summary>
@@ -490,6 +580,12 @@ public sealed class ShareHost : IDisposable
                 }
                 if (!anyone)
                 {
+                    // Ninguém assistindo: não codifica nada; só a prévia, se a tela de quem hospeda estiver aberta.
+                    if (PreviewWanted && now - _pvAt >= PreviewInterval)
+                    {
+                        cap ??= ShareCaptures.Open(_source);
+                        if (cap.Grab(out var idle)) UpdatePreview(idle, now);
+                    }
                     Thread.Sleep(50);
                     next = clock.Elapsed.TotalSeconds;
                     continue;
@@ -499,6 +595,7 @@ public sealed class ShareHost : IDisposable
                 int fps = Math.Clamp(_quality.Fps, 1, 120);
                 if (cap.Grab(out var frame))
                 {
+                    UpdatePreview(frame, now);
                     var (w, h) = _quality.OutputSize(frame.Width, frame.Height);
                     if (enc == null || w != encW || h != encH)
                     {
